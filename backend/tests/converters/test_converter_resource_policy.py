@@ -4,16 +4,14 @@ Covers the pandoc include-directive local file read (GHSA-q3fc-r99p-5gj7) and
 the WeasyPrint external resource fetch (GHSA-jcqc-6m64-4xv6).
 """
 
-import sys
+from contextlib import closing
 from pathlib import Path
-from unittest.mock import patch, MagicMock
 
+import pymupdf
 import pytest
 
-sys.modules.setdefault('weasyprint', MagicMock())
-
 from converters.pypandoc_convert import PyPandocConverter
-from converters.safe_resources import safe_url_fetcher, BlockedResourceError
+from converters.safe_resources import make_safe_url_fetcher
 
 
 def _pandoc_available() -> bool:
@@ -60,20 +58,24 @@ def test_pandoc_always_runs_sandboxed(tmp_path, output_type):
     '/app/.env',
 ])
 def test_renderer_refuses_external_resources(scheme_url):
-    with pytest.raises(BlockedResourceError):
-        safe_url_fetcher(scheme_url)
+    with pytest.raises(ValueError, match="disallowed protocol|Not an absolute URI"):
+        make_safe_url_fetcher().fetch(scheme_url)
 
 
 def test_renderer_allows_inline_data_uris():
     """Inline email/document media arrives as data: URIs and must still render."""
-    fetcher = MagicMock(return_value={'string': b'ok'})
-    urls_module = MagicMock(default_url_fetcher=fetcher)
+    with closing(make_safe_url_fetcher().fetch('data:text/plain;base64,aGVsbG8=')) as response:
+        assert response.read() == b'hello'
 
-    with patch.dict(sys.modules, {'weasyprint.urls': urls_module}):
-        result = safe_url_fetcher('data:text/plain;base64,aGVsbG8=')
 
-    assert result == {'string': b'ok'}
-    fetcher.assert_called_once()
+@requires_pandoc
+def test_docx_to_pdf_preserves_embedded_image(tmp_path):
+    source = Path(__file__).resolve().parents[3] / 'assets' / 'samples' / 'docx.docx'
+    converter = PyPandocConverter(str(source), str(tmp_path), 'docx', 'pdf')
+
+    output, = converter.convert()
+    with pymupdf.open(output) as pdf:
+        assert any(page.get_image_info() for page in pdf)
 
 
 @requires_pandoc

@@ -11,7 +11,7 @@ from typing import Optional
 
 from core.settings import get_settings
 from .converter_interface import ConverterInterface
-from .safe_resources import safe_url_fetcher
+from .safe_resources import make_safe_url_fetcher
 
 
 class PyPandocConverter(ConverterInterface):
@@ -61,7 +61,7 @@ class PyPandocConverter(ConverterInterface):
 
     # PDF output is rendered in-process by WeasyPrint rather than through
     # Pandoc's --pdf-engine, so that resource fetching is policed by
-    # safe_url_fetcher instead of WeasyPrint's default fetcher.
+    # the same data-only URL fetcher used for email PDFs.
 
     # Pandoc reader and writer format identifiers are not fully symmetric.
     # In particular, `plain` is a writer but not a valid reader in Pandoc 3.x,
@@ -236,7 +236,7 @@ class PyPandocConverter(ConverterInterface):
         )
 
         css_path = self._get_pdf_css_path()
-        HTML(string=html_content, url_fetcher=safe_url_fetcher).write_pdf(
+        HTML(string=html_content, url_fetcher=make_safe_url_fetcher()).write_pdf(
             output_file,
             stylesheets=[css_path] if css_path else None,
         )

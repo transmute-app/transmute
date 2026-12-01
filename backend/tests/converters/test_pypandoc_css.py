@@ -1,14 +1,9 @@
 """Tests for custom CSS support in the pypandoc converter (Issue #212)."""
 
 import os
-import sys
 import tempfile
 from pathlib import Path
 from unittest.mock import patch, MagicMock
-
-# WeasyPrint requires native libraries not available on all platforms.
-# Mock it so the converters package can be imported without issues.
-sys.modules.setdefault('weasyprint', MagicMock())
 
 import pytest
 
