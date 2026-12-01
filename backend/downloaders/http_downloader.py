@@ -48,7 +48,11 @@ class HttpDownloader(DownloaderInterface):
         if not hostname:
             raise DownloadError("URL must include a hostname")
 
-        addresses = await self._resolve_hostname_ips(hostname, parsed.port)
+        addresses = await self.resolve_public_addresses(hostname, parsed.port)
+        return addresses[0]
+
+    async def resolve_public_addresses(self, hostname: str, port: int | None) -> list[str]:
+        addresses = await self._resolve_hostname_ips(hostname, port)
         for address in addresses:
             if not _is_public_ip(address):
                 raise DownloadError(
@@ -57,7 +61,7 @@ class HttpDownloader(DownloaderInterface):
 
         # Every address passed, so any of them is a safe target; sorting only
         # keeps the choice deterministic for tests and logs.
-        return sorted(addresses)[0]
+        return sorted(addresses)
 
     async def _resolve_hostname_ips(self, hostname: str, port: int | None) -> set[str]:
         try:
@@ -206,4 +210,4 @@ def _is_public_ip(address: str) -> bool:
         elif ip_obj.sixtofour is not None:
             ip_obj = ip_obj.sixtofour
 
-    return ip_obj.is_global
+    return ip_obj.is_global and not ip_obj.is_multicast and not ip_obj.is_reserved

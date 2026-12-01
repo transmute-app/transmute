@@ -6,11 +6,27 @@ import pytest
 import yt_dlp
 from yt_dlp.utils import RetryManager
 
-from downloaders import DownloadError, YtDlpDownloader
+from downloaders import DownloadError, HttpDownloader, YtDlpDownloader
+from downloaders.media_worker import extract
 
 
 URL = "https://www.youtube.com/watch?v=video"
 ERROR = "unable to download video data: HTTP Error 403: Forbidden"
+
+
+@pytest.fixture(autouse=True)
+def run_mocked_extractor_in_process(monkeypatch):
+    async def public_dns(self, host, port):
+        return {"93.184.216.34"}
+
+    async def run(url, options):
+        result = extract(url, options, yt_dlp.YoutubeDL)
+        if "error" in result:
+            raise DownloadError(result["error"])
+        return result["info"], result["last_error"]
+
+    monkeypatch.setattr(HttpDownloader, "_resolve_hostname_ips", public_dns)
+    monkeypatch.setattr("downloaders.ytdlp_downloader.extract_media", run)
 
 
 @pytest.mark.parametrize("key, expected_retries", [

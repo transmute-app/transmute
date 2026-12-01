@@ -8,34 +8,13 @@ from functools import lru_cache
 from pathlib import Path
 from urllib.parse import urlparse
 
-import yt_dlp
 from yt_dlp.extractor import gen_extractors
 
 from .downloader_interface import DownloaderInterface, DownloadResult, DownloadError
+from .http_downloader import HttpDownloader
+from .media_egress import extract_media
 
 logger = logging.getLogger(__name__)
-
-
-class _YtDlpLogger:
-    """Keep the last download error while allowing playlist entries to fail."""
-
-    def __init__(self) -> None:
-        self.last_error: str | None = None
-
-    def debug(self, message: str) -> None:
-        logger.debug("%s", message)
-
-    def warning(self, message: str) -> None:
-        logger.warning("%s", message)
-
-    def error(self, message: str) -> None:
-        self.last_error = message
-        logger.warning("%s", message)
-
-    def failure_message(self, fallback: str) -> str:
-        if self.last_error:
-            return f"Failed to download from supported site: {self.last_error}"
-        return fallback
 
 
 @lru_cache(maxsize=1)
@@ -62,9 +41,8 @@ class YtDlpDownloader(DownloaderInterface):
         return any(extractor.suitable(url) for extractor in _site_specific_extractors())
 
     async def download(self, url: str, dest_dir: Path, filename_stem: str) -> list[DownloadResult]:
+        await HttpDownloader().validate_public_url(url)
         os.makedirs(dest_dir, exist_ok=True)
-        download_status = {"status": "unknown"}
-        download_logger = _YtDlpLogger()
 
         # Only treat the URL as a playlist when the user actually pasted a
         # playlist-style URL. A regular watch URL that happens to carry a
@@ -82,18 +60,13 @@ class YtDlpDownloader(DownloaderInterface):
         # we can match each entry back to the file it produced.
         output_template = str(staging_dir / "%(playlist_index)s_%(id)s.%(ext)s")
 
-        def _record_download_status(progress: dict) -> None:
-            status = progress.get("status")
-            if status:
-                download_status["status"] = status
-
         ydl_opts = {
             "outtmpl": output_template,
             "quiet": True,
             "no_warnings": True,
             "noprogress": True,
-            "progress_hooks": [_record_download_status],
-            "logger": download_logger,
+            "external_downloader": "native",
+            "proxy": "",
             # The Python API does not apply yt-dlp's CLI retry defaults.
             "retries": 10,
             "extractor_retries": 3,
@@ -111,26 +84,18 @@ class YtDlpDownloader(DownloaderInterface):
         }
 
         try:
-            with yt_dlp.YoutubeDL(ydl_opts) as ydl:
-                info = ydl.extract_info(url, download=True)
-        except yt_dlp.utils.DownloadError as exc:
+            info, last_error = await extract_media(url, ydl_opts)
+        except BaseException:
             shutil.rmtree(staging_dir, ignore_errors=True)
-            logger.warning("yt-dlp download failed for %s: %s", url, exc)
-            raise DownloadError(f"Failed to download from supported site: {exc}")
+            raise
 
-        if info is None:
-            shutil.rmtree(staging_dir, ignore_errors=True)
-            raise DownloadError(download_logger.failure_message("yt-dlp returned no info for the given URL"))
-
-        is_playlist = info.get("_type") == "playlist" or "entries" in info
-        raw_entries = info.get("entries") if is_playlist else [info]
-        entries = [entry for entry in (raw_entries or []) if entry]
-
+        entries = info.get("entries", []) if info else []
         if not entries:
             shutil.rmtree(staging_dir, ignore_errors=True)
-            raise DownloadError(download_logger.failure_message("yt-dlp completed but no files were downloaded"))
+            fallback = ("yt-dlp returned no info for the given URL" if info is None
+                        else "yt-dlp completed but no files were downloaded")
+            raise DownloadError(last_error or fallback)
 
-        extractor_key = info.get("extractor_key", "unknown")
         results: list[DownloadResult] = []
 
         for idx, entry in enumerate(entries):
@@ -179,13 +144,12 @@ class YtDlpDownloader(DownloaderInterface):
         shutil.rmtree(staging_dir, ignore_errors=True)
 
         if not results:
-            raise DownloadError(download_logger.failure_message("yt-dlp completed but no valid output files were found"))
+            raise DownloadError(last_error or "yt-dlp completed but no valid output files were found")
 
         logger.info(
-            "yt-dlp download: url=%s status=%s extractor=%s files=%d",
+            "yt-dlp download: url=%s extractor=%s files=%d",
             url,
-            download_status["status"],
-            extractor_key,
+            info.get("extractor_key", "unknown"),
             len(results),
         )
 

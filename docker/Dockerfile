@@ -57,6 +57,7 @@ RUN apt-get update && \
     libxext6 \
     libopengl0 \
     libosmesa6 \
+    libseccomp2 \
     libmagic1 \
     wget \
     xvfb \
