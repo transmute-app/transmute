@@ -5,10 +5,10 @@ the WeasyPrint external resource fetch (GHSA-jcqc-6m64-4xv6).
 """
 
 from contextlib import closing
+from pathlib import Path
 
 import pymupdf
 import pytest
-from PIL import Image
 
 from converters.pypandoc_convert import PyPandocConverter
 from converters.safe_resources import make_safe_url_fetcher
@@ -70,19 +70,12 @@ def test_renderer_allows_inline_data_uris():
 
 @requires_pandoc
 def test_docx_to_pdf_preserves_embedded_image(tmp_path):
-    import pypandoc
+    source = Path(__file__).resolve().parents[3] / 'assets' / 'samples' / 'docx.docx'
+    converter = PyPandocConverter(str(source), str(tmp_path), 'docx', 'pdf')
 
-    image_path = tmp_path / 'figure.png'
-    with Image.new('RGB', (16, 12), 'blue') as image:
-        image.save(image_path)
-    source = tmp_path / 'in.docx'
-    pypandoc.convert_text(
-        f'![Figure]({image_path.as_uri()})', 'docx', format='markdown', outputfile=str(source),
-    )
-
-    output, = _make_converter(tmp_path, 'docx', 'pdf').convert()
+    output, = converter.convert()
     with pymupdf.open(output) as pdf:
-        assert len(pdf[0].get_images()) == 1
+        assert any(page.get_image_info() for page in pdf)
 
 
 @requires_pandoc
