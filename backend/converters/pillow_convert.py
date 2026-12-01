@@ -1,5 +1,7 @@
 import os
+import subprocess
 import sys
+import tempfile
 from pathlib import Path
 from typing import Optional
 from io import BytesIO
@@ -220,7 +222,20 @@ class PillowConverter(ConverterInterface):
                         "Ghostscript is required for EPS conversion but could not be found. "
                         "Install Ghostscript (e.g. `brew install ghostscript` or `apt-get install ghostscript`)."
                     )
-                img = Image.open(self.input_file)
+                # WeasyPrint disables Pillow's Ghostscript backend process-wide.
+                # Decode explicit EPS inputs in a fresh interpreter.
+                with tempfile.TemporaryDirectory() as tmp_dir:
+                    raster_path = Path(tmp_dir) / "raster.pnm"
+                    worker = Path(__file__).with_name("_render_eps.py")
+                    result = subprocess.run(  # nosec B603
+                        [sys.executable, worker, os.path.abspath(self.input_file), raster_path],
+                        stdout=subprocess.DEVNULL, stderr=subprocess.PIPE, text=True,
+                        errors="replace",
+                    )
+                    if result.returncode:
+                        raise RuntimeError(result.stderr.strip() or "EPS rendering failed")
+                    with Image.open(raster_path, formats=["PPM"]) as raster:
+                        img = raster.copy()
             else:
                 # Open the image
                 img = Image.open(self.input_file)
