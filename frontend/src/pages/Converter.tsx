@@ -475,12 +475,11 @@ function Converter() {
 
       if (!response.ok) {
         const detail = await getResponseDetail(response)
-        if (response.status === 422) {
+        if (response.status === 422 && detail === 'File has no supported conversions for the detected media type') {
           setIgnoredUploadCount(1)
-        } else {
-          throw new Error(detail)
+          return
         }
-        return
+        throw new Error(detail)
       }
 
       const data = await response.json()
