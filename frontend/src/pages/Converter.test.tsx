@@ -146,6 +146,24 @@ describe('Converter drop-zone interactions', () => {
     return () => resolveUpload(new Response(JSON.stringify(makeUploadResponse('first.txt', 'file-1')), { status: 200 }))
   }
 
+  const downloadError = 'Failed to download from supported site: HTTP Error 403: Forbidden'
+  it.each([
+    [downloadError, downloadError],
+    ['File has no supported conversions for the detected media type', 'Ignored 1 file with no supported conversions.'],
+  ])('shows the appropriate URL import message for %s', async (detail, message) => {
+    fetchSpy.mockImplementation(async (input: RequestInfo | URL) => {
+      const url = urlFromFetchInput(input)
+      if (url === '/api/files/url') return new Response(JSON.stringify({ detail }), { status: 422 })
+      return defaultFetchResponse(url) ?? new Response(null, { status: 404 })
+    })
+    renderConverter()
+    fireEvent.change(screen.getByPlaceholderText('URL for Transmute to grab'), {
+      target: { value: 'https://example.com/video' },
+    })
+    fireEvent.click(screen.getByRole('button', { name: 'Add' }))
+    expect(await screen.findByText(message)).toBeTruthy()
+  })
+
   describe('paste handling', () => {
     it('uploads pasted files via POST with a FormData body', async () => {
       renderConverter()
