@@ -17,7 +17,20 @@ def restrict_network():
         policy = seccomp.SyscallFilter(defaction=seccomp.ALLOW)
         for syscall in ("socket", "connect", "io_uring_setup"):
             policy.add_rule(seccomp.ERRNO(errno.EPERM), syscall)
-        policy.load()
+        # Otherwise libseccomp masks kernel errors as ECANCELED.
+        try:
+            policy.set_attr(seccomp.Attr.API_SYSRAWRC, 1)
+        except OSError:
+            pass  # Older libseccomp versions lack this diagnostic setting.
+        try:
+            policy.load()
+        except OSError:
+            # API level 1 loads the same filter with prctl. Only this fresh,
+            # single-threaded worker is affected by the process-wide setting.
+            if seccomp.get_api() == 1:
+                raise
+            seccomp.set_api(1)
+            policy.load()
     elif sys.platform != "darwin":
         raise RuntimeError("Unsupported network sandbox")
     # On macOS the parent starts this interpreter under sandbox-exec.
@@ -89,9 +102,18 @@ def extract(url, options, downloader_class):
     return {"info": info, "last_error": logger.last_error}
 
 
-if __name__ == "__main__":
+def main():
     try:
         restrict_network()
+    except Exception as exc:
+        message = f"Cannot isolate the media import worker: {exc}"
+        if sys.platform == "linux":
+            message += ". Check that the host kernel and container allow seccomp filters."
+        print(message, file=sys.stderr)
+        json.dump({"error": message}, sys.stdout)
+        return
+
+    try:
         with socket.socket(fileno=int(sys.argv[1])) as channel, redirect_stdout(sys.stderr):
             channel.set_inheritable(False)
             url, options = json.load(sys.stdin)
@@ -100,3 +122,7 @@ if __name__ == "__main__":
         print(f"Media import worker failed: {exc}", file=sys.stderr)
         sys.exit(1)
     json.dump(result, sys.stdout)
+
+
+if __name__ == "__main__":
+    main()

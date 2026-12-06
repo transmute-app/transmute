@@ -1,5 +1,7 @@
 import asyncio
+import json
 import subprocess
+import sys
 
 import pytest
 
@@ -106,3 +108,44 @@ subprocess.run([sys.executable, "-I", "-c", sys.argv[2]], check=True)
 """
     subprocess.run([*sandbox_command(), "-c", worker, media_worker.__file__, helper],
                    check=True, timeout=10)
+
+
+@pytest.mark.skipif(sys.platform != "linux", reason="Linux seccomp")
+@pytest.mark.parametrize("block_prctl", [False, True])
+def test_worker_with_restricted_seccomp_load(block_prctl):
+    # Install a real outer filter in a disposable interpreter. Leave feature
+    # probes alone but reject SECCOMP_SET_MODE_FILTER with a non-null program.
+    probe = """
+import errno, runpy, socket, sys
+import pyseccomp as seccomp
+
+worker = runpy.run_path(sys.argv[1])
+block_prctl = sys.argv[2] == "True"
+outer = seccomp.SyscallFilter(defaction=seccomp.ALLOW)
+deny = seccomp.ERRNO(errno.EPERM)
+outer.add_rule(deny, "seccomp", seccomp.Arg(0, seccomp.EQ, 1), seccomp.Arg(2, seccomp.NE, 0))
+if block_prctl:
+    outer.add_rule(deny, "prctl", seccomp.Arg(0, seccomp.EQ, 22))  # PR_SET_SECCOMP
+seccomp.set_api(1)
+outer.load()
+seccomp.set_api(2)  # Start with the seccomp syscall, as on a modern host.
+
+if block_prctl:
+    worker["main"]()  # Must return an isolation error before reading a job.
+else:
+    worker["restrict_network"]()
+    assert seccomp.get_api() == 1
+    try:
+        socket.socket()
+    except PermissionError:
+        pass
+    else:
+        raise AssertionError("Unconfined worker")
+"""
+    result = subprocess.run(
+        [sys.executable, "-I", "-c", probe, media_worker.__file__, str(block_prctl)],
+        check=True, capture_output=True, text=True, timeout=10,
+    )
+    if block_prctl:
+        error = json.loads(result.stdout)["error"]
+        assert "Cannot isolate" in error and "seccomp" in error
