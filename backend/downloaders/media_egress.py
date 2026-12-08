@@ -9,6 +9,8 @@ import sys
 from contextlib import suppress
 from pathlib import Path
 
+from core.settings import get_settings
+
 from .downloader_interface import DownloadError
 from .http_downloader import HttpDownloader
 
@@ -52,12 +54,15 @@ def sandbox_command() -> list[str]:
 
 async def extract_media(url: str, options: dict) -> tuple[dict | None, str | None]:
     command = [*sandbox_command(), str(Path(__file__).with_name("media_worker.py"))]
+    worker_flags = []
+    if sys.platform == "linux" and get_settings().allow_media_import_without_seccomp:
+        worker_flags.append("--allow-missing-seccomp")
     parent, child = socket.socketpair(type=socket.SOCK_DGRAM)
     with parent, child:
         parent.setblocking(False)
         try:
             process = await asyncio.create_subprocess_exec(
-                *command, str(child.fileno()), pass_fds=(child.fileno(),),
+                *command, str(child.fileno()), *worker_flags, pass_fds=(child.fileno(),),
                 stdin=asyncio.subprocess.PIPE, stdout=asyncio.subprocess.PIPE,
                 start_new_session=True,
             )

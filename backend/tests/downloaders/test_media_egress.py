@@ -1,4 +1,5 @@
 import asyncio
+import errno
 import json
 import subprocess
 import sys
@@ -111,8 +112,12 @@ subprocess.run([sys.executable, "-I", "-c", sys.argv[2]], check=True)
 
 
 @pytest.mark.skipif(sys.platform != "linux", reason="Linux seccomp")
-@pytest.mark.parametrize("block_prctl", [False, True])
-def test_worker_with_restricted_seccomp_load(block_prctl):
+@pytest.mark.parametrize("prctl_errno,opt_in,expected", [
+    (0, False, "confined"), (0, True, "confined"),
+    (errno.EINVAL, False, "error"), (errno.EINVAL, True, "warning"),
+    (errno.EPERM, True, "error"),
+])
+def test_worker_with_restricted_seccomp_load(prctl_errno, opt_in, expected):
     # Install a real outer filter in a disposable interpreter. Leave feature
     # probes alone but reject SECCOMP_SET_MODE_FILTER with a non-null program.
     probe = """
@@ -120,20 +125,23 @@ import errno, runpy, socket, sys
 import pyseccomp as seccomp
 
 worker = runpy.run_path(sys.argv[1])
-block_prctl = sys.argv[2] == "True"
+prctl_errno = int(sys.argv[2])
+opt_in = sys.argv[3] == "True"
 outer = seccomp.SyscallFilter(defaction=seccomp.ALLOW)
 deny = seccomp.ERRNO(errno.EPERM)
 outer.add_rule(deny, "seccomp", seccomp.Arg(0, seccomp.EQ, 1), seccomp.Arg(2, seccomp.NE, 0))
-if block_prctl:
-    outer.add_rule(deny, "prctl", seccomp.Arg(0, seccomp.EQ, 22))  # PR_SET_SECCOMP
+if prctl_errno:
+    outer.add_rule(seccomp.ERRNO(prctl_errno), "prctl", seccomp.Arg(0, seccomp.EQ, 22))  # PR_SET_SECCOMP
 seccomp.set_api(1)
 outer.load()
 seccomp.set_api(2)  # Start with the seccomp syscall, as on a modern host.
 
-if block_prctl:
+if sys.argv[4] == "error":
+    sys.argv = ["worker", "3"] + (["--allow-missing-seccomp"] if opt_in else [])
     worker["main"]()  # Must return an isolation error before reading a job.
 else:
-    worker["restrict_network"]()
+    worker["restrict_network"](allow_missing_seccomp=opt_in)
+if not prctl_errno:
     assert seccomp.get_api() == 1
     try:
         socket.socket()
@@ -143,9 +151,10 @@ else:
         raise AssertionError("Unconfined worker")
 """
     result = subprocess.run(
-        [sys.executable, "-I", "-c", probe, media_worker.__file__, str(block_prctl)],
+        [sys.executable, "-I", "-c", probe, media_worker.__file__, str(prctl_errno), str(opt_in), expected],
         check=True, capture_output=True, text=True, timeout=10,
     )
-    if block_prctl:
+    assert ("WARNING: ALLOW_MEDIA_IMPORT_WITHOUT_SECCOMP" in result.stderr) == (expected == "warning")
+    if expected == "error":
         error = json.loads(result.stdout)["error"]
         assert "Cannot isolate" in error and "seccomp" in error
