@@ -96,6 +96,9 @@ class Settings(BaseSettings):
     # imposed by reverse proxies. 0 = unlimited (no chunking).
     max_chunk_size: int = 0
 
+    # ===== Media URL imports =====
+    allow_media_import_without_seccomp: bool = False
+
     # ===== Guest Access =====
     allow_unauthenticated: bool = False
 

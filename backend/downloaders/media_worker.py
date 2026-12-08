@@ -1,4 +1,4 @@
-"""Private entry point for one yt-dlp job. Only the parent opens network connections."""
+"""Private entry point for one yt-dlp job. HTTP requests use connections opened by the parent."""
 
 import json
 import socket
@@ -7,7 +7,7 @@ import threading
 from contextlib import redirect_stdout
 
 
-def restrict_network():
+def restrict_network(*, allow_missing_seccomp=False):
     if sys.platform == "linux":
         import errno
         import pyseccomp as seccomp
@@ -22,15 +22,26 @@ def restrict_network():
             policy.set_attr(seccomp.Attr.API_SYSRAWRC, 1)
         except OSError:
             pass  # Older libseccomp versions lack this diagnostic setting.
-        try:
-            policy.load()
-        except OSError:
-            # API level 1 loads the same filter with prctl. Only this fresh,
-            # single-threaded worker is affected by the process-wide setting.
-            if seccomp.get_api() == 1:
-                raise
-            seccomp.set_api(1)
-            policy.load()
+        for attempt in range(2):
+            try:
+                policy.load()
+                return
+            except OSError as exc:
+                if attempt == 0 and seccomp.get_api() > 1:
+                    # API level 1 uses prctl to install the same filter.
+                    seccomp.set_api(1)
+                    continue
+                if not allow_missing_seccomp or exc.errno not in (
+                    errno.EINVAL, errno.ENOSYS, errno.EOPNOTSUPP,
+                ):
+                    raise
+                print(
+                    "WARNING: ALLOW_MEDIA_IMPORT_WITHOUT_SECCOMP is enabled and the "
+                    f"seccomp filter could not be installed ({exc}). The media worker "
+                    "and its helpers can open network connections directly.",
+                    file=sys.stderr,
+                )
+                return
     elif sys.platform != "darwin":
         raise RuntimeError("Unsupported network sandbox")
     # On macOS the parent starts this interpreter under sandbox-exec.
@@ -104,7 +115,7 @@ def extract(url, options, downloader_class):
 
 def main():
     try:
-        restrict_network()
+        restrict_network(allow_missing_seccomp=sys.argv[2:] == ["--allow-missing-seccomp"])
     except Exception as exc:
         message = f"Cannot isolate the media import worker: {exc}"
         if sys.platform == "linux":
