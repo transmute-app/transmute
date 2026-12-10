@@ -1,0 +1,74 @@
+"""Read one ordered page of jobs and their completed outputs from the same snapshot."""
+import sqlite3
+
+from db import (
+    CompressionDB, CompressionJobDB, CompressionRelationsDB,
+    ConversionDB, ConversionJobDB, ConversionRelationsDB,
+)
+
+
+def list_history(
+    jobs: ConversionJobDB | CompressionJobDB,
+    outputs: ConversionDB | CompressionDB,
+    relations: ConversionRelationsDB | CompressionRelationsDB,
+    user_id: str, page: int, limit: int, sort: str, order: str,
+) -> tuple[list[dict], int, bool]:
+    compress = isinstance(outputs, CompressionDB)
+    output_key = "compressed_file_id" if compress else "converted_file_id"
+    # Identifiers come from validated DB instances. Sort expressions and direction
+    # are selected locally; user IDs, limit, and offset are bound parameters.
+    completed = f"""
+        FROM {relations.TABLE_NAME} r
+        JOIN {outputs.TABLE_NAME} o ON o.id = r.{output_key} AND o.user_id = r.user_id
+        WHERE r.user_id = :owner
+    """
+    unfinished = f"FROM {jobs.TABLE_NAME} WHERE user_id = :owner AND status != 'completed'"
+    sort_column = {
+        "date": "created_at",
+        "filename": "source_filename COLLATE NOCASE",
+        "size": "source_size_bytes",
+        "type": "compression_level COLLATE NOCASE" if compress else "media_type COLLATE NOCASE",
+    }[sort]
+    direction = {"desc": "DESC", "asc": "ASC"}[order]
+    media_type = "source_media_type" if compress else "output_format"
+    extension = "source_extension" if compress else "'.' || ltrim(output_format, '.')"
+    query = f"""
+        SELECT * FROM (
+            SELECT id, status, error_message, source_file_id,
+                   COALESCE(NULLIF(source_filename, ''), source_file_id) AS source_filename,
+                   source_media_type, source_extension, COALESCE(source_size_bytes, 0) AS source_size_bytes,
+                   source_filename AS original_filename, {media_type} AS media_type,
+                   {extension} AS extension, 0 AS size_bytes, created_at,
+                   {'NULL' if compress else 'quality'} AS quality,
+                   {'compression_level' if compress else 'NULL'} AS compression_level,
+                   0 AS kind_order, rowid AS tie
+            {unfinished}
+            UNION ALL
+            SELECT o.id, 'completed', NULL, r.original_file_id,
+                   COALESCE(NULLIF(r.original_filename, ''), o.original_filename),
+                   COALESCE(r.original_media_type, o.media_type), COALESCE(r.original_extension, o.extension),
+                   COALESCE(r.original_size_bytes, o.size_bytes, 0),
+                   o.original_filename, o.media_type, o.extension, o.size_bytes, o.created_at,
+                   {'NULL' if compress else 'o.quality'}, {'o.compression_level' if compress else 'NULL'},
+                   1, r.rowid
+            {completed}
+        )
+        ORDER BY {sort_column} {direction}, kind_order, tie DESC
+        LIMIT :limit OFFSET :offset
+    """  # nosec B608
+    with jobs.conn as conn:
+        conn.execute("BEGIN")
+        cursor = conn.cursor()
+        cursor.row_factory = sqlite3.Row
+        params = {"owner": user_id}
+        counts = cursor.execute(f"""
+            SELECT COUNT(*) + (SELECT COUNT(*) {completed}) AS total,
+                   MAX(status IN ('queued', 'running')) AS active
+            {unfinished}
+        """, params).fetchone()
+        total = counts["total"]
+        offset = (page - 1) * limit
+        rows = []
+        if offset < total:
+            rows = [dict(row) for row in cursor.execute(query, {**params, "limit": limit, "offset": offset})]
+        return rows, total, bool(counts["active"])

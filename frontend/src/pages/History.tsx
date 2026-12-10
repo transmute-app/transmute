@@ -1,58 +1,50 @@
-import { lazy, Suspense, useState, useEffect, useCallback, useRef } from 'react'
+import { lazy, Suspense, useState, useEffect } from 'react'
 import { useTranslation } from 'react-i18next'
-import FileTable, { FileInfo, ConversionInfo, FileTableRow, JobStatus } from '../components/FileTable'
+import FileTable, { type ConversionInfo, type FileTableRow, type JobStatus, type SortColumn, type SortDirection } from '../components/FileTable'
+import Pagination from '../components/Pagination'
 import { isPreviewable } from '../components/previewUtils'
 import { authFetch as fetch, getUploadConfig } from '../utils/api'
-import { parseUtcTimestamp } from '../utils/datetime'
 import { downloadBlob, downloadFile } from '../utils/download'
 import { stripExtension } from '../utils/filename'
-import { cancelJob, deleteJob, listJobs, retryJob, isTerminalJobStatus, type ConversionJob,
-  cancelCompressionJob, deleteCompressionJob, listCompressionJobs, retryCompressionJob, type CompressionJob } from '../utils/jobs'
+import { cancelJob, deleteJob, retryJob, cancelCompressionJob, deleteCompressionJob, retryCompressionJob } from '../utils/jobs'
 
 const PreviewModal = lazy(() => import('../components/PreviewModal'))
+const POLL_INTERVAL_MS = 2500
 
 type HistoryMode = 'convert' | 'compress'
 
-interface OriginalFileInfo {
+interface HistoryEntry {
   id: string
-  original_filename: string
-  media_type: string
-  extension: string
-  size_bytes: number
-  created_at: string
+  status: JobStatus
+  error_message: string | null
+  source_file_id: string | null
+  source_filename: string | null
+  source_media_type: string | null
+  source_extension: string | null
+  source_size_bytes: number
+  original_filename: string | null
+  media_type: string | null
+  extension: string | null
+  size_bytes: number | null
+  created_at: string | null
+  quality: string | null
+  compression_level: string | null
 }
 
-interface ConversionRecord {
-  id: string
-  original_filename: string
-  media_type: string
-  extension: string
-  size_bytes: number
-  created_at: string
-  quality?: string
-  original_file?: OriginalFileInfo
+interface HistoryPage {
+  entries: HistoryEntry[]
+  pagination: { current_page: number; total_pages: number }
+  has_active_jobs: boolean
 }
-
-interface CompressionRecord {
-  id: string
-  original_filename: string
-  media_type: string
-  extension: string
-  size_bytes: number
-  created_at: string
-  compression_level?: string
-  original_file?: OriginalFileInfo
-}
-
-const POLL_INTERVAL_MS = 2500
 
 function History() {
-  const [conversions, setConversions] = useState<ConversionRecord[]>([])
-  const [jobs, setJobs] = useState<ConversionJob[]>([])
-  const [compressions, setCompressions] = useState<CompressionRecord[]>([])
-  const [compressionJobs, setCompressionJobs] = useState<CompressionJob[]>([])
   const [mode, setMode] = useState<HistoryMode>('convert')
-  const [loading, setLoading] = useState(true)
+  const [page, setPage] = useState(1)
+  const [sortColumn, setSortColumn] = useState<SortColumn>('date')
+  const [sortDirection, setSortDirection] = useState<SortDirection>('desc')
+  const [revision, setRevision] = useState(0)
+  const [result, setResult] = useState<{ url: string; data: HistoryPage } | null>(null)
+  const [loadError, setLoadError] = useState<string | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [downloadingId, setDownloadingId] = useState<string | null>(null)
   const [deletingId, setDeletingId] = useState<string | null>(null)
@@ -61,47 +53,46 @@ function History() {
   const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set())
   const [deletingSelected, setDeletingSelected] = useState(false)
   const [downloadingSelected, setDownloadingSelected] = useState(false)
-  const [previewConversion, setPreviewConversion] = useState<ConversionRecord | null>(null)
+  const [previewConversion, setPreviewConversion] = useState<ConversionInfo | null>(null)
   const [chunkSize, setChunkSize] = useState(0)
   const { t } = useTranslation()
-  const isMountedRef = useRef(true)
-
-  const refresh = useCallback(async () => {
-    try {
-      const [convResp, jobsList, compResp, compJobsList] = await Promise.all([
-        fetch('/api/conversions/complete'),
-        listJobs(),
-        fetch('/api/compressions/complete'),
-        listCompressionJobs(),
-      ])
-      if (!convResp.ok) throw new Error(t('history.fetchFailed'))
-      if (!compResp.ok) throw new Error(t('history.fetchFailed'))
-      const convData = await convResp.json()
-      const compData = await compResp.json()
-      if (!isMountedRef.current) return
-      setConversions(convData.conversions)
-      setCompressions(compData.compressions)
-      // Hide completed jobs from the jobs list — the completed conversions
-      // already represent them with full original-file metadata.
-      setJobs(jobsList.filter(j => j.status !== 'completed'))
-      setCompressionJobs(compJobsList.filter(j => j.status !== 'completed'))
-      setError(null)
-    } catch (err) {
-      if (isMountedRef.current) {
-        setError(err instanceof Error ? err.message : t('history.loadFailed'))
-      }
-    }
-  }, [t])
+  const url = `/api/history/${mode}?page=${page}&limit=20&sort=${sortColumn}&order=${sortDirection}`
+  const data = result?.url === url ? result.data : null
+  const loading = !data && !loadError
+  const reload = () => setRevision(value => value + 1)
 
   useEffect(() => {
-    isMountedRef.current = true
-    refresh().finally(() => {
-      if (isMountedRef.current) setLoading(false)
-    })
-    return () => {
-      isMountedRef.current = false
+    const controller = new AbortController()
+    let timer: number | undefined
+    let poll = false
+    async function refresh() {
+      try {
+        const response = await fetch(url, { signal: controller.signal })
+        if (!response.ok) throw new Error(t('history.fetchFailed'))
+        const next: HistoryPage = await response.json()
+        if (controller.signal.aborted) return
+        if (page > Math.max(1, next.pagination.total_pages)) {
+          setSelectedIds(new Set())
+          setPage(Math.max(1, next.pagination.total_pages))
+          return
+        }
+        const selectable = new Set(next.entries.filter(entry => entry.status === 'completed').map(entry => entry.id))
+        setSelectedIds(prev => new Set([...prev].filter(id => selectable.has(id))))
+        setResult({ url, data: next })
+        setLoadError(null)
+        poll = next.has_active_jobs
+      } catch (err) {
+        if (controller.signal.aborted) return
+        setLoadError(err instanceof Error ? err.message : t('history.loadFailed'))
+      }
+      if (poll) timer = window.setTimeout(refresh, POLL_INTERVAL_MS)
     }
-  }, [refresh])
+    void refresh()
+    return () => {
+      controller.abort()
+      window.clearTimeout(timer)
+    }
+  }, [url, page, revision, t])
 
   useEffect(() => {
     getUploadConfig()
@@ -109,208 +100,105 @@ function History() {
       .catch(() => {})
   }, [])
 
-  // Poll while at least one job is non-terminal.
-  const hasActiveJobs = jobs.some(j => !isTerminalJobStatus(j.status))
-    || compressionJobs.some(j => !isTerminalJobStatus(j.status))
-  useEffect(() => {
-    if (!hasActiveJobs) return
-    const handle = window.setInterval(() => { void refresh() }, POLL_INTERVAL_MS)
-    return () => window.clearInterval(handle)
-  }, [hasActiveJobs, refresh])
-
-  const handleDownload = async (conversion: ConversionRecord) => {
-    setDownloadingId(conversion.id)
-    try {
-      let filename = stripExtension(conversion.original_filename || 'download')
-      filename += conversion.extension || ''
-
-      await downloadFile(`/api/files/${conversion.id}`, filename, chunkSize)
-    } catch (err) {
-      setError(err instanceof Error ? err.message : 'Download failed')
-    } finally {
-      setDownloadingId(null)
-    }
-  }
-
-  const handleDelete = async (conversionId: string) => {
-    setDeletingId(conversionId)
-    try {
-      const response = await fetch(`/api/conversions/${conversionId}`, { method: 'DELETE' })
-      if (!response.ok) throw new Error(t('history.deleteFailed'))
-      setConversions(prev => prev.filter(c => c.id !== conversionId))
-    } catch (err) {
-      setError(err instanceof Error ? err.message : t('history.deleteFailed'))
-    } finally {
-      setDeletingId(null)
-    }
-  }
-
-  const handleCancelJob = async (jobId: string) => {
-    setCancellingId(jobId)
+  const goToPage = (next: number) => {
+    setSelectedIds(new Set())
     setError(null)
-    try {
-      const updated = await cancelJob(jobId)
-      setJobs(prev => prev.map(j => (j.id === jobId ? updated : j)))
-    } catch (err) {
-      setError(err instanceof Error ? err.message : t('history.cancelFailed'))
-    } finally {
-      setCancellingId(null)
-    }
-  }
-
-  const handleRetryJob = async (jobId: string) => {
-    setRetryingId(jobId)
-    setError(null)
-    try {
-      const updated = await retryJob(jobId)
-      setJobs(prev => prev.map(j => (j.id === jobId ? updated : j)))
-    } catch (err) {
-      setError(err instanceof Error ? err.message : t('history.retryFailed'))
-    } finally {
-      setRetryingId(null)
-    }
-  }
-
-  const handleDeleteJob = async (jobId: string) => {
-    setDeletingId(jobId)
-    setError(null)
-    try {
-      await deleteJob(jobId)
-      setJobs(prev => prev.filter(j => j.id !== jobId))
-    } catch (err) {
-      setError(err instanceof Error ? err.message : t('history.deleteFailed'))
-    } finally {
-      setDeletingId(null)
-    }
-  }
-
-  const handleDownloadCompression = async (compression: CompressionRecord) => {
-    setDownloadingId(compression.id)
-    try {
-      let filename = stripExtension(compression.original_filename || 'download')
-      filename += compression.extension || ''
-
-      await downloadFile(`/api/files/${compression.id}`, filename, chunkSize)
-    } catch (err) {
-      setError(err instanceof Error ? err.message : 'Download failed')
-    } finally {
-      setDownloadingId(null)
-    }
-  }
-
-  const handleDeleteCompression = async (compressionId: string) => {
-    setDeletingId(compressionId)
-    try {
-      const response = await fetch(`/api/compressions/${compressionId}`, { method: 'DELETE' })
-      if (!response.ok) throw new Error(t('history.deleteFailed'))
-      setCompressions(prev => prev.filter(c => c.id !== compressionId))
-    } catch (err) {
-      setError(err instanceof Error ? err.message : t('history.deleteFailed'))
-    } finally {
-      setDeletingId(null)
-    }
-  }
-
-  const handleCancelCompressionJob = async (jobId: string) => {
-    setCancellingId(jobId)
-    setError(null)
-    try {
-      const updated = await cancelCompressionJob(jobId)
-      setCompressionJobs(prev => prev.map(j => (j.id === jobId ? updated : j)))
-    } catch (err) {
-      setError(err instanceof Error ? err.message : t('history.cancelFailed'))
-    } finally {
-      setCancellingId(null)
-    }
-  }
-
-  const handleRetryCompressionJob = async (jobId: string) => {
-    setRetryingId(jobId)
-    setError(null)
-    try {
-      const updated = await retryCompressionJob(jobId)
-      setCompressionJobs(prev => prev.map(j => (j.id === jobId ? updated : j)))
-    } catch (err) {
-      setError(err instanceof Error ? err.message : t('history.retryFailed'))
-    } finally {
-      setRetryingId(null)
-    }
-  }
-
-  const handleDeleteCompressionJob = async (jobId: string) => {
-    setDeletingId(jobId)
-    setError(null)
-    try {
-      await deleteCompressionJob(jobId)
-      setCompressionJobs(prev => prev.filter(j => j.id !== jobId))
-    } catch (err) {
-      setError(err instanceof Error ? err.message : t('history.deleteFailed'))
-    } finally {
-      setDeletingId(null)
-    }
-  }
-
-  const toggleSelection = (id: string) => {
-    setSelectedIds(prev => {
-      const newSet = new Set(prev)
-      if (newSet.has(id)) {
-        newSet.delete(id)
-      } else {
-        newSet.add(id)
-      }
-      return newSet
-    })
-  }
-
-  const toggleSelectAll = () => {
-    const currentCompleted = mode === 'compress' ? compressions : conversions
-    if (selectedIds.size === currentCompleted.length && currentCompleted.length > 0) {
-      setSelectedIds(new Set())
-    } else {
-      setSelectedIds(new Set(currentCompleted.map(c => c.id)))
-    }
+    setLoadError(null)
+    setPage(next)
   }
 
   const handleModeChange = (next: HistoryMode) => {
     if (next === mode) return
     setMode(next)
-    setSelectedIds(new Set())
+    goToPage(1)
+  }
+
+  const handleSortChange = (column: SortColumn, direction: SortDirection) => {
+    setSortColumn(column)
+    setSortDirection(direction)
+    goToPage(1)
+  }
+
+  const toggleSelection = (id: string) => {
+    setSelectedIds(prev => {
+      const next = new Set(prev)
+      if (next.has(id)) next.delete(id)
+      else next.add(id)
+      return next
+    })
+  }
+
+  const toggleSelectAll = () => {
+    const completed = data?.entries.filter(entry => entry.status === 'completed') ?? []
+    setSelectedIds(selectedIds.size === completed.length ? new Set() : new Set(completed.map(entry => entry.id)))
+  }
+
+  const deleteOutput = async (id: string) => {
+    const resource = mode === 'compress' ? 'compressions' : 'conversions'
+    const response = await fetch(`/api/${resource}/${id}`, { method: 'DELETE' })
+    if (!response.ok) throw new Error(t('history.deleteFailed'))
+  }
+
+  const handleDelete = async (entry: HistoryEntry) => {
+    setDeletingId(entry.id)
     setError(null)
+    try {
+      if (entry.status === 'completed') await deleteOutput(entry.id)
+      else if (mode === 'compress') await deleteCompressionJob(entry.id)
+      else await deleteJob(entry.id)
+      reload()
+    } catch (err) {
+      setError(err instanceof Error ? err.message : t('history.deleteFailed'))
+    } finally {
+      setDeletingId(null)
+    }
+  }
+
+  const handleCancel = async (id: string) => {
+    setCancellingId(id)
+    setError(null)
+    try {
+      await (mode === 'compress' ? cancelCompressionJob(id) : cancelJob(id))
+      reload()
+    } catch (err) {
+      setError(err instanceof Error ? err.message : t('history.cancelFailed'))
+    } finally {
+      setCancellingId(null)
+    }
+  }
+
+  const handleRetry = async (id: string) => {
+    setRetryingId(id)
+    setError(null)
+    try {
+      await (mode === 'compress' ? retryCompressionJob(id) : retryJob(id))
+      reload()
+    } catch (err) {
+      setError(err instanceof Error ? err.message : t('history.retryFailed'))
+    } finally {
+      setRetryingId(null)
+    }
+  }
+
+  const handleDownload = async (id: string, filename: string) => {
+    setDownloadingId(id)
+    try {
+      await downloadFile(`/api/files/${id}`, filename, chunkSize)
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Download failed')
+    } finally {
+      setDownloadingId(null)
+    }
   }
 
   const handleDeleteSelected = async () => {
-    if (selectedIds.size === 0) return
     setDeletingSelected(true)
     setError(null)
-
-    const idsToDelete = Array.from(selectedIds)
-    const basePath = mode === 'compress' ? '/api/compressions' : '/api/conversions'
-
-    const results = await Promise.allSettled(
-      idsToDelete.map(async (recordId) => {
-        const response = await fetch(`${basePath}/${recordId}`, { method: 'DELETE' })
-        if (!response.ok) throw new Error(`Delete failed for ${recordId}`)
-        if (mode === 'compress') {
-          setCompressions(prev => prev.filter(c => c.id !== recordId))
-        } else {
-          setConversions(prev => prev.filter(c => c.id !== recordId))
-        }
-        setSelectedIds(prev => {
-          const newSet = new Set(prev)
-          newSet.delete(recordId)
-          return newSet
-        })
-      })
-    )
-
-    const errors = results
-      .filter((r): r is PromiseRejectedResult => r.status === 'rejected')
-      .map(r => (r.reason instanceof Error ? r.reason.message : t('history.deleteFailed')))
-
-    if (errors.length > 0) {
-      setError(errors.join('; '))
-    }
-
+    const results = await Promise.allSettled([...selectedIds].map(deleteOutput))
+    const errors = results.filter(r => r.status === 'rejected').map(r =>
+      r.reason instanceof Error ? r.reason.message : t('history.deleteFailed'))
+    if (errors.length) setError(errors.join('; '))
+    reload()
     setDeletingSelected(false)
   }
 
@@ -342,181 +230,47 @@ function History() {
     }
   }
 
-  // Build merged rows: non-completed jobs first (newest first), then completed
-  // conversions (already newest-first from the API).
-  const jobRows: FileTableRow[] = jobs
-    .slice()
-    .sort((a, b) => {
-      const da = parseUtcTimestamp(a.created_at)?.getTime() ?? 0
-      const db = parseUtcTimestamp(b.created_at)?.getTime() ?? 0
-      return db - da
-    })
-    .map(job => {
-      const ext = job.source_extension || ''
-      const fileInfo: FileInfo = {
-        id: job.source_file_id,
-        original_filename: job.source_filename || job.source_file_id,
-        media_type: job.source_media_type || '',
-        extension: ext,
-        size_bytes: job.source_size_bytes || 0,
-        created_at: job.created_at || undefined,
-      }
-      const targetExt = job.output_format.startsWith('.') ? job.output_format : `.${job.output_format}`
-      const placeholderConversion: ConversionInfo = {
-        id: job.id,
-        original_filename: job.source_filename || '',
-        media_type: job.output_format,
-        extension: targetExt,
-        size_bytes: 0,
-        created_at: job.created_at || '',
-        quality: job.quality || undefined,
-      }
-      const status: JobStatus = job.status
-      return {
-        id: `job:${job.id}`,
-        file: fileInfo,
-        conversion: placeholderConversion,
-        jobStatus: status,
-        statusMessage: job.error_message || undefined,
-        status: status === 'failed' || status === 'cancelled' ? 'failed' : undefined,
-        selectable: false,
-        onCancel: status === 'queued' ? () => handleCancelJob(job.id) : undefined,
-        onRetry: status === 'failed' || status === 'cancelled' ? () => handleRetryJob(job.id) : undefined,
-        onDelete: status === 'failed' || status === 'cancelled' ? () => handleDeleteJob(job.id) : undefined,
-        isCancelling: cancellingId === job.id,
-        isRetrying: retryingId === job.id,
-        isDeleting: deletingId === job.id,
-      }
-    })
-
-  const conversionRows: FileTableRow[] = conversions.map(conversion => {
-    const originalFile = conversion.original_file
-    const fileInfo: FileInfo = {
-      id: originalFile?.id || conversion.id,
-      original_filename: originalFile?.original_filename || conversion.original_filename,
-      media_type: originalFile?.media_type || conversion.media_type,
-      extension: originalFile?.extension || conversion.extension,
-      size_bytes: originalFile?.size_bytes || conversion.size_bytes,
-      created_at: originalFile?.created_at || conversion.created_at,
+  const displayedRows: FileTableRow[] = (data?.entries ?? []).map(entry => {
+    const completed = entry.status === 'completed'
+    const retryable = entry.status === 'failed' || entry.status === 'cancelled'
+    const conversion: ConversionInfo = {
+      id: entry.id,
+      original_filename: entry.original_filename || 'download',
+      media_type: entry.media_type || '',
+      extension: entry.extension || '',
+      size_bytes: entry.size_bytes ?? 0,
+      created_at: entry.created_at || '',
+      quality: entry.quality || undefined,
+      compression_level: entry.compression_level || undefined,
     }
-    const conversionInfo: ConversionInfo = {
-      id: conversion.id,
-      original_filename: conversion.original_filename,
-      media_type: conversion.media_type,
-      extension: conversion.extension,
-      size_bytes: conversion.size_bytes,
-      created_at: conversion.created_at,
-      quality: conversion.quality,
-    }
+    const filename = stripExtension(conversion.original_filename) + conversion.extension
     return {
-      id: conversion.id,
-      file: fileInfo,
-      conversion: conversionInfo,
-      jobStatus: 'completed' as JobStatus,
-      onDownload: () => handleDownload(conversion),
-      onDelete: () => handleDelete(conversion.id),
-      onPreview: isPreviewable(conversion.media_type)
-        ? () => {
-            const name = conversion.original_filename || 'download'
-            const base = stripExtension(name)
-            setPreviewConversion({ ...conversion, original_filename: base + (conversion.extension || '') })
-          }
-        : undefined,
-      isDeleting: deletingId === conversion.id,
-      isDownloading: downloadingId === conversion.id,
+      id: completed ? entry.id : `job:${entry.id}`,
+      file: {
+        id: entry.source_file_id || entry.id,
+        original_filename: entry.source_filename || conversion.original_filename,
+        media_type: entry.source_media_type || '',
+        extension: entry.source_extension || '',
+        size_bytes: entry.source_size_bytes,
+      },
+      conversion,
+      jobType: mode === 'compress' ? 'compression' : 'conversion',
+      jobStatus: entry.status,
+      status: retryable ? 'failed' : undefined,
+      statusMessage: entry.error_message || undefined,
+      selectable: completed,
+      onDownload: completed ? () => handleDownload(entry.id, filename) : undefined,
+      onPreview: completed && isPreviewable(conversion.media_type)
+        ? () => setPreviewConversion({ ...conversion, original_filename: filename }) : undefined,
+      onDelete: completed || retryable ? () => handleDelete(entry) : undefined,
+      onCancel: entry.status === 'queued' ? () => handleCancel(entry.id) : undefined,
+      onRetry: retryable ? () => handleRetry(entry.id) : undefined,
+      isDownloading: downloadingId === entry.id,
+      isDeleting: deletingId === entry.id,
+      isCancelling: cancellingId === entry.id,
+      isRetrying: retryingId === entry.id,
     }
   })
-
-  const allRows = [...jobRows, ...conversionRows]
-
-  // Compression job rows (non-completed compression jobs).
-  const compressionJobRows: FileTableRow[] = compressionJobs
-    .slice()
-    .sort((a, b) => {
-      const da = parseUtcTimestamp(a.created_at)?.getTime() ?? 0
-      const db = parseUtcTimestamp(b.created_at)?.getTime() ?? 0
-      return db - da
-    })
-    .map(job => {
-      const ext = job.source_extension || ''
-      const fileInfo: FileInfo = {
-        id: job.source_file_id,
-        original_filename: job.source_filename || job.source_file_id,
-        media_type: job.source_media_type || '',
-        extension: ext,
-        size_bytes: job.source_size_bytes || 0,
-        created_at: job.created_at || undefined,
-      }
-      // Compression preserves the source format; show level instead of format/quality.
-      const placeholderConversion: ConversionInfo = {
-        id: job.id,
-        original_filename: job.source_filename || '',
-        media_type: job.source_media_type || '',
-        extension: ext,
-        size_bytes: 0,
-        created_at: job.created_at || '',
-        compression_level: job.compression_level || undefined,
-      }
-      const status: JobStatus = job.status
-      return {
-        id: `comp-job:${job.id}`,
-        file: fileInfo,
-        conversion: placeholderConversion,
-        jobType: 'compression',
-        jobStatus: status,
-        statusMessage: job.error_message || undefined,
-        status: status === 'failed' || status === 'cancelled' ? 'failed' : undefined,
-        selectable: false,
-        onCancel: status === 'queued' ? () => handleCancelCompressionJob(job.id) : undefined,
-        onRetry: status === 'failed' || status === 'cancelled' ? () => handleRetryCompressionJob(job.id) : undefined,
-        onDelete: status === 'failed' || status === 'cancelled' ? () => handleDeleteCompressionJob(job.id) : undefined,
-        isCancelling: cancellingId === job.id,
-        isRetrying: retryingId === job.id,
-        isDeleting: deletingId === job.id,
-      }
-    })
-
-  const compressionRows: FileTableRow[] = compressions.map(compression => {
-    const originalFile = compression.original_file
-    const fileInfo: FileInfo = {
-      id: originalFile?.id || compression.id,
-      original_filename: originalFile?.original_filename || compression.original_filename,
-      media_type: originalFile?.media_type || compression.media_type,
-      extension: originalFile?.extension || compression.extension,
-      size_bytes: originalFile?.size_bytes || compression.size_bytes,
-      created_at: originalFile?.created_at || compression.created_at,
-    }
-    const conversionInfo: ConversionInfo = {
-      id: compression.id,
-      original_filename: compression.original_filename,
-      media_type: compression.media_type,
-      extension: compression.extension,
-      size_bytes: compression.size_bytes,
-      created_at: compression.created_at,
-      compression_level: compression.compression_level,
-    }
-    return {
-      id: compression.id,
-      file: fileInfo,
-      conversion: conversionInfo,
-      jobType: 'compression',
-      jobStatus: 'completed' as JobStatus,
-      onDownload: () => handleDownloadCompression(compression),
-      onDelete: () => handleDeleteCompression(compression.id),
-      onPreview: isPreviewable(compression.media_type)
-        ? () => {
-            const name = compression.original_filename || 'download'
-            const base = stripExtension(name)
-            setPreviewConversion({ ...compression, original_filename: base + (compression.extension || '') })
-          }
-        : undefined,
-      isDeleting: deletingId === compression.id,
-      isDownloading: downloadingId === compression.id,
-    }
-  })
-
-  const compressAllRows = [...compressionJobRows, ...compressionRows]
-  const displayedRows = mode === 'compress' ? compressAllRows : allRows
 
   return (
     <div className="min-h-full bg-gradient-to-br from-surface-dark to-surface-light p-8 pb-12">
@@ -568,9 +322,9 @@ function History() {
           </button>
         </div>
 
-        {error && (
+        {(error || loadError) && (
           <div className="p-3 bg-primary/20 border border-primary rounded-lg text-primary-light text-sm mb-4">
-            {error}
+            {error || loadError}
           </div>
         )}
 
@@ -578,7 +332,7 @@ function History() {
           <p className="text-text-muted text-sm">{t('history.loading')}</p>
         )}
 
-        {!loading && displayedRows.length === 0 && (
+        {data && displayedRows.length === 0 && (
           <p className="text-text-muted text-sm">
             {mode === 'compress' ? t('history.noCompressions') : t('history.noConversions')}
           </p>
@@ -587,6 +341,9 @@ function History() {
         {!loading && displayedRows.length > 0 && (
           <FileTable
             rows={displayedRows}
+            sortColumn={sortColumn}
+            sortDirection={sortDirection}
+            onSortChange={handleSortChange}
             showCheckbox={true}
             showStatus={true}
             typeColumnLabel={mode === 'compress' ? t('table.compressionLevel') : undefined}
@@ -595,6 +352,8 @@ function History() {
             onToggleSelectAll={toggleSelectAll}
           />
         )}
+
+        {data && <Pagination page={page} totalPages={data.pagination.total_pages} onPageChange={goToPage} />}
 
         {previewConversion && (
           <Suspense fallback={null}>
