@@ -170,6 +170,7 @@ COPY --chmod=755 docker/entrypoint.sh /app/entrypoint.sh
 
 # Ensure copied application files are always traversable/readable regardless of host umask.
 RUN chmod -R a+rX /app/backend /app/frontend
+ENV XDG_CACHE_HOME=/tmp/transmute-cache
 
 # Expose port
 EXPOSE 3313
