@@ -74,6 +74,12 @@ class CompressionRelationsDB:
             "user_id":            "TEXT",
         })
 
+        with self.conn:
+            self.conn.execute(
+                f"CREATE INDEX IF NOT EXISTS idx_{self.TABLE_NAME}_user_output "
+                f"ON {self.TABLE_NAME} (user_id, compressed_file_id)"
+            )
+
         # Assign pre-auth orphaned rows to the first admin
         assign_orphaned_rows_to_admin(self.conn, self.TABLE_NAME)
 

@@ -124,6 +124,30 @@ class PaginationInfo(BaseModel):
     has_prev: bool = Field(..., description="Whether an earlier page exists", json_schema_extra={"example": False})
 
 
+class HistoryEntry(BaseModel):
+    id: str
+    status: ConversionJobStatus
+    error_message: str | None
+    source_file_id: str | None
+    source_filename: str | None
+    source_media_type: str | None
+    source_extension: str | None
+    source_size_bytes: int
+    original_filename: str | None
+    media_type: str | None
+    extension: str | None
+    size_bytes: int | None
+    created_at: str | None
+    quality: str | None
+    compression_level: str | None
+
+
+class HistoryPage(BaseModel):
+    entries: list[HistoryEntry]
+    pagination: PaginationInfo
+    has_active_jobs: bool = Field(description="Whether this tab has queued or running jobs on any page")
+
+
 class FileListResponse(BaseModel):
     files: list[FileMetadata] = Field(..., description="List of uploaded files (one page when `limit` is given)")
     pagination: PaginationInfo = Field(..., description="Paging details for this response")

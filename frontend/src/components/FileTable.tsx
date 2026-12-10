@@ -187,7 +187,8 @@ function FileTable({
       : <FaSortDown className="inline ml-1 text-[0.6rem]" />
   }
 
-  const allSelected = rows.length > 0 && selectedIds?.size === rows.length
+  const selectableRows = rows.filter(row => row.selectable !== false)
+  const allSelected = selectableRows.length > 0 && selectableRows.every(row => selectedIds?.has(row.id))
 
   const getDisplayFilename = (row: FileTableRow) => {
     const name = row.file.original_filename || 'download'
