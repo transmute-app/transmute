@@ -9,6 +9,7 @@ import pytest
 from PIL import Image
 
 from converters.ffmpeg_convert import FFmpegConverter
+from core.settings import Settings
 
 
 def _fake_run_capturing(calls):
@@ -117,7 +118,7 @@ def test_video_to_audio_has_no_padding_filter(monkeypatch, safe_path_test_settin
     assert _vf_value(ffmpeg_cmd) is None
 
 
-def _convert_and_capture(monkeypatch, safe_path_test_settings, input_type, output_type):
+def _convert_and_capture(monkeypatch, safe_path_test_settings, input_type, output_type, quality=None):
     input_file = safe_path_test_settings.upload_dir / f"{'d' * 32}.{input_type}"
     input_file.write_bytes(b"\x00\x00\x00\x14ftypqt  ")
 
@@ -132,8 +133,47 @@ def _convert_and_capture(monkeypatch, safe_path_test_settings, input_type, outpu
         input_type=input_type,
         output_type=output_type,
     )
-    converter.convert()
+    converter.convert(quality=quality)
     return calls[-1]
+
+
+@pytest.fixture
+def ffmpeg_env(monkeypatch, tmp_path):
+    monkeypatch.delenv("TRANSMUTE_FFMPEG_ACCEL", raising=False)
+    monkeypatch.setattr(
+        "converters.ffmpeg_convert.get_settings",
+        lambda: Settings(_env_file=None, data_dir=tmp_path),
+    )
+
+
+@pytest.mark.parametrize(("quality", "cq"), [(None, "23"), ("high", "18"), ("medium", "23"), ("low", "28")])
+def test_nvidia_mp4_encoder(monkeypatch, safe_path_test_settings, ffmpeg_env, quality, cq):
+    monkeypatch.setenv("TRANSMUTE_FFMPEG_ACCEL", "nvidia")
+    cmd = _convert_and_capture(monkeypatch, safe_path_test_settings, "mkv", "mp4", quality)
+
+    assert cmd.index('-i') < cmd.index('-c:v') < len(cmd) - 1
+    for flag, value in [('-c:v', 'h264_nvenc'), ('-rc', 'vbr'), ('-cq', cq), ('-b:v', '0')]:
+        assert cmd[cmd.index(flag) + 1] == value
+    assert '-crf' not in cmd
+    assert '-hwaccel' not in cmd
+    assert _vf_value(cmd) == 'pad=ceil(iw/2)*2:ceil(ih/2)*2'
+
+
+def test_mp4_defaults_to_software_encoding(monkeypatch, safe_path_test_settings, ffmpeg_env):
+    cmd = _convert_and_capture(monkeypatch, safe_path_test_settings, "mkv", "mp4", "high")
+
+    assert 'h264_nvenc' not in cmd
+    assert cmd[cmd.index('-crf') + 1] == '18'
+    assert cmd[cmd.index('-preset') + 1] == 'slow'
+
+
+@pytest.mark.parametrize("output_type", ["mov", "webm", "gif", "mp3", "3gp"])
+def test_nvidia_setting_only_affects_mp4(monkeypatch, safe_path_test_settings, ffmpeg_env, output_type):
+    cpu_cmd = _convert_and_capture(monkeypatch, safe_path_test_settings, "mkv", output_type, "high")
+    monkeypatch.setenv("TRANSMUTE_FFMPEG_ACCEL", "nvidia")
+    cmd = _convert_and_capture(monkeypatch, safe_path_test_settings, "mkv", output_type, "high")
+
+    assert cmd == cpu_cmd
 
 
 @pytest.mark.parametrize("output_type", ["mp4", "mov", "m4v"])
