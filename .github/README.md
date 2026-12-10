@@ -26,11 +26,6 @@ Full documentation on [our website](https://transmute.sh/docs/)!
 
 Want to support us or follow along? Give us a star or jump in and contribute!
 
-> [!NOTE]
-> **This project is human-led and maintainer-reviewed.**
->
-> AI tools assist during development (autocomplete, some boilerplate, help with tests) but all code is intentionally written, reviewed, and validated by a human who understands and takes responsibility for the result. This is not an autonomously generated project, and fully AI-generated or agent-submitted contributions are not accepted. See the [contributing guide](https://github.com/transmute-app/transmute?tab=contributing-ov-file#no-autonomous-agents-or-unreviewed-ai-contributions) for more details
-
 ## Demo
 Want to see a video demo? Check out our [YouTube](https://www.youtube.com/watch?v=wCa7I_UfpUs).
 
@@ -86,7 +81,7 @@ When the app is running the API docs are available at http://TRANSMUTE_IP:3313/a
 
 ## Contributing
 
-Contributions are welcome! See the [contributing guide](https://github.com/transmute-app/transmute?tab=contributing-ov-file) for details.
+Transmute is human-led and maintainer-reviewed. See the [contributing guide](https://github.com/transmute-app/transmute?tab=contributing-ov-file) for how to get involved.
 
 ### Our Awesome Contributors
 

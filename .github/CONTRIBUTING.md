@@ -11,17 +11,11 @@ This project is intended to be a reliable, self-hosted tool, and contributions o
 
 Want to instead contribute to our [website](https://transmute.sh)? Check out [transmute-app/transmute-app.github.io](https://github.com/transmute-app/transmute-app.github.io).
 
-> [!CAUTION]
->
-> ## No Autonomous Agents or Unreviewed AI Contributions
->
-> This repository does not accept contributions submitted by autonomous agents or AI systems without direct human authorship, review, and accountability.
->
-> All pull requests must come from a human contributor who understands, validates, and takes responsibility for the proposed changes.
->
-> AI-assisted development is allowed, but blindly accepted or fully agent-generated contributions are not. If you use AI tooling, you are expected to verify correctness, understand the implementation, and stand behind the final submission.
->
-> Maintainers may reject contributions without review if they appear to be primarily autonomous, low-effort AI output, or otherwise lack clear human ownership. (25k line PRs, etc.)
+## AI-assisted contributions
+
+You may use AI tools, including coding agents, to draft a patch. Submit the pull request yourself and take responsibility for the whole change. Explain why it belongs in Transmute, what you tested, and what you observed. Be ready to answer questions and revise the patch.
+
+Maintainers may close unattended submissions or patches too broad to review meaningfully.
 
 ---
 
@@ -281,6 +275,8 @@ PRs should explain:
 * How it was tested
 
 Small PRs are preferred over large ones.
+
+Your PR may receive automated review comments from tools such as GitHub Copilot or Codex. Use your judgment when considering their suggestions. Maintainers make the final decision on what needs to change before a merge.
 
 ---
 
