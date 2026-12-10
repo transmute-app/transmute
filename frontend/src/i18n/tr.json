@@ -56,6 +56,11 @@
     "role": "Rol"
   },
   "account": {
+    "linkSso": "SSO bağla",
+    "confirmSso": "{{account}} hesabını bu Transmute hesabına bağlamak için yerel parolanızı doğrulayın.",
+    "changeSso": "Başka bir hesap seç",
+    "ssoLinked": "{{provider}} ile oturum açabilirsiniz.",
+    "linkSsoHint": "Zaten parola kullanıyor musunuz? Önce yerel hesabınızla giriş yapın, ardından Hesabım bölümünden SSO bağlayın.",
     "title": "Hesabım",
     "signedInAs": "<strong>{{role}}</strong> olarak oturum açtınız",
     "signedInAsRole": "Oturum açan:",

@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { FaCopy, FaKey, FaPlus, FaTrash } from 'react-icons/fa6'
 import { useTranslation } from 'react-i18next'
 import { useAuth } from '../AuthContext'
+import SsoLink from '../components/SsoLink'
 import PasswordField from '../components/PasswordField'
 import { apiJson } from '../utils/api'
 import { formatUtcTimestamp } from '../utils/datetime'
@@ -177,6 +178,8 @@ function Account() {
             </button>
           </div>
         </form>
+
+        {user.has_usable_password && <SsoLink key={user.uuid} />}
 
         {/* API Keys Section */}
         <div className="mt-8 bg-surface-light rounded-xl p-6">

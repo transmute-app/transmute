@@ -113,11 +113,15 @@ class UserIdentityDB:
             sqlite3.IntegrityError: If the issuer+subject pair already exists.
         """
         with self.conn:
-            cursor = self.conn.execute(
-                f"INSERT INTO {self.TABLE_NAME} (user_uuid, issuer, subject) "  # nosec B608
-                f"VALUES (?, ?, ?)",
-                (user_uuid, issuer, subject),
-            )
+            return self.insert_identity(self.conn, user_uuid, issuer, subject)
+
+    def insert_identity(self, conn: sqlite3.Connection, user_uuid: str, issuer: str, subject: str) -> dict:
+        """Insert using the same transaction as the associated user update."""
+        cursor = conn.execute(
+            f"INSERT INTO {self.TABLE_NAME} (user_uuid, issuer, subject) "  # nosec B608
+            f"VALUES (?, ?, ?)",
+            (user_uuid, issuer, subject),
+        )
         return {
             "id": cursor.lastrowid,
             "user_uuid": user_uuid,

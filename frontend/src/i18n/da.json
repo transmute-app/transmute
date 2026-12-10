@@ -56,6 +56,11 @@
     "role": "Rolle"
   },
   "account": {
+    "linkSso": "Tilknyt SSO",
+    "confirmSso": "Bekræft din lokale adgangskode for at knytte {{account}} til denne Transmute-konto.",
+    "changeSso": "Vælg en anden konto",
+    "ssoLinked": "Du kan logge ind med {{provider}}.",
+    "linkSsoHint": "Bruger du allerede en adgangskode? Log først ind lokalt, og tilknyt derefter SSO under Min konto.",
     "title": "Min Konto",
     "signedInAs": "Logget ind som <strong>{{role}}</strong>",
     "signedInAsRole": "Logget ind som",

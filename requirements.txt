@@ -17,6 +17,7 @@ fastapi==0.136.3
 fonttools==4.61.1
 httpx==0.28.1
 itsdangerous==2.2.0
+joserfc==1.8.0
 lxml==6.1.1
 markdown==3.10.2
 odfpy==1.4.1

@@ -56,6 +56,11 @@
     "role": "角色"
   },
   "account": {
+    "linkSso": "关联单点登录",
+    "confirmSso": "确认本地密码，将 {{account}} 关联到此 Transmute 账户。",
+    "changeSso": "选择其他账户",
+    "ssoLinked": "你可以通过 {{provider}} 登录。",
+    "linkSsoHint": "已在使用密码？请先登录本地账户，再前往“我的账户”关联单点登录。",
     "title": "我的账户",
     "signedInAs": "当前登录身份：<strong>{{role}}</strong>",
     "signedInAsRole": "当前登录身份",

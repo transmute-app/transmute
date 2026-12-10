@@ -56,6 +56,11 @@
     "role": "Role"
   },
   "account": {
+    "linkSso": "Propojit SSO",
+    "confirmSso": "Pro propojení účtu {{account}} s tímto účtem Transmute potvrďte své místní heslo.",
+    "changeSso": "Vybrat jiný účet",
+    "ssoLinked": "Můžete se přihlásit přes {{provider}}.",
+    "linkSsoHint": "Používáte heslo? Nejprve se přihlaste místně a pak propojte SSO v části Můj účet.",
     "title": "Můj účet",
     "signedInAs": "Přihlášen jako <strong>{{role}}</strong>",
     "signedInAsRole": "Přihlášen jako",
