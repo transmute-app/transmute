@@ -56,6 +56,11 @@
     "role": "권한"
   },
   "account": {
+    "linkSso": "SSO 연결",
+    "confirmSso": "{{account}} 계정을 이 Transmute 계정에 연결하려면 로컬 비밀번호를 확인하세요.",
+    "changeSso": "다른 계정 선택",
+    "ssoLinked": "{{provider}} 계정으로 로그인할 수 있습니다.",
+    "linkSsoHint": "이미 비밀번호를 사용하시나요? 먼저 로컬 계정으로 로그인한 다음 내 계정에서 SSO를 연결하세요.",
     "title": "내 계정",
     "signedInAs": "<strong>{{role}}</strong> 권한으로 로그인 중",
     "signedInAsRole": "현재 권한",

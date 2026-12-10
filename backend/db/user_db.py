@@ -130,6 +130,11 @@ class UserDB:
             ValueError: If user_data contains missing or extra fields, or an
                 invalid role value.
         """
+        with self.conn:
+            return self.insert_user_in_transaction(user_data)
+
+    def insert_user_in_transaction(self, user_data: dict) -> dict:
+        """Insert using the caller's transaction on this connection."""
         required_fields = {
             "uuid",
             "username",
@@ -161,22 +166,21 @@ class UserDB:
             "expires_at": user_data.get("expires_at"),
         }
 
-        with self.conn:
-            self.conn.execute(
-                f"INSERT INTO {self.TABLE_NAME} (uuid, username, email, full_name, hashed_password, role, disabled, is_guest, expires_at) "  # nosec B608
-                f"VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
-                (
-                    normalized_user["uuid"],
-                    normalized_user["username"],
-                    normalized_user["email"],
-                    normalized_user["full_name"],
-                    normalized_user["hashed_password"],
-                    normalized_user["role"],
-                    normalized_user["disabled"],
-                    normalized_user["is_guest"],
-                    normalized_user["expires_at"],
-                )
+        self.conn.execute(
+            f"INSERT INTO {self.TABLE_NAME} (uuid, username, email, full_name, hashed_password, role, disabled, is_guest, expires_at) "  # nosec B608
+            f"VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
+            (
+                normalized_user["uuid"],
+                normalized_user["username"],
+                normalized_user["email"],
+                normalized_user["full_name"],
+                normalized_user["hashed_password"],
+                normalized_user["role"],
+                normalized_user["disabled"],
+                normalized_user["is_guest"],
+                normalized_user["expires_at"],
             )
+        )
 
         normalized_user["disabled"] = bool(normalized_user["disabled"])
         normalized_user["is_guest"] = bool(normalized_user["is_guest"])

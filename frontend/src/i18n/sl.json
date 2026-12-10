@@ -56,6 +56,11 @@
     "role": "Vloga"
   },
   "account": {
+    "linkSso": "Poveži SSO",
+    "confirmSso": "Potrdite lokalno geslo, da povežete {{account}} s tem računom Transmute.",
+    "changeSso": "Izberite drug račun",
+    "ssoLinked": "Prijavite se lahko prek {{provider}}.",
+    "linkSsoHint": "Že uporabljate geslo? Najprej se prijavite lokalno in nato povežite SSO v razdelku Moj račun.",
     "title": "Moj račun",
     "signedInAs": "Prijavljen kot <strong>{{role}}</strong>",
     "signedInAsRole": "Prijavljen kot",

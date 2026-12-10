@@ -56,6 +56,11 @@
     "role": "Função"
   },
   "account": {
+    "linkSso": "Vincular SSO",
+    "confirmSso": "Confirme sua senha local para vincular {{account}} a esta conta do Transmute.",
+    "changeSso": "Escolher outra conta",
+    "ssoLinked": "Você pode entrar com {{provider}}.",
+    "linkSsoHint": "Já usa uma senha? Entre primeiro com sua conta local e vincule o SSO em Minha conta.",
     "title": "Minha Conta",
     "signedInAs": "Conectado como <strong>{{role}}</strong>",
     "signedInAsRole": "Conectado como",

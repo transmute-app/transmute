@@ -56,6 +56,11 @@
     "role": "Rol"
   },
   "account": {
+    "linkSso": "SSO-nu əlaqələndir",
+    "confirmSso": "{{account}} hesabını bu Transmute hesabı ilə əlaqələndirmək üçün yerli parolunuzu təsdiqləyin.",
+    "changeSso": "Başqa hesab seç",
+    "ssoLinked": "{{provider}} ilə daxil ola bilərsiniz.",
+    "linkSsoHint": "Paroldan istifadə edirsiniz? Əvvəlcə yerli hesaba daxil olun, sonra Hesabım bölməsində SSO-nu əlaqələndirin.",
     "title": "Hesabım",
     "signedInAs": "<strong>{{role}}</strong> kimi daxil olmusunuz",
     "signedInAsRole": "Daxil olub:",

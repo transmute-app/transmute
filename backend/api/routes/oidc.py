@@ -3,15 +3,17 @@ import time
 import uuid
 
 import httpx
+from authlib.integrations.base_client.errors import MismatchingStateError
 from authlib.integrations.starlette_client import OAuth
 from fastapi import APIRouter, Depends, HTTPException, Request
 from fastapi.responses import RedirectResponse
-from pydantic import BaseModel
+from joserfc.errors import JoseError
+from pydantic import BaseModel, SecretStr
 from starlette.middleware.sessions import SessionMiddleware
 
-from api.deps import get_user_db, get_user_identity_db
+from api.deps import get_current_active_user, get_user_db, get_user_identity_db
 from core import get_settings
-from core.auth import create_access_token
+from core.auth import UNUSABLE_PASSWORDS, create_access_token, verify_password
 from db import UserDB, UserRole
 from db.user_identity_db import UserIdentityDB
 
@@ -20,9 +22,10 @@ router = APIRouter(prefix="/oidc", tags=["oidc"])
 _oauth: OAuth | None = None
 _metadata_cache: dict | None = None
 
-# Short-lived, single-use code store: code -> (jwt, expiry_timestamp)
-_pending_codes: dict[str, tuple[str, int, float]] = {}
+# Both the redirect code and the signed browser session are required for exchange.
+_pending_codes: dict[tuple[str, str], tuple[str, int, float]] = {}
 _CODE_TTL_SECONDS = 60
+_LINK_TTL_SECONDS = 300
 
 
 def _internal_base() -> str:
@@ -80,6 +83,9 @@ async def _load_metadata() -> dict:
         resp.raise_for_status()
         metadata = resp.json()
 
+    if metadata.get("issuer") != settings.oidc_issuer_url:
+        raise HTTPException(status_code=502, detail="OIDC discovery issuer does not match the configured issuer")
+
     # Browser-facing endpoints: rewrite internal → external (public) URL
     for key in ("authorization_endpoint", "end_session_endpoint"):
         if key in metadata:
@@ -134,6 +140,10 @@ def oidc_config():
 @router.get("/login", summary="Start OIDC login flow")
 async def oidc_login(request: Request):
     """Redirect the user to the OIDC provider's authorization endpoint."""
+    return await _authorize_redirect(request)
+
+
+async def _authorize_redirect(request: Request, **params):
     if not _oidc_enabled():
         raise HTTPException(status_code=404, detail="OIDC is not configured")
 
@@ -149,10 +159,89 @@ async def oidc_login(request: Request):
         # url_for already includes the sub-path (root_path), so combine it with
         # app_url's origin only to avoid doubling the prefix under a sub-path.
         redirect_uri = _origin(settings.app_url) + request.url_for("oidc_callback").path
-    # Store a CSRF nonce in the session
-    nonce = secrets.token_urlsafe(32)
-    request.session["oidc_nonce"] = nonce
-    return await oauth.oidc.authorize_redirect(request, redirect_uri, nonce=nonce)
+    return await oauth.oidc.authorize_redirect(request, redirect_uri, nonce=secrets.token_urlsafe(32), **params)
+
+
+def _linkable_user(user: dict) -> bool:
+    return (
+        not user["disabled"] and not user["is_guest"] and user["role"] != UserRole.GUEST.value
+        and user["hashed_password"] not in UNUSABLE_PASSWORDS
+    )
+
+
+def _current_link(request: Request, user: dict) -> dict:
+    link = request.session.get("oidc_link", {})
+    if (link.get("user_uuid") == user["uuid"] and link["expires"] > time.time()
+            and link.get("provider") == get_settings().oidc_issuer_url):
+        return link
+    return {}
+
+
+@router.get("/link", summary="Get SSO linking status for the current account")
+def link_status(
+    request: Request,
+    user: dict = Depends(get_current_active_user),
+    identity_db: UserIdentityDB = Depends(get_user_identity_db),
+):
+    settings = get_settings()
+    enabled = _oidc_enabled() and _linkable_user(user)
+    linked = enabled and any(
+        row["issuer"] == settings.oidc_issuer_url
+        for row in identity_db.get_identities_for_user(user["uuid"])
+    )
+    link = _current_link(request, user)
+    pending = None
+    if enabled and "confirmation" in link:
+        pending = {"account": link["account"], "confirmation": link["confirmation"]}
+    return {"enabled": enabled, "provider": settings.oidc_display_name, "linked": linked, "pending": pending}
+
+
+@router.post("/link/start", summary="Authenticate with the SSO provider to link a password account")
+async def start_link(request: Request, user: dict = Depends(get_current_active_user)):
+    if not _linkable_user(user):
+        raise HTTPException(status_code=403, detail="A local password account is required")
+    state = "link-" + secrets.token_urlsafe(32)
+    redirect = await _authorize_redirect(request, state=state, prompt="login")
+    request.session["oidc_link"] = {
+        "state": state, "user_uuid": user["uuid"], "provider": get_settings().oidc_issuer_url,
+        "expires": time.time() + _LINK_TTL_SECONDS,
+    }
+    return {"url": redirect.headers["location"]}
+
+
+class _LinkConfirmation(BaseModel):
+    current_password: SecretStr
+    confirmation: str
+
+
+@router.post("/link/confirm", summary="Confirm the provider identity with the current account password")
+def confirm_link(
+    payload: _LinkConfirmation,
+    request: Request,
+    user: dict = Depends(get_current_active_user),
+    user_db: UserDB = Depends(get_user_db),
+    identity_db: UserIdentityDB = Depends(get_user_identity_db),
+):
+    link = _current_link(request, user)
+    if not _oidc_enabled() or payload.confirmation != link.get("confirmation"):
+        raise HTTPException(status_code=400, detail="Start a new SSO link from My Account")
+    if not _linkable_user(user):
+        raise HTTPException(status_code=403, detail="A local password account is required")
+    if not verify_password(payload.current_password.get_secret_value(), user["hashed_password"]):
+        raise HTTPException(status_code=403, detail="Current password is incorrect")
+    # Serialize account changes and identity claims with provisioning on other workers.
+    with user_db.conn:
+        user_db.conn.execute("BEGIN IMMEDIATE")
+        current = user_db.get_user(user["uuid"])
+        if not current or not _linkable_user(current) or current["hashed_password"] != user["hashed_password"]:
+            raise HTTPException(status_code=403, detail="A local password account is required")
+        identity = identity_db.get_by_issuer_subject(link["issuer"], link["subject"])
+        if identity and identity["user_uuid"] != current["uuid"]:
+            raise HTTPException(status_code=409, detail="This SSO identity already belongs to another account")
+        if not identity:
+            identity_db.insert_identity(user_db.conn, current["uuid"], link["issuer"], link["subject"])
+    request.session.pop("oidc_link")
+    return {"linked": True}
 
 
 @router.get("/callback", name="oidc_callback", summary="OIDC callback")
@@ -170,71 +259,75 @@ async def oidc_callback(
     metadata = await _load_metadata()
     oauth.oidc.server_metadata = metadata
 
-    token = await oauth.oidc.authorize_access_token(request)
+    state = request.query_params.get("state", "")
+    linking = state.startswith("link-")
+    root_path = request.scope.get("root_path", "")
+    if linking:
+        link = request.session.get("oidc_link", {})
+        if link.get("state") != state or link["expires"] <= time.time():
+            raise HTTPException(status_code=400, detail="SSO link expired. Start again from My Account")
+        if request.query_params.get("error") == "access_denied":
+            request.session.pop("oidc_link")
+            return RedirectResponse(url=f"{root_path}/account")
+
+    try:
+        token = await oauth.oidc.authorize_access_token(request)
+    except (MismatchingStateError, JoseError) as exc:
+        raise HTTPException(status_code=400, detail="Invalid OIDC authentication response") from exc
     userinfo = token.get("userinfo")
-    if userinfo is None:
+    if "id_token" not in token or userinfo is None:
         raise HTTPException(status_code=400, detail="OIDC provider did not return user information")
 
-    issuer = userinfo.get("iss", settings.oidc_issuer_url.rstrip("/"))
+    issuer = userinfo.get("iss")
+    if issuer != settings.oidc_issuer_url:
+        raise HTTPException(status_code=400, detail="Unexpected OIDC token issuer")
     subject = userinfo.get("sub")
-    if not subject:
-        raise HTTPException(status_code=400, detail="OIDC token missing 'sub' claim")
+    if not isinstance(subject, str) or not subject or not subject.isascii() or len(subject) > 255:
+        raise HTTPException(status_code=400, detail="Invalid OIDC token subject")
 
-    # --- Lookup or create local user ---
-    identity = identity_db.get_by_issuer_subject(issuer, subject)
+    if linking:
+        # Authlib has validated this browser's state, nonce and ID token. The
+        # password-authenticated confirmation is the only step that saves a link.
+        request.session["oidc_link"] = dict(
+            link, state=None,
+            issuer=issuer,
+            subject=subject,
+            account=_coerce_username_claim(userinfo.get("preferred_username")) or userinfo.get("email") or subject,
+            confirmation=secrets.token_urlsafe(32),
+        )
+        return RedirectResponse(url=f"{root_path}/account")
 
-    if identity is not None:
-        # Existing linked identity
-        user = user_db.get_user(identity["user_uuid"])
-        if user is None:
-            raise HTTPException(status_code=500, detail="Linked user no longer exists")
-        if user["disabled"]:
-            raise HTTPException(status_code=403, detail="User account is disabled")
-    else:
-        # Only a provider-verified email proves control of the address. Matching
-        # an unverified claim to an existing account lets anyone who can set that
-        # claim at the IdP take over the account (nOAuth).
-        email = userinfo.get("email")
-        email_verified = _claim_is_true(userinfo.get("email_verified"))
-        trusted_email = email if (email and email_verified) else None
-        user = user_db.get_user_by_email(trusted_email) if trusted_email else None
-
-        if user is not None:
+    # Profile emails are user-editable. Only the issuer and subject identify a login.
+    with user_db.conn:
+        user_db.conn.execute("BEGIN IMMEDIATE")
+        identity = identity_db.get_by_issuer_subject(issuer, subject)
+        if identity:
+            user = user_db.get_user(identity["user_uuid"])
+            if user is None:
+                raise HTTPException(status_code=500, detail="Linked user no longer exists")
             if user["disabled"]:
                 raise HTTPException(status_code=403, detail="User account is disabled")
-            # Link this OIDC identity to the existing local account
-            identity_db.link_identity(user["uuid"], issuer, subject)
-        elif email and not email_verified and user_db.get_user_by_email(email) is not None:
-            # An account with this address exists, but the provider did not
-            # assert the claim. Refuse rather than silently provisioning a
-            # second account for an address the caller has not proven.
-            raise HTTPException(
-                status_code=403,
-                detail="OIDC provider did not assert a verified email for this account",
-            )
+            if user["is_guest"]:
+                # Anonymous guest sessions could acquire an email-based link on older versions.
+                raise HTTPException(status_code=403, detail="SSO sign-in to an anonymous guest account is disabled")
         elif settings.oidc_auto_create_users:
-            # Auto-provision a new local account.
-            # Mirror the bootstrap rule: the very first user becomes admin.
-            role = UserRole.ADMIN.value if not user_db.has_users() else UserRole.MEMBER.value
+            email = userinfo.get("email")
             preferred = _coerce_username_claim(userinfo.get(settings.oidc_username_claim)) or email or subject
-            username = _unique_username(user_db, preferred)
-            user = user_db.insert_user({
+            user = user_db.insert_user_in_transaction({
                 "uuid": str(uuid.uuid4()),
-                "username": username,
-                # Storing an unverified address would make it a match target for
-                # a later login, reintroducing the takeover path.
-                "email": trusted_email,
+                "username": _unique_username(user_db, preferred),
+                "email": email if _claim_is_true(userinfo.get("email_verified")) else None,
                 "full_name": userinfo.get("name"),
                 "hashed_password": _unusable_password(),
-                "role": role,
+                "role": UserRole.MEMBER.value if user_db.has_users() else UserRole.ADMIN.value,
                 "disabled": False,
             })
-            identity_db.link_identity(user["uuid"], issuer, subject)
+            identity_db.insert_identity(user_db.conn, user["uuid"], issuer, subject)
         else:
-            raise HTTPException(
-                status_code=403,
-                detail="No local account is linked to this identity and automatic user creation is disabled",
-            )
+            raise HTTPException(status_code=403, detail=(
+                "Automatic user creation is disabled. Sign in with your local password "
+                "and link SSO from My Account."
+            ))
 
     # --- Issue a JWT and redirect the browser back to the SPA ---
     access_token, expires_in = create_access_token(
@@ -245,11 +338,11 @@ async def oidc_callback(
     # Store the JWT behind a single-use opaque code so the token never
     # appears in access logs, proxy logs, or browser history.
     code = secrets.token_urlsafe(48)
+    browser = secrets.token_urlsafe(32)
+    request.session["oidc_exchange_browser"] = browser
     _purge_expired_codes()
-    _pending_codes[code] = (access_token, expires_in, time.monotonic() + _CODE_TTL_SECONDS)
+    _pending_codes[code, browser] = (access_token, expires_in, time.monotonic() + _CODE_TTL_SECONDS)
 
-    # Prefix the redirect with the sub-path so the browser lands on the app.
-    root_path = request.scope.get("root_path", "")
     return RedirectResponse(url=f"{root_path}/?oidc_code={code}")
 
 
@@ -258,12 +351,13 @@ class _OidcExchangeRequest(BaseModel):
 
 
 @router.post("/exchange", summary="Exchange a one-time OIDC code for a JWT")
-def oidc_exchange(payload: _OidcExchangeRequest):
+async def oidc_exchange(payload: _OidcExchangeRequest, request: Request):
     """Trade the short-lived code from the callback redirect for the real JWT."""
     _purge_expired_codes()
-    entry = _pending_codes.pop(payload.code, None)
+    entry = _pending_codes.pop((payload.code, request.session.get("oidc_exchange_browser", "")), None)
     if entry is None:
         raise HTTPException(status_code=400, detail="Invalid or expired OIDC code")
+    del request.session["oidc_exchange_browser"]
     access_token, expires_in, _expiry = entry
     return {
         "access_token": access_token,
@@ -348,7 +442,7 @@ def attach_session_middleware(app) -> None:
         SessionMiddleware,
         secret_key=settings.auth_secret_key,
         session_cookie="transmute_oidc_session",
-        max_age=300,  # only needed during the OIDC round-trip
+        max_age=_LINK_TTL_SECONDS,  # only needed during the OIDC round-trip
         same_site="lax",
-        https_only=False,  # set True when behind TLS
+        https_only=settings.app_url.startswith("https://"),
     )

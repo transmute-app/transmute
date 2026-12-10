@@ -22,12 +22,10 @@ from api.schemas import (
     UserUpdateRequest,
 )
 from core import delete_file_and_metadata
-from core.auth import create_access_token, get_password_hash_str, verify_password
+from core.auth import UNUSABLE_PASSWORDS, create_access_token, get_password_hash_str, verify_password
 from db import UserDB, ApiKeyDB, FileDB, ConversionDB, ConversionRelationsDB, SettingsDB, DefaultFormatsDB
 
 router = APIRouter(prefix="/users", tags=["users"])
-
-_UNUSABLE_PASSWORDS = frozenset({"!oidc-no-password", "!guest-no-password"})
 
 
 @router.get(
@@ -56,7 +54,7 @@ def _serialize_user(user: dict) -> dict:
         "role": user["role"],
         "disabled": user["disabled"],
         "is_guest": user.get("is_guest", False),
-        "has_usable_password": user.get("hashed_password", "") not in _UNUSABLE_PASSWORDS,
+        "has_usable_password": user.get("hashed_password", "") not in UNUSABLE_PASSWORDS,
     }
 
 
@@ -295,7 +293,7 @@ def update_me(
     if "username" in payload and db.username_exists(payload["username"], exclude_uuid=current_user["uuid"]):
         raise HTTPException(status_code=409, detail=f"Username '{payload['username']}' already exists")
     if "password" in payload:
-        if current_user.get("hashed_password") in _UNUSABLE_PASSWORDS:
+        if current_user.get("hashed_password") in UNUSABLE_PASSWORDS:
             raise HTTPException(status_code=403, detail="Password changes are not allowed for externally managed accounts")
         # Without this, a stolen bearer token is enough to replace the
         # password and lock the owner out permanently.
@@ -352,7 +350,7 @@ def update_user(
         raise HTTPException(status_code=409, detail=f"Username '{payload['username']}' already exists")
     if "password" in payload:
         target_user = db.get_user(user_uuid)
-        if target_user and target_user.get("hashed_password") in _UNUSABLE_PASSWORDS:
+        if target_user and target_user.get("hashed_password") in UNUSABLE_PASSWORDS:
             raise HTTPException(status_code=403, detail="Password changes are not allowed for externally managed accounts")
         payload["hashed_password"] = get_password_hash_str(payload.pop("password"))
 

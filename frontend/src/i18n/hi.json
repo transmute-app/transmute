@@ -56,6 +56,11 @@
     "role": "भूमिका"
   },
   "account": {
+    "linkSso": "SSO जोड़ें",
+    "confirmSso": "इस Transmute खाते से {{account}} जोड़ने के लिए अपना स्थानीय पासवर्ड दर्ज करें।",
+    "changeSso": "दूसरा खाता चुनें",
+    "ssoLinked": "आप {{provider}} से साइन इन कर सकते हैं।",
+    "linkSsoHint": "पहले से पासवर्ड इस्तेमाल करते हैं? पहले स्थानीय खाते से साइन इन करें, फिर मेरा खाता में जाकर SSO जोड़ें।",
     "title": "मेरा खाता",
     "signedInAs": "<strong>{{role}}</strong> के रूप में साइन इन",
     "signedInAsRole": "इस रूप में साइन इन",

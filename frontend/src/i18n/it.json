@@ -56,6 +56,11 @@
     "role": "Ruolo"
   },
   "account": {
+    "linkSso": "Collega SSO",
+    "confirmSso": "Conferma la password locale per collegare {{account}} a questo account Transmute.",
+    "changeSso": "Scegli un altro account",
+    "ssoLinked": "Puoi accedere con {{provider}}.",
+    "linkSsoHint": "Usi già una password? Accedi prima con il tuo account locale, poi collega SSO da Il mio account.",
     "title": "Il mio Account",
     "signedInAs": "Connesso come <strong>{{role}}</strong>",
     "signedInAsRole": "Connesso come",
