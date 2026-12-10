@@ -227,6 +227,7 @@
     "clearUploads": "Clear Uploads",
     "clearUploadsDescription": "Delete all uploaded files",
     "clearFiles": "Clear Files",
+    "guestDefaultFormats": "Guest Default Formats",
     "defaultFormats": "Default Formats",
     "defaultFormatsDescription": "Set default output formats for specific input file types. These can still be overridden per file.",
     "allFormatsConfigured": "All available input formats have defaults configured.",

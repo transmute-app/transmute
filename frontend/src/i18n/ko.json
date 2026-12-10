@@ -227,6 +227,7 @@
     "clearUploads": "업로드 파일 삭제",
     "clearUploadsDescription": "업로드한 파일을 모두 삭제합니다",
     "clearFiles": "파일 삭제",
+    "guestDefaultFormats": "게스트 기본 변환 형식",
     "defaultFormats": "기본 변환 형식",
     "defaultFormatsDescription": "입력 형식별 기본 출력 형식을 설정합니다. 필요하면 파일마다 다른 출력 형식을 선택할 수 있습니다.",
     "allFormatsConfigured": "모든 입력 형식에 기본 출력 형식이 설정되어 있습니다.",

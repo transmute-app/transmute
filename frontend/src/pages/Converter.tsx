@@ -30,6 +30,28 @@ function sortCompressionLevels(levels: string[]): string[] {
   return [...levels].sort((a, b) => (COMPRESSION_LEVEL_ORDER[a] ?? 99) - (COMPRESSION_LEVEL_ORDER[b] ?? 99))
 }
 
+interface FormatPreferences {
+  defaults: Record<string, string>
+  aliases: Record<string, string>
+}
+
+const emptyFormatPreferences: FormatPreferences = { defaults: {}, aliases: {} }
+
+async function loadFormatPreferences(): Promise<FormatPreferences> {
+  try {
+    const data = await apiJson<{
+      defaults: { input_format: string; output_format: string }[]
+      aliases: Record<string, string>
+    }>('/api/default-formats')
+    return {
+      defaults: Object.fromEntries(data.defaults.map(d => [d.input_format, d.output_format])),
+      aliases: data.aliases || {},
+    }
+  } catch {
+    return emptyFormatPreferences
+  }
+}
+
 interface PendingFile {
   file: FileInfo
   mode: ConversionMode
@@ -201,8 +223,9 @@ function Converter() {
   const [autoDownload, setAutoDownload] = useState(false)
   const [dragOver, setDragOver] = useState(false)
   const [urlInput, setUrlInput] = useState('')
-  const [defaultFormats, setDefaultFormats] = useState<Record<string, string>>({})
-  const [formatAliases, setFormatAliases] = useState<Record<string, string>>({})
+  const [formatPreferences, setFormatPreferences] = useState<FormatPreferences | null>(null)
+  const preferencesRequest = useRef<Promise<FormatPreferences> | null>(null)
+  const formatAliases = formatPreferences?.aliases ?? emptyFormatPreferences.aliases
   const [defaultQualities, setDefaultQualities] = useState<Record<string, string>>({})
   const [defaultCompressionLevels, setDefaultCompressionLevels] = useState<Record<string, string>>({})
   const [compressionLevelsByFormat, setCompressionLevelsByFormat] = useState<Record<string, string[]>>({})
@@ -227,15 +250,8 @@ function Converter() {
       .then(r => r.ok ? r.json() : Promise.reject())
       .then(data => setAutoDownload(!!data.auto_download))
       .catch(() => {})
-    fetch('/api/default-formats')
-      .then(r => r.ok ? r.json() : Promise.reject())
-      .then((data: { defaults: { input_format: string; output_format: string }[]; aliases: Record<string, string> }) => {
-        const map: Record<string, string> = {}
-        for (const d of data.defaults) map[d.input_format] = d.output_format
-        setDefaultFormats(map)
-        setFormatAliases(data.aliases || {})
-      })
-      .catch(() => {})
+    preferencesRequest.current ??= loadFormatPreferences()
+    preferencesRequest.current.then(setFormatPreferences)
     fetch('/api/default-qualities')
       .then(r => r.ok ? r.json() : Promise.reject())
       .then((data: { defaults: { output_format: string; quality: string }[] }) => {
@@ -293,19 +309,19 @@ function Converter() {
     return !!aliased && compressibleFormats.has(aliased)
   }, [compressibleFormats, formatAliases])
 
-  const computeConvertSelection = useCallback((file: FileInfo) => {
+  const computeConvertSelection = useCallback((file: FileInfo, preferences: FormatPreferences) => {
     const sortedFormats = file.compatible_formats ? Object.keys(file.compatible_formats).sort() : []
     const inputExt = file.extension?.replace(/^\./, '') || file.media_type || ''
-    const normalizedExt = formatAliases[inputExt] || inputExt
-    const userDefault = defaultFormats[normalizedExt] || defaultFormats[inputExt]
-    const selectedFormat = (userDefault && sortedFormats.includes(userDefault)) ? userDefault : sortedFormats[0] || ''
+    const normalizedExt = preferences.aliases[inputExt] || inputExt
+    const preferred = preferences.defaults[normalizedExt] || preferences.defaults[inputExt]
+    const selectedFormat = (preferred && sortedFormats.includes(preferred)) ? preferred : sortedFormats[0] || ''
     const qualities = (selectedFormat && file.compatible_formats?.[selectedFormat]) || []
     const dq = defaultQualities[selectedFormat]
     const selectedQuality = qualities.length > 0
       ? (dq && qualities.includes(dq) ? dq : (qualities.includes('medium') ? 'medium' : undefined))
       : undefined
     return { selectedFormat, selectedQuality }
-  }, [defaultFormats, formatAliases, defaultQualities])
+  }, [defaultQualities])
 
   const computeCompressSelection = useCallback((file: FileInfo) => {
     const levels = compressionLevelsForFile(file)
@@ -320,14 +336,14 @@ function Converter() {
     return { selectedCompressionLevel }
   }, [compressionLevelsForFile, defaultCompressionLevels, formatAliases])
 
-  const makePendingFile = useCallback((file: FileInfo, forMode: ConversionMode): PendingFile => {
+  const makePendingFile = useCallback((file: FileInfo, forMode: ConversionMode, preferences = formatPreferences): PendingFile => {
     if (forMode === 'compress') {
       const { selectedCompressionLevel } = computeCompressSelection(file)
       return { file, mode: 'compress', selectedFormat: '', selectedCompressionLevel, status: 'pending' }
     }
-    const { selectedFormat, selectedQuality } = computeConvertSelection(file)
+    const { selectedFormat, selectedQuality } = computeConvertSelection(file, preferences ?? emptyFormatPreferences)
     return { file, mode: 'convert', selectedFormat, selectedQuality, status: 'pending' }
-  }, [computeCompressSelection, computeConvertSelection])
+  }, [computeCompressSelection, computeConvertSelection, formatPreferences])
 
   const handleModeChange = useCallback((nextMode: ConversionMode) => {
     setMode(nextMode)
@@ -344,15 +360,14 @@ function Converter() {
 
   // Handle files passed from Files page
   useEffect(() => {
-    if (location.state?.files) {
+    if (location.state?.files && formatPreferences) {
       const incomingFiles = location.state.files as FileInfo[]
       const newPendingFiles: PendingFile[] = incomingFiles.map(file => makePendingFile(file, mode))
       setPendingFiles(prev => [...newPendingFiles, ...prev])
       // Clear the location state to prevent re-adding on refresh
       navigate(location.pathname, { replace: true })
     }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [location.state, location.pathname, navigate])
+  }, [location.state, location.pathname, navigate, mode, makePendingFile, formatPreferences])
 
   const processFiles = async (files: File[]) => {
     if (files.length === 0) return
@@ -430,7 +445,8 @@ function Converter() {
           return null
         }
 
-        const pending: PendingFile = makePendingFile(fileInfo, mode)
+        const preferences = mode === 'convert' ? await preferencesRequest.current : formatPreferences
+        const pending = makePendingFile(fileInfo, mode, preferences)
 
         // Add to pending list immediately as each upload completes
         setPendingFiles((prev) => [...prev, pending])
@@ -517,7 +533,8 @@ function Converter() {
 
       setUploadCount(compressibleFiles.length)
 
-      const pendings: PendingFile[] = compressibleFiles.map((fileInfo) => makePendingFile(fileInfo, mode))
+      const preferences = mode === 'convert' ? await preferencesRequest.current : formatPreferences
+      const pendings = compressibleFiles.map(file => makePendingFile(file, mode, preferences))
 
       setPendingFiles((prev) => [...prev, ...pendings])
       setUrlInput('')
@@ -1124,7 +1141,7 @@ function Converter() {
           </h3>
 
           <div className="flex justify-center mb-6">
-            <ModeToggle mode={mode} onChange={handleModeChange} disabled={uploading} />
+            <ModeToggle mode={mode} onChange={handleModeChange} disabled={uploading || (!formatPreferences && pendingFiles.length > 0)} />
           </div>
 
           <div className="space-y-4">
@@ -1189,7 +1206,7 @@ function Converter() {
       <div className="max-w-4xl mx-auto">
         <div className="flex flex-wrap items-center justify-between gap-3 mb-6">
           <h1 className="text-3xl font-bold text-primary">{t('app.name')}</h1>
-          <ModeToggle mode={mode} onChange={handleModeChange} disabled={uploading} />
+          <ModeToggle mode={mode} onChange={handleModeChange} disabled={uploading || (!formatPreferences && pendingFiles.length > 0)} />
         </div>
 
         {/* File input */}

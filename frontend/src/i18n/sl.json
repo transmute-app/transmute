@@ -248,6 +248,7 @@
     "clearUploads": "Pobriši naložene datoteke",
     "clearUploadsDescription": "Izbriši vse naložene datoteke",
     "clearFiles": "Pobriši datoteke",
+    "guestDefaultFormats": "Privzete oblike za goste",
     "defaultFormats": "Privzeti formati",
     "defaultFormatsDescription": "Nastavite privzete izhodne formate za določene vrste vhodnih datotek. Te je še vedno mogoče preglasiti za posamezno datoteko.",
     "allFormatsConfigured": "Vsi razpoložljivi vhodni formati imajo nastavljene privzete vrednosti.",

@@ -227,6 +227,7 @@
     "clearUploads": "Limpar Uploads",
     "clearUploadsDescription": "Excluir todos os arquivos enviados",
     "clearFiles": "Limpar Arquivos",
+    "guestDefaultFormats": "Formatos padrão para convidados",
     "defaultFormats": "Formatos Padrão",
     "defaultFormatsDescription": "Definir formatos de saída padrão para tipos de arquivo de entrada específicos. Estes ainda podem ser substituídos por arquivo.",
     "allFormatsConfigured": "Todos os formatos de entrada disponíveis têm padrões configurados.",

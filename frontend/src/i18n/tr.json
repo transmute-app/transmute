@@ -227,6 +227,7 @@
     "clearUploads": "Yüklemeleri Temizle",
     "clearUploadsDescription": "Yüklenen tüm dosyaları sil",
     "clearFiles": "Dosyaları Temizle",
+    "guestDefaultFormats": "Misafirler için varsayılan biçimler",
     "defaultFormats": "Varsayılan Formatlar",
     "defaultFormatsDescription": "Belirli girdi dosya türleri için varsayılan çıktı formatlarını ayarlayın. Bunlar hala dosya başına geçersiz kılınabilir.",
     "allFormatsConfigured": "Mevcut tüm girdi formatları için varsayılanlar yapılandırıldı.",

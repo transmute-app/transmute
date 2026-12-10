@@ -227,6 +227,7 @@
     "clearUploads": "Yükləmələri təmizlə",
     "clearUploadsDescription": "Bütün yüklənmiş faylları silin",
     "clearFiles": "Faylları təmizlə",
+    "guestDefaultFormats": "Qonaqlar üçün standart formatlar",
     "defaultFormats": "Standart formatlar",
     "defaultFormatsDescription": "Müəyyən giriş fayl növləri üçün standart çıxış formatlarını təyin edin. Bunlar yenə də hər fayl üçün fərdi olaraq dəyişdirilə bilər.",
     "allFormatsConfigured": "Bütün mövcud giriş formatları üçün standart ayarlar quraşdırılıb.",

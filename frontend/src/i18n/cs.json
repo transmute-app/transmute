@@ -227,6 +227,7 @@
     "clearUploads": "Vymazat nahrávky",
     "clearUploadsDescription": "Smazat všechny nahrané soubory",
     "clearFiles": "Vymazat soubory",
+    "guestDefaultFormats": "Výchozí formáty pro hosty",
     "defaultFormats": "Výchozí formáty",
     "defaultFormatsDescription": "Nastavte výchozí výstupní formáty pro konkrétní typy souborů. U každého souboru lze přepsat.",
     "allFormatsConfigured": "Všechny dostupné vstupní formáty mají nakonfigurované výchozí hodnoty.",
