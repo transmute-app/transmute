@@ -227,6 +227,7 @@
     "clearUploads": "Limpiar Archivos Subidos",
     "clearUploadsDescription": "Eliminar todos los archivos subidos",
     "clearFiles": "Eliminar Archivos",
+    "guestDefaultFormats": "Formatos predeterminados para invitados",
     "defaultFormats": "Formatos predeterminados",
     "defaultFormatsDescription": "Define formatos de salida predeterminados para tipos de archivo que subas en específico. Estos pueden cambiarse individualmente por archivo.",
     "allFormatsConfigured": "Todos los formatos de archivos que subas tienen valores predeterminados configurados.",

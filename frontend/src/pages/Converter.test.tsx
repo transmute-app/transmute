@@ -146,6 +146,40 @@ describe('Converter drop-zone interactions', () => {
     return () => resolveUpload(new Response(JSON.stringify(makeUploadResponse('first.txt', 'file-1')), { status: 200 }))
   }
 
+  it.each([
+    ['jpeg', 'jpeg'],
+    ['pdf', 'apng'],
+    [null, 'apng'],
+  ])('preselects a compatible output when the saved default is %s', async (preferred, expected) => {
+    let finishDefaults!: (response: Response) => void
+    const defaultsRequest = new Promise<Response>(resolve => { finishDefaults = resolve })
+    fetchSpy.mockImplementation(async (input: RequestInfo | URL) => {
+      const url = urlFromFetchInput(input)
+      if (url === '/api/default-formats') return defaultsRequest
+      if (url === '/api/files') {
+        const { metadata } = makeUploadResponse('photo.heic', 'photo-1')
+        return Response.json({ metadata: {
+          ...metadata, extension: '.heic', media_type: 'heic', compatible_formats: { jpeg: [], apng: [] },
+        } })
+      }
+      return defaultFetchResponse(url) ?? new Response(null, { status: 404 })
+    })
+
+    renderConverter()
+    pasteFiles([new File(['photo'], 'photo.heic')])
+    await waitFor(() => expect(fileUploadCount()).toBe(1))
+    finishDefaults(Response.json({
+      defaults: preferred ? [{ input_format: 'heic', output_format: preferred }] : [],
+      aliases: {},
+    }))
+
+    const selection = await screen.findByTitle(`heic → ${expected}`)
+    fireEvent.click(selection)
+    const alternative = expected === 'jpeg' ? 'apng' : 'jpeg'
+    fireEvent.click(screen.getByRole('button', { name: alternative }))
+    expect(screen.getByTitle(`heic → ${alternative}`)).toBeTruthy()
+  })
+
   const downloadError = 'Failed to download from supported site: HTTP Error 403: Forbidden'
   it.each([
     [downloadError, downloadError],

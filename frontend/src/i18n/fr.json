@@ -227,6 +227,7 @@
     "clearUploads": "Supprimer les uploads",
     "clearUploadsDescription": "Supprimer tous les fichiers uploadés",
     "clearFiles": "Supprimer les fichiers",
+    "guestDefaultFormats": "Formats par défaut pour les invités",
     "defaultFormats": "Formats par défaut",
     "defaultFormatsDescription": "Définir le format par défaut pour un type de fichier spécifique. Cela peut quand même être outrepassé par fichier.",
     "allFormatsConfigured": "Tous les formats disponibles ont une configuration par défaut.",

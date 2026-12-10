@@ -227,6 +227,7 @@
     "clearUploads": "अपलोड साफ करें",
     "clearUploadsDescription": "सभी अपलोड की गई फ़ाइलें हटाएँ",
     "clearFiles": "फ़ाइलें साफ करें",
+    "guestDefaultFormats": "अतिथियों के लिए डिफ़ॉल्ट फ़ॉर्मेट",
     "defaultFormats": "डिफ़ॉल्ट फ़ॉर्मेट",
     "defaultFormatsDescription": "विशिष्ट इनपुट फ़ाइल प्रकारों के लिए डिफ़ॉल्ट आउटपुट फ़ॉर्मेट सेट करें। इन्हें प्रति फ़ाइल बदला जा सकता है।",
     "allFormatsConfigured": "सभी उपलब्ध इनपुट फ़ॉर्मेट के लिए डिफ़ॉल्ट सेट है।",

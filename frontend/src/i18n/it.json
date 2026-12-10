@@ -227,6 +227,7 @@
     "clearUploads": "Cancella i Caricamenti",
     "clearUploadsDescription": "Cancella tutti i file caricati",
     "clearFiles": "Cancella i file",
+    "guestDefaultFormats": "Formati predefiniti per gli ospiti",
     "defaultFormats": "Formati predefiniti",
     "defaultFormatsDescription": "Imposta i formati di output predefiniti per tipi di file specifici. Questi possono comunque essere sovrascritti per ogni file.",
     "allFormatsConfigured": "Tutti i formati disponibili hanno le impostazioni predefinite configurate.",

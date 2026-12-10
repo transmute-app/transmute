@@ -227,6 +227,7 @@
     "clearUploads": "清除上传内容",
     "clearUploadsDescription": "删除所有已上传文件",
     "clearFiles": "清除文件",
+    "guestDefaultFormats": "访客默认格式",
     "defaultFormats": "默认格式",
     "defaultFormatsDescription": "为特定输入文件类型设置默认输出格式。每个文件仍可单独覆盖。",
     "allFormatsConfigured": "所有可用输入格式都已配置默认值。",

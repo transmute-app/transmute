@@ -227,6 +227,7 @@
     "clearUploads": "Slet uploads",
     "clearUploadsDescription": "Slet alle uploadede filer",
     "clearFiles": "Slet filer",
+    "guestDefaultFormats": "Standardformater for gæster",
     "defaultFormats": "Standardformater",
     "defaultFormatsDescription": "Sæt standard output formater for specifikke input filtyper. Disse kan stadig overstyres pr fil.",
     "allFormatsConfigured": "Alle tilgængelige input formater har standarder konfigureret.",

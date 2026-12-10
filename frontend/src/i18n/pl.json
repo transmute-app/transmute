@@ -227,6 +227,7 @@
     "clearUploads": "Oczyść przesłane",
     "clearUploadsDescription": "Usuń wszystkie przesłane pliki",
     "clearFiles": "Oczyść pliki",
+    "guestDefaultFormats": "Domyślne formaty dla gości",
     "defaultFormats": "Domyślne formaty",
     "defaultFormatsDescription": "Ustaw domyślne formaty wyjściowe dla konkretnych typów plików wejściowych. Mogą one być nadal nadpisywane dla poszczególnych plików.",
     "allFormatsConfigured": "Wszystkie dostępne formaty wejściowe mają skonfigurowane domyślne wartości.",

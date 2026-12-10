@@ -227,6 +227,7 @@
     "clearUploads": "Uploads löschen",
     "clearUploadsDescription": "Alle hochgeladenen Dateien löschen",
     "clearFiles": "Dateien löschen",
+    "guestDefaultFormats": "Standardformate für Gäste",
     "defaultFormats": "Standardformate",
     "defaultFormatsDescription": "Standardausgabeformate für bestimmte Eingabedateitypen festlegen. Diese können pro Datei überschrieben werden.",
     "allFormatsConfigured": "Für alle verfügbaren Eingabeformate sind Standardwerte festgelegt.",
