@@ -1,6 +1,7 @@
 import json
 from functools import lru_cache
 from pathlib import Path
+from typing import Literal
 from urllib.parse import urlparse
 from pydantic import Field, field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
@@ -62,6 +63,11 @@ class Settings(BaseSettings):
     # ===== Compression queue =====
     # Number of background worker threads for the compression queue.
     compression_worker_concurrency: int = 5
+
+    # ===== FFmpeg conversion =====
+    ffmpeg_accel: Literal["none", "nvidia"] = Field(
+        default="none", validation_alias="TRANSMUTE_FFMPEG_ACCEL"
+    )
 
     # ===== PDF conversion =====
     # When converting PDF -> PDF/A, digitally signed PDFs cannot be processed

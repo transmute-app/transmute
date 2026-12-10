@@ -9,7 +9,7 @@ import tempfile
 from pathlib import Path
 from typing import Optional
 from .converter_interface import ConverterInterface
-from core import validate_safe_path
+from core import get_settings, validate_safe_path
 
 class FFmpegConverter(ConverterInterface):
     video_formats: set = {
@@ -390,7 +390,11 @@ class FFmpegConverter(ConverterInterface):
 
         # Add quality settings for video formats using CRF/preset (libx264-based)
         _quality_crf_video_formats = {'mp4', 'avi', 'mov', 'mkv', 'webm', 'ts', '3gp', 'ogv', 'f4v', 'm4v'}
-        if quality and self.output_type in _quality_crf_video_formats:
+        if self.output_type == 'mp4' and get_settings().ffmpeg_accel == 'nvidia':
+            # NVENC uses a target quality in VBR mode. Leave bitrate uncapped.
+            cq = {'high': '18', 'low': '28'}.get(quality, '23')
+            cmd.extend(['-c:v', 'h264_nvenc', '-rc', 'vbr', '-cq', cq, '-b:v', '0'])
+        elif quality and self.output_type in _quality_crf_video_formats:
             if quality == 'high':
                 cmd.extend(['-crf', '18', '-preset', 'slow'])
             elif quality == 'medium':
