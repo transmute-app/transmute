@@ -9,6 +9,9 @@ from docx.image.image import Image
 from docx.opc.constants import RELATIONSHIP_TYPE as RT
 from docx.opc.packuri import PackURI
 from docx.opc.part import Part
+from pdf2docx.font.Fonts import Fonts
+from pdf2docx.page.Page import Page
+from pdf2docx.page.RawPageFactory import RawPageFactory
 
 
 class _DiskImage(Part):
@@ -42,10 +45,19 @@ def _spool_images(document, directory: Path) -> None:
     part.get_or_add_image = get_or_add_image
 
 
-def _append_batch(converter, document, start: int, end: int) -> None:
-    converter.parse(start=start, end=end, **dict(converter.default_settings, raw_exceptions=True))
+def _append_batch(pdf, document, start: int, end: int, fonts: Fonts, options: dict) -> None:
+    # pdf2docx 0.5.13's Converter.parse builds every Page and scans every font
+    # even for a range. Use its page-level steps with one font map per document.
     for index in range(start, end):
-        page = converter.pages[index]
+        raw = RawPageFactory.create(page_engine=pdf[index], backend="PyMuPDF")
+        raw.restore(**options)
+        raw.clean_up(**options)
+        raw.process_font(fonts)
+        raw.margin = raw.calculate_margin(**options)
+        page = Page(id=index, skip_parsing=False, width=raw.width, height=raw.height, margin=raw.margin)
+        page.float_images.extend(raw.blocks.floating_image_blocks)
+        page.sections.extend(raw.parse_section(**options))
+        page.parse(**options)
         if not page.finalized:
             raise RuntimeError(f"Could not parse PDF page {index + 1}")
         page.make_docx(document)
@@ -56,16 +68,20 @@ def _append_batch(converter, document, start: int, end: int) -> None:
 
 
 def convert_batches(converter, output: Path, batch_size: int) -> None:
-    page_count = len(converter.fitz_doc)
+    pdf = converter.fitz_doc
+    if pdf.needs_pass:
+        converter.load_pages()  # Apply pdf2docx's normal password check before reading fonts.
+    page_count = len(pdf)
+    fonts = Fonts.extract(pdf)
+    options = dict(converter.default_settings, raw_exceptions=True)
     with TemporaryDirectory(dir=output.parent) as scratch:
         directory = Path(scratch)
         document = Document()
         _spool_images(document, directory)
         for start in range(0, page_count, batch_size):
             end = min(start + batch_size, page_count)
-            _append_batch(converter, document, start, end)
+            _append_batch(pdf, document, start, end, fonts, options)
             # Layout objects have cyclic parent links holding large bitmaps.
-            converter.pages.reset()
             gc.collect()
 
         staged = directory / output.name

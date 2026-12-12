@@ -7,7 +7,7 @@ import fitz
 from PIL import Image
 import pytest
 
-from converters import pdf2docx_convert
+from converters import docx_batches, pdf2docx_convert
 from converters.pdf2docx_convert import PDF2DOCXConverter
 from core.settings import Settings
 
@@ -85,21 +85,27 @@ def batched_converter(tmp_path, monkeypatch):
 
 
 def test_batches_preserve_layout_images_and_order(batched_converter, monkeypatch):
-    converter_cls = batched_converter._load_pdf_converter_class()
-    parse = converter_cls.parse
+    append = docx_batches._append_batch
+    get_fonts = fitz.Page.get_fonts
+    scans = []
     ranges = []
 
-    def record_batch(self, start, end, **options):
-        assert len(self.pages) == 0
+    def count_fonts(page, *args, **kwargs):
+        scans.append(page.number)
+        return get_fonts(page, *args, **kwargs)
+
+    def record_batch(pdf, document, start, end, fonts, options):
         if start:
             # Images from the previous range are on disk before parsing more pages.
             assert list(Path(batched_converter.output_dir).rglob("image1.png"))
         ranges.append((start, end))
-        return parse(self, start=start, end=end, **options)
+        return append(pdf, document, start, end, fonts, options)
 
-    monkeypatch.setattr(converter_cls, "parse", record_batch)
+    monkeypatch.setattr(fitz.Page, "get_fonts", count_fonts)
+    monkeypatch.setattr(docx_batches, "_append_batch", record_batch)
     output, = batched_converter.convert()
     assert ranges == [(0, 2), (2, 4), (4, 5)]
+    assert scans == list(range(5))
     doc = Document(output)
     assert [section.page_width.pt for section in doc.sections] == [400, 600, 400, 600, 400]
     assert [p.text for p in doc.paragraphs if p.text] == [f"Report page {n}" for n in range(2, 6)]
@@ -112,15 +118,14 @@ def test_batches_preserve_layout_images_and_order(batched_converter, monkeypatch
 
 
 def test_failed_batch_cleans_up_and_preserves_original(batched_converter, monkeypatch):
-    converter_cls = batched_converter._load_pdf_converter_class()
-    parse = converter_cls.parse
+    append = docx_batches._append_batch
 
-    def fail_second_batch(self, start, end, **options):
+    def fail_second_batch(pdf, document, start, end, fonts, options):
         if start:
             raise RuntimeError("batch failed")
-        return parse(self, start=start, end=end, **options)
+        return append(pdf, document, start, end, fonts, options)
 
-    monkeypatch.setattr(converter_cls, "parse", fail_second_batch)
+    monkeypatch.setattr(docx_batches, "_append_batch", fail_second_batch)
     with pytest.raises(RuntimeError, match="batch failed"):
         batched_converter.convert()
     assert Path(batched_converter.input_file).exists()
