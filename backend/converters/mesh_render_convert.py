@@ -5,7 +5,7 @@ from pathlib import Path
 from types import SimpleNamespace
 from typing import Optional
 
-from core import validate_safe_path
+from core import get_settings, validate_safe_path
 
 from .converter_interface import ConverterInterface
 
@@ -16,8 +16,8 @@ class MeshRenderConverter(ConverterInterface):
     """Render 3D meshes to raster images (PNG/JPEG/WEBP) using pyrender.
 
     pyrender performs offscreen OpenGL rendering. On headless Linux this uses
-    OSMesa (software Mesa) via ``PYOPENGL_PLATFORM=osmesa``; no display server
-    is required. This converter only produces preview images -- mesh-to-mesh
+    OSMesa by default in Docker or EGL for opt-in NVIDIA rendering. No display
+    server is required. This converter only produces preview images -- mesh-to-mesh
     geometry interchange is handled separately by ``TrimeshConverter``.
 
     Rendering runs in a subprocess (``_mesh_render_worker.py``) so that native
@@ -120,16 +120,12 @@ class MeshRenderConverter(ConverterInterface):
         # Render in a subprocess: native OpenGL context creation must not run on
         # a background worker thread (aborts on macOS), and a native crash is
         # contained in the child instead of killing the API server.
+        cmd = [sys.executable, _RENDER_WORKER, self.input_file, self.input_type,
+               output_file, self.output_type, str(size)]
+        if get_settings().mesh_accel == 'nvidia':
+            cmd.append('--nvidia')
         proc = subprocess.run( # nosec B603
-            [
-                sys.executable,
-                _RENDER_WORKER,
-                self.input_file,
-                self.input_type,
-                output_file,
-                self.output_type,
-                str(size),
-            ],
+            cmd,
             capture_output=True,
             text=True,
         )
