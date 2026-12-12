@@ -56,6 +56,7 @@ RUN apt-get update && \
     libsm6 \
     libxext6 \
     libopengl0 \
+    libegl1 \
     libosmesa6 \
     libseccomp2 \
     libmagic1 \

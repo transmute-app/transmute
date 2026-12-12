@@ -12,6 +12,7 @@ rather than in-process for two reasons:
 The script intentionally avoids importing project modules so it can run with
 only the rendering dependencies on the path.
 """
+import os
 import sys
 
 
@@ -35,7 +36,10 @@ def _look_at(eye, target, up, np):
     return pose
 
 
-def render(input_file: str, input_type: str, output_file: str, output_type: str, size: int) -> None:
+def render(input_file: str, input_type: str, output_file: str, output_type: str, size: int, nvidia: bool = False) -> None:
+    if nvidia:
+        # PyOpenGL selects its backend at import time in this worker.
+        os.environ['PYOPENGL_PLATFORM'] = 'egl'
     import numpy as np
     import pyrender
     import trimesh
@@ -70,9 +74,25 @@ def render(input_file: str, input_type: str, output_file: str, output_type: str,
         pose=pose,
     )
 
-    renderer = pyrender.OffscreenRenderer(size, size)
     try:
-        color, _ = renderer.render(scene, flags=pyrender.RenderFlags.RGBA)
+        renderer = pyrender.OffscreenRenderer(size, size)
+    except Exception as exc:
+        if nvidia:
+            raise RuntimeError(f"Could not start NVIDIA EGL rendering. Check GPU access and the "
+                               f"NVIDIA graphics driver capability: {exc}") from exc
+        raise
+    try:
+        flags = pyrender.RenderFlags.RGBA
+        if nvidia:
+            from OpenGL import GL
+
+            vendor = GL.glGetString(GL.GL_VENDOR)
+            if not vendor or b'NVIDIA' not in vendor:
+                raise RuntimeError(f"EGL selected {vendor!r}. Check NVIDIA graphics access and EGL_DEVICE_ID.")
+            # Docker's OSMesa renderer returns opaque RGB. Keep its black
+            # background for PNG, JPEG and WebP when using the GPU as well.
+            flags = pyrender.RenderFlags.NONE
+        color, _ = renderer.render(scene, flags=flags)
     finally:
         renderer.delete()
 
@@ -96,16 +116,17 @@ def render(input_file: str, input_type: str, output_file: str, output_type: str,
 
 
 def main(argv: list[str]) -> int:
-    if len(argv) != 6:
+    nvidia = argv[6:] == ['--nvidia']
+    if len(argv) != 6 and not nvidia:
         print(
-            "usage: _mesh_render_worker.py INPUT INPUT_TYPE OUTPUT OUTPUT_TYPE SIZE",
+            "usage: _mesh_render_worker.py INPUT INPUT_TYPE OUTPUT OUTPUT_TYPE SIZE [--nvidia]",
             file=sys.stderr,
         )
         return 2
 
-    _, input_file, input_type, output_file, output_type, size = argv
+    _, input_file, input_type, output_file, output_type, size = argv[:6]
     try:
-        render(input_file, input_type, output_file, output_type, int(size))
+        render(input_file, input_type, output_file, output_type, int(size), nvidia)
     except Exception as exc:  # noqa: BLE001 - report any failure to the parent
         print(f"{type(exc).__name__}: {exc}", file=sys.stderr)
         return 1

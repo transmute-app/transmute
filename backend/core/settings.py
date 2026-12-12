@@ -69,6 +69,10 @@ class Settings(BaseSettings):
         default="none", validation_alias="TRANSMUTE_FFMPEG_ACCEL"
     )
 
+    mesh_accel: Literal["none", "nvidia"] = Field(
+        default="none", validation_alias="TRANSMUTE_MESH_ACCEL"
+    )
+
     # ===== PDF conversion =====
     # When converting PDF -> PDF/A, digitally signed PDFs cannot be processed
     # without invalidating their signatures. If True, allow ocrmypdf to strip
