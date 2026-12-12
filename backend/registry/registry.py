@@ -1,4 +1,5 @@
 import inspect
+from pathlib import Path
 from typing import Type
 from core import media_type_aliases
 from converters import ConverterInterface
@@ -239,7 +240,11 @@ class ConverterRegistry:
                 result[name] = []
         return result
     
-    def get_compatible_formats_and_qualities(self, format_type: str) -> dict[str, set[str]]:
+    def get_compatible_formats_and_qualities(
+        self,
+        format_type: str,
+        file_path: str | Path | None = None,
+    ) -> dict[str, set[str]]:
         """
         Get all formats compatible with the given format.
         
@@ -249,6 +254,9 @@ class ConverterRegistry:
         
         Args:
             format_type: File format (e.g., 'jpg', 'mp4', 'csv')
+            file_path: Optional path to the concrete file on disk so converters
+                that support stream inspection (e.g. FFmpegConverter) can exclude
+                targets incompatible with the file's actual streams.
         
         Returns:
             Dictionary mapping compatible format strings to their available quality options
@@ -267,8 +275,18 @@ class ConverterRegistry:
         for converter_class in converters_for_format:
             if not hasattr(converter_class, 'get_formats_compatible_with'):
                 continue
-            
-            for compatible_format in converter_class.get_formats_compatible_with(compatibility_input_format):
+
+            if (
+                file_path is not None
+                and 'file_path' in inspect.signature(converter_class.get_formats_compatible_with).parameters
+            ):
+                compatible_formats = converter_class.get_formats_compatible_with(
+                    compatibility_input_format, file_path=file_path
+                )
+            else:
+                compatible_formats = converter_class.get_formats_compatible_with(compatibility_input_format)
+
+            for compatible_format in compatible_formats:
                 if compatible_format not in compatible:
                     compatible[compatible_format] = set()
                 if compatible_format in converter_class.get_formats_with_quality_options():

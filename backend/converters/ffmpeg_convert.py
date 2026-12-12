@@ -161,7 +161,7 @@ class FFmpegConverter(ConverterInterface):
         _animated_image_only_formats = {'apng', 'gif', 'fli', 'flc', 'webp'}
         if self.input_type in _animated_image_only_formats and self.output_type in self.audio_formats:
             return False
-        
+
         # All other conversions are valid:
         # - Video to Video (convert)
         # - Video to Audio (extract audio)
@@ -175,24 +175,18 @@ class FFmpegConverter(ConverterInterface):
         timeout_seconds = self.min_timeout_seconds + (input_size_mb * self.timeout_seconds_per_mb)
         return min(timeout_seconds, self.max_timeout_seconds)
 
-    def get_media_probe_data(self) -> dict | None:
-        """Return ffprobe metadata for timeout estimation.
-
-        Timeout estimation should not fail conversions just because ffprobe is
-        unavailable or a particular file cannot be probed, so this method
-        returns ``None`` on probe failure and lets the caller fall back to a
-        size-based heuristic.
-        """
-        validate_safe_path(self.input_file)
+    @classmethod
+    def _probe_file_media_data(cls, file_path: str | Path) -> dict | None:
+        """Run ffprobe on ``file_path`` and return parsed JSON metadata, or ``None`` on failure."""
         try:
             result = subprocess.run(  # nosec B603
                 [
-                    self.ffprobe_path,
+                    cls.ffprobe_path,
                     '-v', 'error',
                     '-print_format', 'json',
                     '-show_format',
                     '-show_streams',
-                    self.input_file,
+                    str(file_path),
                 ],
                 stdout=subprocess.PIPE,
                 stderr=subprocess.PIPE,
@@ -205,9 +199,52 @@ class FFmpegConverter(ConverterInterface):
             subprocess.CalledProcessError,
             subprocess.TimeoutExpired,
             FileNotFoundError,
+            OSError,
             json.JSONDecodeError,
         ):
             return None
+
+    @classmethod
+    def _probe_stream_availability(cls, file_path: str | Path) -> tuple[bool, bool] | None:
+        """Return ``(has_video, has_audio)`` from ffprobe streams, or ``None`` if unavailable.
+
+        Returns ``None`` when the file is missing, ffprobe fails, or no video/audio
+        streams are reported so callers can safely fall back to extension-level rules.
+        """
+        path = Path(file_path)
+        if not path.is_file():
+            return None
+
+        probe_data = cls._probe_file_media_data(path)
+        if not probe_data:
+            return None
+
+        streams = probe_data.get('streams')
+        if not isinstance(streams, list) or not streams:
+            return None
+
+        # Ignore embedded cover-art streams (attached_pic) when deciding if video exists.
+        has_video = any(
+            stream.get('codec_type') == 'video'
+            and not (stream.get('disposition') or {}).get('attached_pic')
+            for stream in streams
+        )
+        has_audio = any(stream.get('codec_type') == 'audio' for stream in streams)
+        if not has_video and not has_audio:
+            return None
+
+        return has_video, has_audio
+
+    def get_media_probe_data(self) -> dict | None:
+        """Return ffprobe metadata for timeout estimation.
+
+        Timeout estimation should not fail conversions just because ffprobe is
+        unavailable or a particular file cannot be probed, so this method
+        returns ``None`` on probe failure and lets the caller fall back to a
+        size-based heuristic.
+        """
+        validate_safe_path(self.input_file)
+        return self._probe_file_media_data(self.input_file)
 
     @staticmethod
     def get_probe_duration_seconds(probe_data: dict) -> float:
@@ -347,13 +384,20 @@ class FFmpegConverter(ConverterInterface):
         return str(staged_input)
     
     @classmethod
-    def get_formats_compatible_with(cls, format_type: str) -> set:
+    def get_formats_compatible_with(
+        cls,
+        format_type: str,
+        file_path: str | Path | None = None,
+    ) -> set:
         """
         Get the set of compatible formats for conversion.
-        
+
         Args:
             format_type: The input format to check compatibility for.
-        
+            file_path: Optional path to the concrete media file; when provided,
+                containers are probed with ffprobe so targets requiring missing
+                streams (e.g. audio targets for video-only containers) are excluded.
+
         Returns:
             Set of compatible formats.
         """
@@ -366,8 +410,17 @@ class FFmpegConverter(ConverterInterface):
         if fmt in _animated_image_only_formats:
             # Animated images have no audio stream — only video targets
             return (cls.video_formats - cls._decode_only_formats - {fmt})
-        else:
-            return cls.supported_output_formats - {fmt}
+
+        if file_path is not None:
+            availability = cls._probe_stream_availability(file_path)
+            if availability is not None:
+                has_video, has_audio = availability
+                if has_video and not has_audio:
+                    return (cls.video_formats - cls._decode_only_formats) - {fmt}
+                if has_audio and not has_video:
+                    return (cls.audio_formats - cls._decode_only_formats) - {fmt}
+
+        return cls.supported_output_formats - {fmt}
     
     def convert(self, overwrite: bool = True, quality: Optional[str] = None) -> str:
         """

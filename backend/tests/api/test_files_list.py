@@ -142,6 +142,35 @@ def test_each_file_still_carries_compatible_formats(client):
     assert "compatible_formats" in resp.json()["files"][0]
 
 
+def test_list_files_filters_audio_targets_for_video_only_3gp(client, monkeypatch, tmp_path):
+    from converters.ffmpeg_convert import FFmpegConverter
+
+    sample = tmp_path / "video_only.3gp"
+    sample.write_bytes(b"3gp bytes")
+    monkeypatch.setattr(
+        FFmpegConverter,
+        "_probe_file_media_data",
+        classmethod(lambda cls, path: {"streams": [{"codec_type": "video", "codec_name": "h264"}]}),
+    )
+    client.app.state.db.insert_file_metadata({
+        "id": str(uuid.uuid4()),
+        "storage_path": str(sample),
+        "original_filename": "video_only.3gp",
+        "media_type": "3gp",
+        "extension": ".3gp",
+        "size_bytes": 9,
+        "sha256_checksum": "x",
+        "user_id": USER["uuid"],
+    })
+
+    resp = client.get("/api/files", params={"limit": 5})
+    assert resp.status_code == 200
+    compat = resp.json()["files"][0]["compatible_formats"]
+    assert "mp4" in compat
+    assert "aac" not in compat
+    assert "mp3" not in compat
+
+
 @pytest.mark.parametrize("params", [
     {"limit": 0},
     {"limit": -1},
