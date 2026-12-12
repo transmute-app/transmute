@@ -2,11 +2,15 @@
 import sqlite3
 import stat
 import uuid
+from contextlib import closing
 from pathlib import Path
 from typing import Optional
 
+from core import media_type_extensions
 from .compression_db import CompressionDB
 from .conversion_db import ConversionDB
+from .file_db import FileDB
+from .settings_db import SettingsDB
 
 STATUS_QUEUED = "queued"
 STATUS_RUNNING = "running"
@@ -14,6 +18,46 @@ STATUS_COMPLETED = "completed"
 STATUS_FAILED = "failed"
 STATUS_CANCELLED = "cancelled"
 TERMINAL_STATUSES = {STATUS_COMPLETED, STATUS_FAILED, STATUS_CANCELLED}
+
+
+def _managed_path(path: Path, directory: Path, file_id: str) -> bool:
+    return (
+        path.name.partition(".")[0] == file_id
+        and path.parent.resolve() == directory.resolve()
+        and not path.is_symlink()
+    )
+
+
+def _intact_output(row: sqlite3.Row, directory: Path) -> bool:
+    if not row["storage_path"]:
+        return False
+    path = Path(row["storage_path"])
+    if not _managed_path(path, directory, row["output_file_id"]):
+        return False
+    try:
+        info = path.lstat()
+    except FileNotFoundError:
+        return False
+    return stat.S_ISREG(info.st_mode) and info.st_size == row["size_bytes"]
+
+
+def _remove_untracked_output(directory: Path, output_id: str, media_type: str, compress: bool) -> None:
+    # A reservation survives a crash between rename and metadata insertion.
+    # Only the exact UUID filename (or a multi-file conversion ZIP) is ours.
+    try:
+        if str(uuid.UUID(output_id)) != output_id:
+            return
+    except ValueError:
+        return
+    extensions = {media_type_extensions.get(media_type, media_type)}
+    if not compress:
+        extensions.add("zip")
+    for extension in extensions:
+        if not extension or not all(c.isalnum() or c in "._-" for c in extension):
+            continue
+        path = directory / f"{output_id}.{extension}"
+        if not path.is_symlink() and path.is_file():
+            path.unlink(missing_ok=True)
 
 
 class JobTransitions:
@@ -126,25 +170,42 @@ class JobTransitions:
             )
 
     def recover_published_jobs(self, outputs: ConversionDB | CompressionDB, relations) -> None:
-        """Finish attempts interrupted after the output metadata was committed."""
-        key = "compressed_file_id" if isinstance(outputs, CompressionDB) else "converted_file_id"
-        with self.conn as conn:
+        """Reconcile reserved files, history and source retention before failing interrupted jobs."""
+        compress = isinstance(outputs, CompressionDB)
+        key = "compressed_file_id" if compress else "converted_file_id"
+        media = "COALESCE(j.source_media_type, f.media_type)" if compress else "j.output_format"
+        other_outputs = ConversionDB if compress else CompressionDB
+        with (
+            closing(FileDB()) as files,
+            closing(SettingsDB()) as preferences,
+            closing(other_outputs()) as other,
+            self.conn as conn,
+        ):
             conn.execute("BEGIN IMMEDIATE")
-            # Only validated table names and a fixed column name are interpolated.
-            published = conn.execute(f"""
-                SELECT j.id, o.storage_path, o.size_bytes
+            cursor = conn.cursor()
+            cursor.row_factory = sqlite3.Row
+            # Both queues share the output directory. Never reclaim a file owned
+            # by the other queue or a different user.
+            reserved = cursor.execute(f"""
+                SELECT j.id, j.user_id, j.output_file_id, j.source_file_id, {media} AS media,
+                       o.id AS published, o.storage_path, o.size_bytes,
+                       f.storage_path AS source_path, s.keep_originals
                 FROM {self.TABLE_NAME} j
-                JOIN {outputs.TABLE_NAME} o ON o.id = j.output_file_id AND o.user_id = j.user_id
-                WHERE j.status = ?
+                LEFT JOIN {outputs.TABLE_NAME} o ON o.id = j.output_file_id
+                LEFT JOIN {files.TABLE_NAME} f ON f.id = j.source_file_id AND f.user_id = j.user_id
+                LEFT JOIN {preferences.TABLE_NAME} s ON s.user_id = j.user_id
+                WHERE j.status = ? AND j.output_file_id IS NOT NULL
+                  AND (o.id IS NULL OR o.user_id = j.user_id)
+                  AND NOT EXISTS (SELECT 1 FROM {other.TABLE_NAME} WHERE id = j.output_file_id)
             """, (STATUS_RUNNING,)).fetchall()  # nosec B608
-            for job_id, storage_path, size in published:
-                if not storage_path:
-                    continue
-                try:
-                    info = Path(storage_path).lstat()
-                except FileNotFoundError:
-                    continue
-                if not stat.S_ISREG(info.st_mode) or info.st_size != size:
+            for row in reserved:
+                job_id, output_id = row["id"], row["output_file_id"]
+                if not row["published"]:
+                    _remove_untracked_output(self.settings.output_dir, output_id, row["media"], compress)
+                if not _intact_output(row, self.settings.output_dir):
+                    conn.execute(f"""
+                        DELETE FROM {relations.TABLE_NAME} WHERE {key} = ? AND user_id = ?
+                    """, (output_id, row["user_id"]))  # nosec B608
                     continue
                 # History uses the relation. The server may have died between the
                 # metadata and relation writes, or after deleting the source.
@@ -159,6 +220,14 @@ class JobTransitions:
                         WHERE r.{key} = j.output_file_id AND r.user_id = j.user_id
                     )
                 """, (job_id,))  # nosec B608
+                # Unlink first so a second interruption can safely retry the DB cleanup.
+                if row["keep_originals"] == 0 and row["source_path"]:
+                    source = Path(row["source_path"])
+                    if _managed_path(source, self.settings.upload_dir, row["source_file_id"]):
+                        source.unlink(missing_ok=True)
+                        conn.execute(f"""
+                            DELETE FROM {files.TABLE_NAME} WHERE id = ? AND user_id = ?
+                        """, (row["source_file_id"], row["user_id"]))  # nosec B608
                 conn.execute(f"""
                     UPDATE {self.TABLE_NAME} SET status = ?, attempt_id = NULL, error_message = NULL,
                         completed_at = CURRENT_TIMESTAMP, updated_at = CURRENT_TIMESTAMP WHERE id = ?
