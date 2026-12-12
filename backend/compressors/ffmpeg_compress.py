@@ -355,18 +355,10 @@ class FFmpegCompressor(CompressorInterface):
             audio_bitrate = _AUDIO_BITRATE_BY_LEVEL.get(compression_level, _DEFAULT_AUDIO_BITRATE)
             # ``getattr`` keeps settings stubs without ``ffmpeg_accel`` working.
             accel_mode = getattr(get_settings(), 'ffmpeg_accel', 'none')
-            if accel_mode == 'nvidia':
-                cq = { 'light': '26', 'balanced': '30', 'max': '33' }.get(compression_level, '30')
-                args.extend([
-                    '-c:v', 'h264_nvenc', '-rc', 'vbr', '-cq', cq, '-b:v', '0',
-                    # Keep the 8-bit normalization the libx264 path had: without
-                    # it FFmpeg may negotiate 10-bit p010le, which H.264 NVENC
-                    # rejects on GPUs without 10-bit H.264 encode support.
-                    '-pix_fmt', 'yuv420p',
-                    '-c:a', 'aac',
-                    '-b:a', audio_bitrate,
-                ])
-            elif accel_mode == 'qsv':
+            # NVIDIA compression is intentionally not implemented here: it is
+            # out of scope for the QSV/VA-API work and tracked separately so it
+            # can be tested on its own.
+            if accel_mode == 'qsv':
                 q = { 'light': '26', 'balanced': '30', 'max': '33' }.get(compression_level, '30')
                 args.extend([
                     '-c:v', 'h264_qsv', '-global_quality', q,

@@ -76,7 +76,6 @@ def test_non_mp4_family_output_keeps_default_timescale(tmp_path, media_type):
 
 
 @pytest.mark.parametrize(("accel", "encoder", "quality_flag"), [
-    ("nvidia", "h264_nvenc", "-cq"),
     ("qsv", "h264_qsv", "-global_quality"),
     ("vaapi", "h264_vaapi", "-qp"),
 ])
@@ -100,6 +99,19 @@ def test_hardware_encoder_args(tmp_path, monkeypatch, accel, encoder, quality_fl
         # negotiate 10-bit p010le that 8-bit-only H.264 HW encoders reject.
         assert args[args.index('-pix_fmt') + 1] == 'yuv420p'
         assert '-vf' not in args
+
+
+def test_nvidia_accel_keeps_software_compression(tmp_path, monkeypatch):
+    # NVIDIA compression is out of scope for #382 and handled in a separate
+    # PR; enabling nvidia accel must not change the compressor's encoder.
+    settings = SimpleNamespace(ffmpeg_accel='nvidia', tmp_dir=tmp_path)
+    monkeypatch.setattr('compressors.ffmpeg_compress.get_settings', lambda: settings)
+
+    args = _make_compressor(tmp_path, "mp4")._build_codec_args('balanced')
+
+    assert args[args.index('-c:v') + 1] == 'libx264'
+    assert 'h264_nvenc' not in args
+    assert '-crf' in args
 
 
 def test_vaapi_compress_initializes_device_before_input(tmp_path, monkeypatch):
