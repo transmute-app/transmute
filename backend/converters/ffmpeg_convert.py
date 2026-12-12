@@ -78,12 +78,10 @@ class FFmpegConverter(ConverterInterface):
     supported_input_formats: set = video_formats | audio_formats
     supported_output_formats: set = (video_formats | audio_formats) - _decode_only_formats
     _nvenc_h264_outputs = {'mp4', 'mov', 'm4v', 'mkv', 'avi', 'ts', 'f4v', 'flv'} | _mobile_formats | _m2ts_formats
-    _cuvid_decoders = {
-        'av1': 'av1_cuvid', 'h264': 'h264_cuvid', 'hevc': 'hevc_cuvid',
-        'mpeg1video': 'mpeg1_cuvid', 'mpeg2video': 'mpeg2_cuvid',
-        'mpeg4': 'mpeg4_cuvid', 'vc1': 'vc1_cuvid',
-        'vp8': 'vp8_cuvid', 'vp9': 'vp9_cuvid', 'mjpeg': 'mjpeg_cuvid',
-    }
+    # FFmpeg's native codec decoders retain stream timing and color metadata
+    # while NVDEC supplies CUDA frames directly to the encoder.
+    _nvdec_codecs = {'av1', 'h264', 'hevc', 'mjpeg', 'mpeg1video', 'mpeg2video',
+                     'mpeg4', 'vc1', 'vp8', 'vp9'}
     # MP4/MOV store each video sample's duration as a 32-bit count of track
     # timescale ticks. FFmpeg derives that timescale from the source frame
     # rate, which for variable frame rate input (e.g. macOS screen recordings,
@@ -308,7 +306,8 @@ class FFmpegConverter(ConverterInterface):
             return None
         if not all(isinstance(n, int) and n > 0 and n % 2 == 0 for n in (stream.get('width'), stream.get('height'))):
             return None
-        return cls._cuvid_decoders.get(stream.get('codec_name'))
+        codec = stream.get('codec_name')
+        return codec if codec in cls._nvdec_codecs else None
 
     def _stage_animated_webp_input(self) -> str | None:
         """Repackage animated WebP input as APNG for FFmpeg.

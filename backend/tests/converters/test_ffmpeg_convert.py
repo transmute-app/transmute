@@ -468,14 +468,12 @@ def _video_stream(**overrides):
                      width=320, height=240, field_order='progressive'), **overrides)
 
 
-@pytest.mark.parametrize(('codec', 'decoder'), [
-    ('h264', 'h264'), ('hevc', 'hevc'), ('vp8', 'vp8'), ('vp9', 'vp9'),
-    ('mpeg1video', 'mpeg1'), ('mpeg2video', 'mpeg2'), ('mpeg4', 'mpeg4'),
-    ('mjpeg', 'mjpeg'), ('vc1', 'vc1'), ('av1', 'av1'),
+@pytest.mark.parametrize('codec', [
+    'h264', 'hevc', 'vp8', 'vp9', 'mpeg1video', 'mpeg2video', 'mpeg4', 'mjpeg', 'vc1', 'av1',
 ])
-def test_nvdec_codec_selection(codec, decoder):
+def test_nvdec_codec_selection(codec):
     probe = {'streams': [_video_stream(codec_name=codec), {'codec_type': 'audio'}]}
-    assert FFmpegConverter._nvdec_decoder(probe) == f'{decoder}_cuvid'
+    assert FFmpegConverter._nvdec_decoder(probe) == codec
 
 
 @pytest.mark.parametrize('streams', [
@@ -504,7 +502,7 @@ def test_nvdec_attempt_and_retry(monkeypatch, safe_path_test_settings, ffmpeg_en
     def run(cmd, **kwargs):
         calls.append(cmd)
         if '-hwaccel' in cmd:
-            assert cmd.index('h264_cuvid') < cmd.index('-i') < cmd.index('h264_nvenc')
+            assert cmd.index('h264') < cmd.index('-i') < cmd.index('h264_nvenc')
             assert '-vf' not in cmd and cmd[cmd.index('-pix_fmt') + 1] == 'cuda'
             if reject_hardware:
                 Path(cmd[-1]).write_bytes(b'partial')
