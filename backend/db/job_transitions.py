@@ -1,4 +1,5 @@
 """Shared SQLite transitions for conversion and compression queues."""
+import logging
 import sqlite3
 import stat
 import uuid
@@ -6,7 +7,7 @@ from contextlib import closing
 from pathlib import Path
 from typing import Optional
 
-from core import media_type_extensions
+from core import compute_sha256_checksum, media_type_extensions
 from .compression_db import CompressionDB
 from .conversion_db import ConversionDB
 from .file_db import FileDB
@@ -28,20 +29,9 @@ def _managed_path(path: Path, directory: Path, file_id: str) -> bool:
     )
 
 
-def _intact_output(row: sqlite3.Row, directory: Path) -> bool:
-    if not row["storage_path"]:
-        return False
-    path = Path(row["storage_path"])
-    if not _managed_path(path, directory, row["output_file_id"]):
-        return False
-    try:
-        info = path.lstat()
-    except FileNotFoundError:
-        return False
-    return stat.S_ISREG(info.st_mode) and info.st_size == row["size_bytes"]
-
-
-def _remove_untracked_output(directory: Path, output_id: str, media_type: str, compress: bool) -> None:
+def _remove_untracked_output(
+    directory: Path, output_id: str, media_type: str, compress: bool, *, filename: str | None = None,
+) -> None:
     # A reservation survives a crash between rename and metadata insertion.
     # Only the exact UUID filename (or a multi-file conversion ZIP) is ours.
     try:
@@ -56,8 +46,40 @@ def _remove_untracked_output(directory: Path, output_id: str, media_type: str, c
         if not extension or not all(c.isalnum() or c in "._-" for c in extension):
             continue
         path = directory / f"{output_id}.{extension}"
-        if not path.is_symlink() and path.is_file():
-            path.unlink(missing_ok=True)
+        if filename is not None and path.name != filename:
+            continue
+        try:
+            if not path.is_symlink() and path.is_file():
+                path.unlink(missing_ok=True)
+        except OSError:
+            logging.getLogger(__name__).warning("Could not remove output %s", path, exc_info=True)
+
+
+def _recover_output_file(row: sqlite3.Row, directory: Path, compress: bool) -> bool:
+    """Only a verified output can replace the original after an interruption."""
+    output_id = row["output_file_id"]
+    if not row["published"]:
+        _remove_untracked_output(directory, output_id, row["media"], compress)
+        return False
+    if not row["storage_path"] or not row["sha256_checksum"]:
+        return False
+    path = Path(row["storage_path"])
+    try:
+        if not _managed_path(path, directory, output_id):
+            return False
+        info = path.lstat()
+        if not stat.S_ISREG(info.st_mode):
+            return False
+        if info.st_size == row["size_bytes"] and compute_sha256_checksum(path) == row["sha256_checksum"]:
+            return True
+        # Keep potentially salvageable bytes if the original is already gone.
+        if row["source_path"] and Path(row["source_path"]).is_file():
+            _remove_untracked_output(directory, output_id, row["media"], compress, filename=path.name)
+    except FileNotFoundError:
+        return False
+    except OSError:
+        logging.getLogger(__name__).warning("Could not verify output %s", output_id, exc_info=True)
+    return False
 
 
 class JobTransitions:
@@ -188,7 +210,7 @@ class JobTransitions:
             # by the other queue or a different user.
             reserved = cursor.execute(f"""
                 SELECT j.id, j.user_id, j.output_file_id, j.source_file_id, {media} AS media,
-                       o.id AS published, o.storage_path, o.size_bytes,
+                       o.id AS published, o.storage_path, o.size_bytes, o.sha256_checksum,
                        f.storage_path AS source_path, s.keep_originals
                 FROM {self.TABLE_NAME} j
                 LEFT JOIN {outputs.TABLE_NAME} o ON o.id = j.output_file_id
@@ -200,12 +222,20 @@ class JobTransitions:
             """, (STATUS_RUNNING,)).fetchall()  # nosec B608
             for row in reserved:
                 job_id, output_id = row["id"], row["output_file_id"]
-                if not row["published"]:
-                    _remove_untracked_output(self.settings.output_dir, output_id, row["media"], compress)
-                if not _intact_output(row, self.settings.output_dir):
+                if not _recover_output_file(row, self.settings.output_dir, compress):
+                    # Clear History and TTL cleanup also enumerate metadata directly.
+                    # Never pass a rejected storage path to their deletion helpers.
                     conn.execute(f"""
                         DELETE FROM {relations.TABLE_NAME} WHERE {key} = ? AND user_id = ?
                     """, (output_id, row["user_id"]))  # nosec B608
+                    conn.execute(f"""
+                        DELETE FROM {outputs.TABLE_NAME} WHERE id = ? AND user_id = ?
+                    """, (output_id, row["user_id"]))  # nosec B608
+                    # A second restart before fail_running_jobs must not treat
+                    # an unreadable or sole remaining file as an unpublished rename.
+                    conn.execute(f"""
+                        UPDATE {self.TABLE_NAME} SET output_file_id = NULL WHERE id = ?
+                    """, (job_id,))  # nosec B608
                     continue
                 # History uses the relation. The server may have died between the
                 # metadata and relation writes, or after deleting the source.

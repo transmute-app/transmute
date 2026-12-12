@@ -70,7 +70,7 @@ def build_api_description(app_name: str) -> str:
     or an API key for programmatic access anywhere bearer auth is required.
     """).strip()
 
-def create_app() -> FastAPI:
+def create_app(*, start_cleanup: bool = False) -> FastAPI:
     configure_logging()
     settings = get_settings()
 
@@ -80,18 +80,21 @@ def create_app() -> FastAPI:
         recover_running_jobs()
         recover_compression_jobs()
         shutdown = Event()
-        managers = (
+        threads = [
             get_conversion_worker_manager_thread(stop_event=shutdown),
             get_compression_worker_manager_thread(stop_event=shutdown),
-        )
-        for manager in managers:
-            manager.start()
+        ]
+        # Expiry must not follow stale output paths before both queues recover.
+        if start_cleanup:
+            threads.append(get_upload_cleanup_thread(stop_event=shutdown))
+        for thread in threads:
+            thread.start()
         try:
             yield
         finally:
             shutdown.set()
-            for manager in managers:
-                manager.join(timeout=5)
+            for thread in threads:
+                thread.join(timeout=5)
 
     app = FastAPI(
         title=f"{settings.app_name} API",
@@ -184,7 +187,5 @@ def run_api_server(app: FastAPI, settings) -> None:
 
 if __name__ == "__main__":
     settings = get_settings()
-    app = create_app()
-    cleanup_thread = get_upload_cleanup_thread()
-    cleanup_thread.start()
+    app = create_app(start_cleanup=True)
     run_api_server(app, settings)
