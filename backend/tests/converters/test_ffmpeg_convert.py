@@ -146,7 +146,7 @@ def ffmpeg_env(monkeypatch, tmp_path):
     )
 
 
-NVENC_OUTPUTS = ["mp4", "mov", "m4v", "mkv", "avi", "ts", "3gp", "f4v"]
+NVENC_OUTPUTS = ["mp4", "mov", "m4v", "mkv", "avi", "ts", "3gp", "f4v", "flv", "mts", "m2ts", "3g2"]
 
 
 @pytest.mark.parametrize("output_type", NVENC_OUTPUTS)
@@ -160,10 +160,11 @@ def test_nvidia_h264_encoder(monkeypatch, safe_path_test_settings, ffmpeg_env, o
     for flag, value in [('-c:v', 'h264_nvenc'), ('-rc', 'vbr'), ('-cq', cq), ('-b:v', '0')]:
         assert cmd[cmd.index(flag) + 1] == value
     assert '-crf' not in cmd
+    assert '-q:v' not in cmd
     assert '-preset' not in cmd
     assert '-hwaccel' not in cmd
     assert _vf_value(cmd) == 'pad=ceil(iw/2)*2:ceil(ih/2)*2'
-    if output_type == '3gp':
+    if output_type in {'3gp', '3g2'}:
         assert cmd[cmd.index('-c:a') + 1] == 'aac'
 
 
@@ -172,11 +173,24 @@ def test_default_software_encoding(monkeypatch, safe_path_test_settings, ffmpeg_
     cmd = _convert_and_capture(monkeypatch, safe_path_test_settings, "wmv", output_type, "high")
 
     assert 'h264_nvenc' not in cmd
-    assert cmd[cmd.index('-crf') + 1] == '18'
-    assert cmd[cmd.index('-preset') + 1] == 'slow'
-    if output_type == '3gp':
+    if output_type == 'flv':
+        assert cmd[cmd.index('-q:v') + 1] == '2'
+    else:
+        assert cmd[cmd.index('-crf') + 1] == '18'
+        assert cmd[cmd.index('-preset') + 1] == 'slow'
+    if output_type in {'3gp', '3g2', 'mts', 'm2ts'}:
         assert cmd[cmd.index('-c:v') + 1] == 'libx264'
+    if output_type in {'3gp', '3g2'}:
         assert cmd[cmd.index('-c:a') + 1] == 'aac'
+
+
+@pytest.mark.parametrize("output_type", ["mts", "m2ts"])
+@pytest.mark.parametrize("accel", ["none", "nvidia"])
+def test_m2ts_packet_mode_and_audio(monkeypatch, safe_path_test_settings, ffmpeg_env, output_type, accel):
+    monkeypatch.setenv("TRANSMUTE_FFMPEG_ACCEL", accel)
+    cmd = _convert_and_capture(monkeypatch, safe_path_test_settings, "mkv", output_type)
+    assert cmd[cmd.index('-mpegts_m2ts_mode') + 1] == '1'
+    assert cmd[cmd.index('-c:a') + 1] == 'ac3'
 
 
 @pytest.mark.parametrize("output_type", sorted(FFmpegConverter.supported_output_formats.difference(NVENC_OUTPUTS)))

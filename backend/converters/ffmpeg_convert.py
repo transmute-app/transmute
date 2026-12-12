@@ -12,6 +12,8 @@ from .converter_interface import ConverterInterface
 from core import get_settings, validate_safe_path
 
 class FFmpegConverter(ConverterInterface):
+    _m2ts_formats = {'mts', 'm2ts'}
+    _mobile_formats = {'3gp', '3g2'}
     video_formats: set = {
         'mp4',
         'avi',
@@ -25,14 +27,13 @@ class FFmpegConverter(ConverterInterface):
         'gif',
         'apng',
         'ts',
-        '3gp',
         'ogv',
         'asf',
         'f4v',
         'fli',
         'flc',
         'webp'
-    }
+    } | _mobile_formats | _m2ts_formats
     # Formats FFmpeg can decode but not encode
     _decode_only_formats: set = {
         'fli',
@@ -65,14 +66,16 @@ class FFmpegConverter(ConverterInterface):
         'aa3',
         'm4b', #issue (#210)
     }
-    formats_with_qualities = {
-        'mp4', 'avi', 'mov', 'mkv', 'webm', 'ts', '3gp', 'ogv', 'f4v',
-        'm4v', 'flv', 'mpeg', 'wmv', 'asf',
+    _quality_crf_video_formats = {
+        'mp4', 'avi', 'mov', 'mkv', 'webm', 'ts', 'ogv', 'f4v', 'm4v',
+    } | _mobile_formats | _m2ts_formats
+    _quality_qscale_video_formats = {'flv', 'mpeg', 'wmv', 'asf'}
+    formats_with_qualities = _quality_crf_video_formats | _quality_qscale_video_formats | {
         'mp3', 'aac', 'wma', 'm4a', 'opus', 'mp2', 'ac3', 'oga', 'm4b',
     }
     supported_input_formats: set = video_formats | audio_formats
     supported_output_formats: set = (video_formats | audio_formats) - _decode_only_formats
-    _nvenc_h264_outputs = {'mp4', 'mov', 'm4v', 'mkv', 'avi', 'ts', '3gp', 'f4v'}
+    _nvenc_h264_outputs = {'mp4', 'mov', 'm4v', 'mkv', 'avi', 'ts', 'f4v', 'flv'} | _mobile_formats | _m2ts_formats
     # MP4/MOV store each video sample's duration as a 32-bit count of track
     # timescale ticks. FFmpeg derives that timescale from the source frame
     # rate, which for variable frame rate input (e.g. macOS screen recordings,
@@ -390,13 +393,12 @@ class FFmpegConverter(ConverterInterface):
             cmd.append('-vn')
 
         # Add quality settings for video formats using CRF/preset (libx264-based)
-        _quality_crf_video_formats = {'mp4', 'avi', 'mov', 'mkv', 'webm', 'ts', '3gp', 'ogv', 'f4v', 'm4v'}
         use_nvenc = self.output_type in self._nvenc_h264_outputs and get_settings().ffmpeg_accel == 'nvidia'
         if use_nvenc:
             # NVENC uses a target quality in VBR mode. Leave bitrate uncapped.
             cq = {'high': '18', 'low': '28'}.get(quality, '23')
             cmd.extend(['-c:v', 'h264_nvenc', '-rc', 'vbr', '-cq', cq, '-b:v', '0'])
-        elif quality and self.output_type in _quality_crf_video_formats:
+        elif quality and self.output_type in self._quality_crf_video_formats:
             if quality == 'high':
                 cmd.extend(['-crf', '18', '-preset', 'slow'])
             elif quality == 'medium':
@@ -405,8 +407,7 @@ class FFmpegConverter(ConverterInterface):
                 cmd.extend(['-crf', '28', '-preset', 'fast'])
 
         # Quality settings for video formats whose default codecs use qscale
-        _quality_qscale_video_formats = {'flv', 'mpeg', 'wmv', 'asf'}
-        if quality and self.output_type in _quality_qscale_video_formats:
+        elif quality and self.output_type in self._quality_qscale_video_formats:
             if quality == 'high':
                 cmd.extend(['-q:v', '2'])
             elif quality == 'medium':
@@ -469,11 +470,14 @@ class FFmpegConverter(ConverterInterface):
         # 3GP/3G2 default to H.263 video (limited to specific small resolutions)
         # and amr_nb audio (requires libopencore-amrnb, not in standard FFmpeg builds).
         # Force H.264 + AAC instead, which modern 3GP (3GPP Release 5+) fully supports.
-        _mobile_container_formats = {'3gp', '3g2'}
-        if self.output_type in _mobile_container_formats:
-            if not use_nvenc:
-                cmd.extend(['-c:v', 'libx264'])
+        if not use_nvenc and self.output_type in self._mobile_formats | self._m2ts_formats:
+            cmd.extend(['-c:v', 'libx264'])
+        if self.output_type in self._mobile_formats:
             cmd.extend(['-c:a', 'aac'])
+        elif self.output_type in self._m2ts_formats:
+            # Both extensions use 192-byte packets. FFmpeg only enables this
+            # mode automatically for .m2ts. Use AC-3 for a recognized audio stream.
+            cmd.extend(['-mpegts_m2ts_mode', '1', '-c:a', 'ac3'])
 
         if self.output_type in self._mov_family_formats:
             cmd.extend(self.video_track_timescale_args)
