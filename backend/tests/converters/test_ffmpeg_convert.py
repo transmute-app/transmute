@@ -526,3 +526,117 @@ def test_hardware_decoding_requires_nvenc_output(monkeypatch, safe_path_test_set
     cmd = _convert_and_capture(monkeypatch, safe_path_test_settings, 'mkv', fmt)
     assert '-hwaccel' not in cmd
     assert 'h264_nvenc' not in cmd
+
+
+def _fake_ffprobe_stdout(payload: str):
+    def fake_run(cmd, *args, **kwargs):
+        class Result:
+            stdout = payload
+            stderr = ""
+
+        return Result()
+
+    return fake_run
+
+
+def test_video_only_3gp_excludes_audio_formats(monkeypatch, tmp_path):
+    """A 3gp container with only a video stream must not offer audio output targets."""
+    import json
+
+    video_file = tmp_path / "video_only.3gp"
+    video_file.write_bytes(b"3gp fixture")
+    probe_json = json.dumps({"streams": [{"codec_type": "video", "codec_name": "h264"}]})
+    monkeypatch.setattr("converters.ffmpeg_convert.subprocess.run", _fake_ffprobe_stdout(probe_json))
+
+    compatible = FFmpegConverter.get_formats_compatible_with("3gp", file_path=video_file)
+
+    assert "mp4" in compatible
+    assert "mkv" in compatible
+    assert "aac" not in compatible
+    assert "mp3" not in compatible
+    assert "wav" not in compatible
+
+
+def test_audio_only_container_excludes_video_formats(monkeypatch, tmp_path):
+    """Containers with audio only (ignoring attached_pic cover art) exclude video targets."""
+    import json
+
+    audio_file = tmp_path / "audio_only.3gp"
+    audio_file.write_bytes(b"3gp audio fixture")
+    probe_json = json.dumps({
+        "streams": [
+            {"codec_type": "audio", "codec_name": "aac"},
+            {"codec_type": "video", "codec_name": "mjpeg", "disposition": {"attached_pic": 1}},
+        ]
+    })
+    monkeypatch.setattr("converters.ffmpeg_convert.subprocess.run", _fake_ffprobe_stdout(probe_json))
+
+    compatible = FFmpegConverter.get_formats_compatible_with("3gp", file_path=audio_file)
+
+    assert "mp3" in compatible
+    assert "aac" in compatible
+    assert "mp4" not in compatible
+    assert "avi" not in compatible
+    assert "gif" not in compatible
+
+
+def test_container_with_video_and_audio_keeps_both(monkeypatch, tmp_path):
+    import json
+
+    media_file = tmp_path / "both.3gp"
+    media_file.write_bytes(b"3gp both fixture")
+    probe_json = json.dumps({
+        "streams": [
+            {"codec_type": "video", "codec_name": "h264"},
+            {"codec_type": "audio", "codec_name": "aac"},
+        ]
+    })
+    monkeypatch.setattr("converters.ffmpeg_convert.subprocess.run", _fake_ffprobe_stdout(probe_json))
+
+    compatible = FFmpegConverter.get_formats_compatible_with("3gp", file_path=media_file)
+
+    assert "mp4" in compatible
+    assert "aac" in compatible
+    assert "mp3" in compatible
+
+
+def test_probe_failure_falls_back_to_format_level_compatibility(monkeypatch, tmp_path):
+    media_file = tmp_path / "unreadable.3gp"
+    media_file.write_bytes(b"corrupt")
+
+    def failing_run(cmd, *args, **kwargs):
+        raise subprocess.CalledProcessError(1, cmd, stderr="probe failed")
+
+    monkeypatch.setattr("converters.ffmpeg_convert.subprocess.run", failing_run)
+
+    compatible = FFmpegConverter.get_formats_compatible_with("3gp", file_path=media_file)
+
+    assert "mp4" in compatible
+    assert "aac" in compatible
+
+
+@pytest.mark.skipif(
+    not Path(FFmpegConverter.ffmpeg_path).exists() or not Path(FFmpegConverter.ffprobe_path).exists(),
+    reason="ffmpeg and ffprobe binaries are required for real container probing test",
+)
+def test_real_ffprobe_filters_video_only_3gp(tmp_path):
+    """End-to-end check with real ffmpeg/ffprobe on a generated video-only .3gp."""
+    sample_3gp = tmp_path / "silent.3gp"
+    subprocess.run(
+        [
+            FFmpegConverter.ffmpeg_path,
+            "-y",
+            "-f", "lavfi",
+            "-i", "color=c=black:s=176x144:d=0.2:r=15",
+            "-c:v", "h263",
+            str(sample_3gp),
+        ],
+        check=True,
+        stdout=subprocess.PIPE,
+        stderr=subprocess.PIPE,
+    )
+
+    compatible = FFmpegConverter.get_formats_compatible_with("3gp", file_path=sample_3gp)
+    assert "mp4" in compatible
+    assert "aac" not in compatible
+    assert "mp3" not in compatible
