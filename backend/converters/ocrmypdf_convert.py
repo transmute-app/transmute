@@ -76,7 +76,6 @@ class OCRmyPDFConverter(ConverterInterface):
         logging.debug("Running ocrmypdf: %s -> %s", self.input_file, output_file)
 
         # Suppress ocrmypdf's verbose logging during conversion.
-        # Suppress ocrmypdf's verbose logging during conversion.
         # Use the official configure_logging API with Verbosity.quiet so the
         # "ocrmypdf" handler only emits ERROR+, and disable propagation so
         # nothing leaks to uvicorn's root logger.
@@ -93,7 +92,7 @@ class OCRmyPDFConverter(ConverterInterface):
         pdfminer_logger.setLevel(logging.ERROR)
         pdfminer_logger.propagate = False
 
-        invalidate_signatures = get_settings().invalidate_pdf_digital_signatures
+        settings = get_settings()
 
         try:
             ocrmypdf.ocr(
@@ -102,7 +101,8 @@ class OCRmyPDFConverter(ConverterInterface):
                 output_type="pdfa",
                 skip_text=True,
                 progress_bar=False,
-                invalidate_digital_signatures=invalidate_signatures,
+                jobs=settings.ocrmypdf_jobs,
+                invalidate_digital_signatures=settings.invalidate_pdf_digital_signatures,
             )
         except ocrmypdf.exceptions.PriorOcrFoundError:
             ocrmypdf.ocr(
@@ -111,7 +111,8 @@ class OCRmyPDFConverter(ConverterInterface):
                 output_type="pdfa",
                 force_ocr=True,
                 progress_bar=False,
-                invalidate_digital_signatures=invalidate_signatures,
+                jobs=settings.ocrmypdf_jobs,
+                invalidate_digital_signatures=settings.invalidate_pdf_digital_signatures,
             )
         except ocrmypdf.exceptions.DigitalSignatureError as exc:
             raise RuntimeError(

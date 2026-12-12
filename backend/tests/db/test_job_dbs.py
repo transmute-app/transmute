@@ -45,7 +45,7 @@ def _seed_conversion_jobs(db, user_id):
     cancelled = db.insert_job({
         "user_id": user_id, "source_file_id": "src", "output_format": "png",
     })
-    db.cancel_queued_job(cancelled["id"], user_id)
+    db.cancel_job(cancelled["id"], user_id)
     ids["cancelled"] = cancelled["id"]
 
     queued = db.insert_job({

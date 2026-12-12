@@ -184,6 +184,11 @@ def _detect_pdf_subtype_from_xmp(xmp: str) -> str:
     # More-specific subtypes must be checked before more general ones.
     if has_text('GTS_PDFVTVersion'):
         return 'pdf/vt'
+    # OCRmyPDF can write PDF/A identifiers as RDF attributes instead of elements.
+    pdfaid = '{http://www.aiim.org/pdfa/ns/id/}'
+    if any(element.get(pdfaid + 'part', '').strip() and
+           element.get(pdfaid + 'conformance', '').strip() for element in root.iter()):
+        return 'pdf/a'
     if has_text('part') and has_text('conformance'):
         return 'pdf/a'
     if has_text('part'):

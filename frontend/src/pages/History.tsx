@@ -263,7 +263,7 @@ function History() {
       onPreview: completed && isPreviewable(conversion.media_type)
         ? () => setPreviewConversion({ ...conversion, original_filename: filename }) : undefined,
       onDelete: completed || retryable ? () => handleDelete(entry) : undefined,
-      onCancel: entry.status === 'queued' ? () => handleCancel(entry.id) : undefined,
+      onCancel: entry.status === 'queued' || entry.status === 'running' ? () => handleCancel(entry.id) : undefined,
       onRetry: retryable ? () => handleRetry(entry.id) : undefined,
       isDownloading: downloadingId === entry.id,
       isDeleting: deletingId === entry.id,

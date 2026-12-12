@@ -140,27 +140,28 @@ def test_mark_failed_records_error(job_db):
     assert refreshed["completed_at"] is not None
 
 
-def test_cancel_queued_job_only_works_when_queued(job_db):
+def test_cancel_job_works_when_queued(job_db):
     job = job_db.insert_job(_make_job(user_id="user-a"))
 
-    assert job_db.cancel_queued_job(job["id"], "user-a") is True
+    assert job_db.cancel_job(job["id"], "user-a") is True
     assert job_db.get_job(job["id"])["status"] == "cancelled"
 
-    assert job_db.cancel_queued_job(job["id"], "user-a") is False
+    assert job_db.cancel_job(job["id"], "user-a") is False
 
 
-def test_cancel_queued_job_rejects_running(job_db):
+def test_cancel_job_stops_running(job_db):
     job = job_db.insert_job(_make_job(user_id="user-a"))
     job_db.claim_next_queued_job()
 
-    assert job_db.cancel_queued_job(job["id"], "user-a") is False
-    assert job_db.get_job(job["id"])["status"] == "running"
+    assert job_db.cancel_job(job["id"], "user-b") is False
+    assert job_db.cancel_job(job["id"], "user-a") is True
+    assert job_db.get_job(job["id"])["status"] == "cancelled"
 
 
-def test_cancel_queued_job_enforces_owner(job_db):
+def test_cancel_job_enforces_owner(job_db):
     job = job_db.insert_job(_make_job(user_id="user-a"))
 
-    assert job_db.cancel_queued_job(job["id"], "user-b") is False
+    assert job_db.cancel_job(job["id"], "user-b") is False
     assert job_db.get_job(job["id"])["status"] == "queued"
 
 
@@ -181,7 +182,7 @@ def test_retry_terminal_job_resets_failed_to_queued(job_db):
 
 def test_retry_terminal_job_resets_cancelled_to_queued(job_db):
     job = job_db.insert_job(_make_job(user_id="user-a"))
-    job_db.cancel_queued_job(job["id"], "user-a")
+    job_db.cancel_job(job["id"], "user-a")
 
     assert job_db.retry_terminal_job(job["id"], "user-a") is True
     assert job_db.get_job(job["id"])["status"] == "queued"
@@ -218,24 +219,6 @@ def test_fail_running_jobs_recovers_stale_running(job_db):
     assert affected == 1
     assert job_db.get_job(job["id"])["status"] == "failed"
     assert job_db.get_job(job["id"])["error_message"] == "interrupted"
-    assert job_db.get_job(queued_only["id"])["status"] == "queued"
-
-
-def test_requeue_running_jobs_recovers_stale_running(job_db):
-    job = job_db.insert_job(_make_job())
-    job_db.claim_next_queued_job()
-    job_db.update_progress(job["id"], 42)
-    queued_only = job_db.insert_job(_make_job(source_id="f-other"))
-
-    affected = job_db.requeue_running_jobs()
-
-    assert affected == 1
-    recovered = job_db.get_job(job["id"])
-    assert recovered["status"] == "queued"
-    assert recovered["progress"] == 0
-    assert recovered["error_message"] is None
-    assert recovered["started_at"] is None
-    assert recovered["completed_at"] is None
     assert job_db.get_job(queued_only["id"])["status"] == "queued"
 
 
