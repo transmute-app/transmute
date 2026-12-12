@@ -31,6 +31,7 @@ def _kill_group(child: subprocess.Popen) -> None:
         else:
             child.kill()
     except ProcessLookupError:
+        # The worker and its helpers may have already exited before we sent the signal.
         pass
     child.wait()
 
