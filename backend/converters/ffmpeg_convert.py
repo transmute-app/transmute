@@ -81,7 +81,7 @@ class FFmpegConverter(ConverterInterface):
     # FFmpeg's native codec decoders retain stream timing and color metadata
     # while NVDEC supplies CUDA frames directly to the encoder.
     _nvdec_codecs = {'av1', 'h264', 'hevc', 'mjpeg', 'mpeg1video', 'mpeg2video',
-                     'mpeg4', 'vc1', 'vp8', 'vp9'}
+                     'mpeg4', 'vc1', 'wmv3', 'vp8', 'vp9'}
     # MP4/MOV store each video sample's duration as a 32-bit count of track
     # timescale ticks. FFmpeg derives that timescale from the source frame
     # rate, which for variable frame rate input (e.g. macOS screen recordings,
@@ -524,7 +524,8 @@ class FFmpegConverter(ConverterInterface):
                 with tempfile.TemporaryDirectory(dir=self.output_dir) as attempt_dir:
                     candidate = os.path.join(attempt_dir, os.path.basename(output_file))
                     try:
-                        run([*input_args, '-hwaccel', 'cuda', '-hwaccel_output_format', 'cuda',
+                        run([*input_args, '-xerror', '-abort_on', 'empty_output_stream',
+                             '-hwaccel', 'cuda', '-hwaccel_output_format', 'cuda',
                              '-c:v', decoder, '-i', ffmpeg_input, *output_args, '-pix_fmt', 'cuda',
                              candidate], timeout_seconds)
                     except subprocess.CalledProcessError as exc:

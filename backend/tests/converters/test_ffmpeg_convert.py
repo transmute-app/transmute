@@ -469,7 +469,7 @@ def _video_stream(**overrides):
 
 
 @pytest.mark.parametrize('codec', [
-    'h264', 'hevc', 'vp8', 'vp9', 'mpeg1video', 'mpeg2video', 'mpeg4', 'mjpeg', 'vc1', 'av1',
+    'h264', 'hevc', 'vp8', 'vp9', 'mpeg1video', 'mpeg2video', 'mpeg4', 'mjpeg', 'vc1', 'wmv3', 'av1',
 ])
 def test_nvdec_codec_selection(codec):
     probe = {'streams': [_video_stream(codec_name=codec), {'codec_type': 'audio'}]}
@@ -517,3 +517,11 @@ def test_nvdec_attempt_and_retry(monkeypatch, safe_path_test_settings, ffmpeg_en
     assert len(calls) == (2 if reject_hardware else 1)
     assert Path(out).read_bytes() == b'complete'
     assert list(safe_path_test_settings.output_dir.iterdir()) == [Path(out)]
+
+@pytest.mark.parametrize(('accel', 'fmt'), [('none', 'mp4'), ('nvidia', 'webm'), ('nvidia', 'mp3')])
+def test_decode_opt_in_requires_nvenc_output(monkeypatch, safe_path_test_settings, ffmpeg_env, accel, fmt):
+    monkeypatch.setenv("TRANSMUTE_FFMPEG_ACCEL", accel)
+    monkeypatch.setenv("TRANSMUTE_FFMPEG_DECODE", "nvidia")
+    monkeypatch.setattr(FFmpegConverter, 'get_media_probe_data', lambda self: {'streams': [_video_stream()]})
+    cmd = _convert_and_capture(monkeypatch, safe_path_test_settings, 'mkv', fmt)
+    assert '-hwaccel' not in cmd
