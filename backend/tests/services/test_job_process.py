@@ -11,7 +11,9 @@ import pytest
 
 from core.settings import Settings
 from db import CompressionJobDB, ConversionJobDB
-from services.job_process import JobCancelled, JobProcess, JobProcessError, _kill_group, _kill_windows_tree
+from services.job_process import (
+    JobCancelled, JobProcess, JobProcessError, _kill_group, _kill_windows_tree, cleanup_abandoned_jobs,
+)
 
 
 @pytest.fixture
@@ -93,6 +95,38 @@ def test_kill_group_stops_worker_and_helper():
         _kill_group(child)
         child.communicate(timeout=3)
         assert child.returncode != 0
+
+
+def test_supervisor_death_stops_worker_and_helper():
+    # Both descendants inherit stdout. EOF proves that neither survived the supervisor.
+    helper = "import time; print('ready', flush=True); time.sleep(15)"
+    worker = (
+        "from job_worker import watch_supervisor; import subprocess, sys; watch_supervisor(); "
+        f"subprocess.run([sys.executable, '-c', {helper!r}])"
+    )
+    supervisor = (
+        "import subprocess, sys; "
+        f"p = subprocess.Popen([sys.executable, '-c', {worker!r}], "
+        "stdin=subprocess.PIPE, start_new_session=True); p.wait()"
+    )
+    with subprocess.Popen(
+        [sys.executable, "-c", supervisor], cwd=Path(__file__).parents[2], stdout=subprocess.PIPE
+    ) as parent:
+        assert parent.stdout.readline().strip() == b"ready"
+        parent.kill()
+        parent.communicate(timeout=5)
+
+
+def test_startup_removes_only_worker_directories(settings):
+    for root in (settings.tmp_dir, settings.output_dir):
+        abandoned = root / ".transmute-job-abandoned"
+        abandoned.mkdir()
+        (abandoned / "partial.docx").write_bytes(b"partial")
+        (root / "other").mkdir()
+        (root / "published.docx").write_bytes(b"final")
+    cleanup_abandoned_jobs(settings)
+    for root in (settings.tmp_dir, settings.output_dir):
+        assert sorted(p.name for p in root.iterdir()) == ["other", "published.docx"]
 
 
 def test_windows_cleanup_targets_worker_tree(monkeypatch, tmp_path):

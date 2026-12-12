@@ -6,6 +6,7 @@ import json
 import logging
 import os
 from pathlib import Path
+import shutil
 import signal
 import subprocess  # nosec B404
 import sys
@@ -14,6 +15,22 @@ from threading import Event
 
 from core import get_settings
 from db import CompressionJobDB, ConversionJobDB
+from job_worker import kill_windows_tree
+
+
+_JOB_PREFIX = ".transmute-job-"
+
+
+def cleanup_abandoned_jobs(settings) -> None:
+    """Run before either queue starts. Leave uploads and published files alone."""
+    for root in (settings.tmp_dir, settings.output_dir):
+        for path in root.glob(f"{_JOB_PREFIX}*"):
+            if path.is_symlink() or not path.is_dir():
+                continue
+            try:
+                shutil.rmtree(path)
+            except OSError:
+                logging.getLogger(__name__).warning("Could not clean up %s", path, exc_info=True)
 
 
 class JobCancelled(Exception):
@@ -28,12 +45,8 @@ def _kill_windows_tree(child: subprocess.Popen) -> None:
     if child.poll() is not None:
         return
     # Target the live worker by PID and include helpers before the parent exits.
-    taskkill = Path(os.environ.get("SystemRoot", r"C:\Windows")) / "System32" / "taskkill.exe"
     try:
-        subprocess.run(  # nosec B603
-            [str(taskkill), "/PID", str(child.pid), "/T", "/F"],
-            check=True, timeout=10, capture_output=True,
-        )
+        kill_windows_tree(child.pid)
     except (OSError, subprocess.SubprocessError) as exc:
         if child.poll() is None:
             logging.getLogger(__name__).warning(
@@ -77,8 +90,8 @@ class JobProcess:
         # Keep staging on the output filesystem so publication is a single rename,
         # even when the temporary directory is mounted on a separate volume.
         with (
-            TemporaryDirectory(dir=settings.tmp_dir) as work,
-            TemporaryDirectory(dir=settings.output_dir) as staging,
+            TemporaryDirectory(dir=settings.tmp_dir, prefix=_JOB_PREFIX) as work,
+            TemporaryDirectory(dir=settings.output_dir, prefix=_JOB_PREFIX) as staging,
         ):
             request = Path(work) / "request.json"
             request.write_text(json.dumps(dict(kind=kind, handler=handler, params=params)))
@@ -86,20 +99,21 @@ class JobProcess:
             # Only the fixed worker script and parent-created directories are arguments.
             child = subprocess.Popen(  # nosec B603
                 [sys.executable, str(script), work, staging],
-                stdin=subprocess.DEVNULL,
+                stdin=subprocess.PIPE,  # Kept open until exit for the worker's supervisor watch.
                 start_new_session=True,
                 env={**os.environ, "TMPDIR": work},
             )
-            try:
-                while True:
-                    try:
-                        code = child.wait(timeout=0.25)
-                        break
-                    except subprocess.TimeoutExpired:
-                        self._check_active()
-            finally:
-                if child.returncode != 0:
-                    _kill_group(child)
+            with child.stdin:
+                try:
+                    while True:
+                        try:
+                            code = child.wait(timeout=0.25)
+                            break
+                        except subprocess.TimeoutExpired:
+                            self._check_active()
+                finally:
+                    if child.returncode != 0:
+                        _kill_group(child)
 
             if code != 0:
                 raise JobProcessError(f"Job process exited unexpectedly (exit code {code}).")

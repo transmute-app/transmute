@@ -15,6 +15,7 @@ from textwrap import dedent
 from api import router
 from api.routes.oidc import attach_session_middleware
 from core import build_logging_config, configure_logging, get_settings
+from services.job_process import cleanup_abandoned_jobs
 from background import (
     get_conversion_worker_manager_thread,
     get_compression_worker_manager_thread,
@@ -75,6 +76,7 @@ def create_app() -> FastAPI:
 
     @asynccontextmanager
     async def lifespan(app: FastAPI):
+        cleanup_abandoned_jobs(settings)
         recover_running_jobs()
         recover_compression_jobs()
         shutdown = Event()

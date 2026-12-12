@@ -2,7 +2,38 @@
 import json
 import os
 from pathlib import Path
+import signal
+import subprocess  # nosec B404
 import sys
+from threading import Thread
+
+
+def kill_windows_tree(pid: int) -> None:
+    taskkill = Path(os.environ.get("SystemRoot", r"C:\Windows")) / "System32" / "taskkill.exe"
+    subprocess.run(  # nosec B603
+        [str(taskkill), "/PID", str(pid), "/T", "/F"],
+        check=True, timeout=10, capture_output=True,
+    )
+
+
+def _watch_supervisor(pipe: int) -> None:
+    # Only the supervisor holds the write end. Even SIGKILL closes it.
+    try:
+        os.read(pipe, 1)
+        if os.name == "posix":
+            os.killpg(os.getpid(), signal.SIGKILL)
+        elif os.name == "nt":
+            kill_windows_tree(os.getpid())
+    finally:
+        os._exit(1)  # The supervisor cannot collect a result or stop this worker.
+
+
+def watch_supervisor() -> None:
+    # Keep the lifetime pipe private. Helpers expect stdin to be disconnected.
+    pipe = os.dup(0)
+    with open(os.devnull, "rb") as devnull:
+        os.dup2(devnull.fileno(), 0)
+    Thread(target=_watch_supervisor, args=(pipe,), daemon=True).start()
 
 
 def prepare(work: Path, staging: Path) -> dict:
@@ -33,6 +64,7 @@ def prepare(work: Path, staging: Path) -> dict:
 
 
 if __name__ == "__main__":
+    watch_supervisor()
     work, staging = map(Path, sys.argv[1:])
     try:
         result = {"metadata": prepare(work, staging)}
