@@ -65,7 +65,7 @@ class Settings(BaseSettings):
     compression_worker_concurrency: int = 5
 
     # ===== FFmpeg conversion =====
-    ffmpeg_accel: Literal["none", "nvidia"] = Field(
+    ffmpeg_accel: Literal["none", "nvidia", "qsv", "vaapi"] = Field(
         default="none", validation_alias="TRANSMUTE_FFMPEG_ACCEL"
     )
 

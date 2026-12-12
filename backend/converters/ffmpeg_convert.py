@@ -77,7 +77,7 @@ class FFmpegConverter(ConverterInterface):
     }
     supported_input_formats: set = video_formats | audio_formats
     supported_output_formats: set = (video_formats | audio_formats) - _decode_only_formats
-    _nvenc_h264_outputs = {'mp4', 'mov', 'm4v', 'mkv', 'avi', 'ts', 'f4v', 'flv'} | _mobile_formats | _m2ts_formats
+    _hw_h264_outputs = {'mp4', 'mov', 'm4v', 'mkv', 'avi', 'ts', 'f4v', 'flv'} | _mobile_formats | _m2ts_formats
     # FFmpeg's native codec decoders retain stream timing and color metadata
     # while NVDEC supplies CUDA frames directly to the encoder.
     _nvdec_codecs = {'av1', 'h264', 'hevc', 'mjpeg', 'mpeg1video', 'mpeg2video',
@@ -415,11 +415,21 @@ class FFmpegConverter(ConverterInterface):
             output_args.append('-vn')
 
         # Add quality settings for video formats using CRF/preset (libx264-based)
-        use_nvenc = self.output_type in self._nvenc_h264_outputs and get_settings().ffmpeg_accel == 'nvidia'
+        accel_mode = get_settings().ffmpeg_accel
+        use_nvenc = self.output_type in self._hw_h264_outputs and accel_mode == 'nvidia'
+        use_qsv = self.output_type in self._hw_h264_outputs and accel_mode == 'qsv'
+        use_vaapi = self.output_type in self._hw_h264_outputs and accel_mode == 'vaapi'
         if use_nvenc:
             # NVENC uses a target quality in VBR mode. Leave bitrate uncapped.
             cq = {'high': '18', 'low': '28'}.get(quality, '23')
             output_args.extend(['-c:v', 'h264_nvenc', '-rc', 'vbr', '-cq', cq, '-b:v', '0'])
+        elif use_qsv:
+            q = {'high': '18', 'low': '28'}.get(quality, '23')
+            output_args.extend(['-c:v', 'h264_qsv', '-global_quality', q])
+        elif use_vaapi:
+            # VAAPI global_quality range is similar; map like QSV/NVENC
+            q = {'high': '18', 'low': '28'}.get(quality, '23')
+            output_args.extend(['-c:v', 'h264_vaapi', '-qp', q])
         elif quality and self.output_type in self._quality_crf_video_formats:
             if quality == 'high':
                 output_args.extend(['-crf', '18', '-preset', 'slow'])
@@ -493,7 +503,7 @@ class FFmpegConverter(ConverterInterface):
         # 3GP/3G2 default to H.263 video (limited to specific small resolutions)
         # and amr_nb audio (requires libopencore-amrnb, not in standard FFmpeg builds).
         # Force H.264 + AAC instead, which modern 3GP (3GPP Release 5+) fully supports.
-        if not use_nvenc and self.output_type in self._mobile_formats | self._m2ts_formats:
+        if (not use_nvenc and not use_qsv and not use_vaapi) and self.output_type in self._mobile_formats | self._m2ts_formats:
             output_args.extend(['-c:v', 'libx264'])
         if self.output_type in self._mobile_formats:
             output_args.extend(['-c:a', 'aac'])

@@ -349,18 +349,42 @@ class FFmpegCompressor(CompressorInterface):
             return args
 
         if fmt in self._h264_video_formats:
-            crf = _H264_CRF_BY_LEVEL.get(compression_level, _DEFAULT_H264_CRF)
-            preset = _H264_PRESET_BY_LEVEL.get(compression_level, _DEFAULT_H264_PRESET)
             audio_bitrate = _AUDIO_BITRATE_BY_LEVEL.get(compression_level, _DEFAULT_AUDIO_BITRATE)
-            args.extend([
-                '-c:v', 'libx264',
-                '-crf', str(crf),
-                '-preset', preset,
-                # yuv420p keeps the output broadly playable and strips alpha.
-                '-pix_fmt', 'yuv420p',
-                '-c:a', 'aac',
-                '-b:a', audio_bitrate,
-            ])
+            from core import get_settings
+            accel_mode = get_settings().ffmpeg_accel
+            if accel_mode == 'nvidia':
+                cq = { 'light': '26', 'balanced': '30', 'max': '33' }.get(compression_level, '30')
+                args.extend([
+                    '-c:v', 'h264_nvenc', '-rc', 'vbr', '-cq', cq, '-b:v', '0',
+                    '-c:a', 'aac',
+                    '-b:a', audio_bitrate,
+                ])
+            elif accel_mode == 'qsv':
+                q = { 'light': '26', 'balanced': '30', 'max': '33' }.get(compression_level, '30')
+                args.extend([
+                    '-c:v', 'h264_qsv', '-global_quality', q,
+                    '-c:a', 'aac',
+                    '-b:a', audio_bitrate,
+                ])
+            elif accel_mode == 'vaapi':
+                q = { 'light': '26', 'balanced': '30', 'max': '33' }.get(compression_level, '30')
+                args.extend([
+                    '-c:v', 'h264_vaapi', '-qp', q,
+                    '-c:a', 'aac',
+                    '-b:a', audio_bitrate,
+                ])
+            else:
+                crf = _H264_CRF_BY_LEVEL.get(compression_level, _DEFAULT_H264_CRF)
+                preset = _H264_PRESET_BY_LEVEL.get(compression_level, _DEFAULT_H264_PRESET)
+                args.extend([
+                    '-c:v', 'libx264',
+                    '-crf', str(crf),
+                    '-preset', preset,
+                    # yuv420p keeps the output broadly playable and strips alpha.
+                    '-pix_fmt', 'yuv420p',
+                    '-c:a', 'aac',
+                    '-b:a', audio_bitrate,
+                ])
             if fmt in self._mov_family_formats:
                 args.extend(['-video_track_timescale', '90000'])
             return args
