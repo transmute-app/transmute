@@ -506,7 +506,7 @@ class FFmpegConverter(ConverterInterface):
             output_args.extend(self.video_track_timescale_args)
 
         decoder = None
-        if use_nvenc and get_settings().ffmpeg_decode == 'nvidia' and staged_input is None:
+        if use_nvenc and staged_input is None:
             decoder = self._nvdec_decoder(probe_data)
 
         def run(cmd, timeout):

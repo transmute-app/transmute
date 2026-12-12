@@ -143,7 +143,6 @@ def _convert_and_capture(monkeypatch, safe_path_test_settings, input_type, outpu
 @pytest.fixture
 def ffmpeg_env(monkeypatch, tmp_path):
     monkeypatch.delenv("TRANSMUTE_FFMPEG_ACCEL", raising=False)
-    monkeypatch.delenv("TRANSMUTE_FFMPEG_DECODE", raising=False)
     monkeypatch.setattr(
         "converters.ffmpeg_convert.get_settings",
         lambda: Settings(_env_file=None, data_dir=tmp_path),
@@ -492,7 +491,6 @@ def test_nvdec_keeps_software_frame_processing(streams):
 @pytest.mark.parametrize('overwrite', [False, True])
 def test_nvdec_attempt_and_retry(monkeypatch, safe_path_test_settings, ffmpeg_env, reject_hardware, overwrite):
     monkeypatch.setenv("TRANSMUTE_FFMPEG_ACCEL", "nvidia")
-    monkeypatch.setenv("TRANSMUTE_FFMPEG_DECODE", "nvidia")
     src = safe_path_test_settings.upload_dir / f"{'a'*32}.mkv"
     src.touch()
     converter = FFmpegConverter(str(src), str(safe_path_test_settings.output_dir), 'mkv', 'mp4')
@@ -514,14 +512,17 @@ def test_nvdec_attempt_and_retry(monkeypatch, safe_path_test_settings, ffmpeg_en
 
     monkeypatch.setattr('converters.ffmpeg_convert.subprocess.run', run)
     out, = converter.convert(overwrite=overwrite)
+    assert '-hwaccel' in calls[0]
     assert len(calls) == (2 if reject_hardware else 1)
     assert Path(out).read_bytes() == b'complete'
     assert list(safe_path_test_settings.output_dir.iterdir()) == [Path(out)]
 
-@pytest.mark.parametrize(('accel', 'fmt'), [('none', 'mp4'), ('nvidia', 'webm'), ('nvidia', 'mp3')])
-def test_decode_opt_in_requires_nvenc_output(monkeypatch, safe_path_test_settings, ffmpeg_env, accel, fmt):
-    monkeypatch.setenv("TRANSMUTE_FFMPEG_ACCEL", accel)
-    monkeypatch.setenv("TRANSMUTE_FFMPEG_DECODE", "nvidia")
+
+@pytest.mark.parametrize(('accel', 'fmt'), [(None, 'mp4'), ('none', 'mp4'), ('nvidia', 'webm'), ('nvidia', 'mp3')])
+def test_hardware_decoding_requires_nvenc_output(monkeypatch, safe_path_test_settings, ffmpeg_env, accel, fmt):
+    if accel:
+        monkeypatch.setenv("TRANSMUTE_FFMPEG_ACCEL", accel)
     monkeypatch.setattr(FFmpegConverter, 'get_media_probe_data', lambda self: {'streams': [_video_stream()]})
     cmd = _convert_and_capture(monkeypatch, safe_path_test_settings, 'mkv', fmt)
     assert '-hwaccel' not in cmd
+    assert 'h264_nvenc' not in cmd

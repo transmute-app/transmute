@@ -69,10 +69,6 @@ class Settings(BaseSettings):
         default="none", validation_alias="TRANSMUTE_FFMPEG_ACCEL"
     )
 
-    ffmpeg_decode: Literal["none", "nvidia"] = Field(
-        default="none", validation_alias="TRANSMUTE_FFMPEG_DECODE"
-    )
-
     mesh_accel: Literal["none", "nvidia"] = Field(
         default="none", validation_alias="TRANSMUTE_MESH_ACCEL"
     )
