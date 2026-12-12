@@ -78,6 +78,9 @@ class FFmpegConverter(ConverterInterface):
     supported_input_formats: set = video_formats | audio_formats
     supported_output_formats: set = (video_formats | audio_formats) - _decode_only_formats
     _hw_h264_outputs = {'mp4', 'mov', 'm4v', 'mkv', 'avi', 'ts', 'f4v', 'flv'} | _mobile_formats | _m2ts_formats
+    # VAAPI encoders only accept hardware surfaces, so a VAAPI device must be
+    # opened and software frames uploaded with ``hwupload`` (see convert()).
+    _vaapi_device = '/dev/dri/renderD128'
     # FFmpeg's native codec decoders retain stream timing and color metadata
     # while NVDEC supplies CUDA frames directly to the encoder.
     _nvdec_codecs = {'av1', 'h264', 'hevc', 'mjpeg', 'mpeg1video', 'mpeg2video',
@@ -430,6 +433,7 @@ class FFmpegConverter(ConverterInterface):
             # VAAPI global_quality range is similar; map like QSV/NVENC
             q = {'high': '18', 'low': '28'}.get(quality, '23')
             output_args.extend(['-c:v', 'h264_vaapi', '-qp', q])
+            input_args.extend(['-vaapi_device', self._vaapi_device])
         elif quality and self.output_type in self._quality_crf_video_formats:
             if quality == 'high':
                 output_args.extend(['-crf', '18', '-preset', 'slow'])
@@ -488,7 +492,10 @@ class FFmpegConverter(ConverterInterface):
         # Animated image outputs that natively support transparency are excluded.
         _alpha_safe_formats = {'apng', 'gif', 'webp'}
         if self.output_type in (self.video_formats - _alpha_safe_formats):
-            frame_args.extend(['-pix_fmt', 'yuv420p'])
+            if not use_vaapi:
+                # VAAPI receives nv12 hardware surfaces from hwupload below;
+                # forcing software yuv420p frames would defeat the upload.
+                frame_args.extend(['-pix_fmt', 'yuv420p'])
             # yuv420p uses 4:2:0 chroma subsampling, which requires both
             # dimensions to be even; encoders like libx264 abort with
             # "height not divisible by 2" otherwise.  Odd-dimension sources are
@@ -496,6 +503,11 @@ class FFmpegConverter(ConverterInterface):
             # rather than scaling keeps every source pixel and adds at most a
             # one-pixel border.
             video_filters.append('pad=ceil(iw/2)*2:ceil(ih/2)*2')
+
+        if use_vaapi:
+            # Convert to nv12 and upload to VAAPI surfaces after the software
+            # filters (pad/scale); the encoder rejects software frames.
+            video_filters.append('format=nv12,hwupload')
 
         if video_filters:
             frame_args.extend(['-vf', ','.join(video_filters)])

@@ -186,6 +186,9 @@ class FFmpegCompressor(CompressorInterface):
     min_timeout_seconds = 30
     timeout_seconds_per_mb = 20
     max_timeout_seconds = 86400 # 24h
+    # VAAPI encoders only accept hardware surfaces, so a VAAPI device must be
+    # opened and software frames uploaded with ``hwupload`` (see compress()).
+    _vaapi_device = '/dev/dri/renderD128'
 
     @classmethod
     def can_register(cls) -> bool:
@@ -350,12 +353,16 @@ class FFmpegCompressor(CompressorInterface):
 
         if fmt in self._h264_video_formats:
             audio_bitrate = _AUDIO_BITRATE_BY_LEVEL.get(compression_level, _DEFAULT_AUDIO_BITRATE)
-            from core import get_settings
-            accel_mode = get_settings().ffmpeg_accel
+            # ``getattr`` keeps settings stubs without ``ffmpeg_accel`` working.
+            accel_mode = getattr(get_settings(), 'ffmpeg_accel', 'none')
             if accel_mode == 'nvidia':
                 cq = { 'light': '26', 'balanced': '30', 'max': '33' }.get(compression_level, '30')
                 args.extend([
                     '-c:v', 'h264_nvenc', '-rc', 'vbr', '-cq', cq, '-b:v', '0',
+                    # Keep the 8-bit normalization the libx264 path had: without
+                    # it FFmpeg may negotiate 10-bit p010le, which H.264 NVENC
+                    # rejects on GPUs without 10-bit H.264 encode support.
+                    '-pix_fmt', 'yuv420p',
                     '-c:a', 'aac',
                     '-b:a', audio_bitrate,
                 ])
@@ -363,6 +370,7 @@ class FFmpegCompressor(CompressorInterface):
                 q = { 'light': '26', 'balanced': '30', 'max': '33' }.get(compression_level, '30')
                 args.extend([
                     '-c:v', 'h264_qsv', '-global_quality', q,
+                    '-pix_fmt', 'yuv420p',
                     '-c:a', 'aac',
                     '-b:a', audio_bitrate,
                 ])
@@ -370,6 +378,10 @@ class FFmpegCompressor(CompressorInterface):
                 q = { 'light': '26', 'balanced': '30', 'max': '33' }.get(compression_level, '30')
                 args.extend([
                     '-c:v', 'h264_vaapi', '-qp', q,
+                    # VAAPI only accepts hardware surfaces: convert to nv12
+                    # and upload. (No -pix_fmt: that would ask for software
+                    # frames.) The device is opened in compress().
+                    '-vf', 'format=nv12,hwupload',
                     '-c:a', 'aac',
                     '-b:a', audio_bitrate,
                 ])
@@ -483,8 +495,11 @@ class FFmpegCompressor(CompressorInterface):
         cmd = [
             self.ffmpeg_path,
             '-y',  # Always overwrite the pre-created tmp file.
-            '-i', self.input_file,
         ]
+        if (self.media_type in self._h264_video_formats
+                and getattr(get_settings(), 'ffmpeg_accel', 'none') == 'vaapi'):
+            cmd.extend(['-vaapi_device', self._vaapi_device])
+        cmd.extend(['-i', self.input_file])
         cmd.extend(self._build_codec_args(compression_level))
         cmd.append(tmp_output)
 
