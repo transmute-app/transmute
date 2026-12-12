@@ -18,8 +18,9 @@ import zhCN from './zh-CN.json'
 import sl from './sl.json'
 import el from './el.json'
 import ko from './ko.json'
+import ar from './ar.json'
 
-export const SUPPORTED_LANGUAGES = ['en', 'az', 'de', 'es', 'pl', 'pt', 'it', 'da', 'fr', 'hi', 'cs', 'tr', 'zh-CN', 'sl', 'el', 'ko'] as const
+export const SUPPORTED_LANGUAGES = ['en', 'az', 'de', 'es', 'pl', 'pt', 'it', 'da', 'fr', 'hi', 'cs', 'tr', 'zh-CN', 'sl', 'el', 'ko', 'ar'] as const
 export const LANGUAGE_STORAGE_KEY = 'transmute-language'
 const USER_LANGUAGE_PREFERENCE_KEY = 'transmute-language-user-selected'
 
@@ -71,7 +72,8 @@ i18n
       'zh-CN': { translation: zhCN },
       sl: { translation: sl },
       el: { translation: el },
-      ko: { translation: ko }
+      ko: { translation: ko },
+      ar: { translation: ar }
     },
     fallbackLng: 'en',
     interpolation: {
