@@ -33,7 +33,7 @@ Want to see a video demo? Check out our [YouTube](https://www.youtube.com/watch?
 
 - **Privacy first**: Files are processed on your own server and never sent to third parties
 - **OiDC / SSO support**: Login and account creation via OIDC providers such as Authentik, see the [docs](https://transmute.sh/docs/oidc/). Existing password users can link their provider under **My Account → Link SSO** before their first SSO sign-in. Use `/auth?local=1` to reach password sign-in when automatic SSO launch is enabled. Set `OIDC_ISSUER_URL` to the exact `issuer` in the provider’s discovery document, including any trailing slash.
-- **No file size limits**: Convert files as large as your storage allows
+- **Large files** can be uploaded without an application size limit. Processing depends on available memory and disk space.
 - **100+ formats supported**: Images, video, audio, documents, spreadsheets, subtitles, and fonts
 - **Built-in authentication**: User accounts, role-based access, and API key support out of the box
 - **Docker ready**: Deploy with a single command, no complex setup required
@@ -51,6 +51,14 @@ wget "https://raw.githubusercontent.com/transmute-app/transmute/refs/heads/main/
 Then visit [localhost:3313](http://localhost:3313)
 
 Full "Getting Started" guide: https://transmute.sh/docs/getting-started/
+
+### Managing large jobs
+
+Open **Jobs** and choose **Cancel** to stop a queued or running conversion or compression. If the server restarts, interrupted jobs appear as failed. Choose **Retry** to start one again while the original file is available. Jobs still waiting in the queue start normally.
+
+Each queued job runs in a separate process. The processes share the container's memory limit. For large PDFs on a memory-constrained host, start with `CONVERSION_WORKER_CONCURRENCY=1` and `COMPRESSION_WORKER_CONCURRENCY=1`. Each queue defaults to five concurrent jobs. These settings control how many files run at once. A single file may still use one CPU core. For PDF/A conversion, `OCRMYPDF_JOBS` controls how many pages OCRmyPDF processes at once and defaults to one.
+
+API clients can submit jobs to `POST /api/jobs` or `POST /api/compression-jobs` and cancel them with `POST /api/jobs/{id}/cancel` or `POST /api/compression-jobs/{id}/cancel`. The synchronous conversion and compression endpoints run inline.
 
 ## What Does Transmute Replace?
 *For the record, I love all of these services and use them all frequently. Transmute is not up to par with any of them yet. But it will be!*

@@ -141,7 +141,6 @@ class VectorConverter(ConverterInterface):
                 text=True,
                 check=True,
                 timeout=60,
-                start_new_session=True,
             )
 
             if not os.path.exists(output_file):

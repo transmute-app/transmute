@@ -4,6 +4,7 @@ import uuid
 from typing import Optional
 
 from core import get_settings, validate_sql_identifier, migrate_table_columns
+from .job_transitions import JobTransitions, STATUS_QUEUED, TERMINAL_STATUSES
 
 '''
 Anywhere you see # nosec B608, it is marking a Bandit false positive. The table
@@ -12,27 +13,7 @@ parameterized to prevent SQL injection.
 '''
 
 
-# Allowed status values. The `cancel_requested` flag is intentionally separate
-# so a running job can be flagged for future cancellation without losing its
-# `running` status until the worker observes the flag.
-STATUS_QUEUED = "queued"
-STATUS_RUNNING = "running"
-STATUS_COMPLETED = "completed"
-STATUS_FAILED = "failed"
-STATUS_CANCELLED = "cancelled"
-
-ALL_STATUSES = {
-    STATUS_QUEUED,
-    STATUS_RUNNING,
-    STATUS_COMPLETED,
-    STATUS_FAILED,
-    STATUS_CANCELLED,
-}
-
-TERMINAL_STATUSES = {STATUS_COMPLETED, STATUS_FAILED, STATUS_CANCELLED}
-
-
-class CompressionJobDB:
+class CompressionJobDB(JobTransitions):
     """Database class for managing queued compression jobs.
 
     Stores durable status for compressions so users can see queued, running,
@@ -70,6 +51,7 @@ class CompressionJobDB:
                     source_file_id TEXT NOT NULL,
                     compression_level TEXT,
                     status TEXT NOT NULL DEFAULT 'queued',
+                    attempt_id TEXT,
                     progress INTEGER,
                     error_message TEXT,
                     output_file_id TEXT,
@@ -91,6 +73,7 @@ class CompressionJobDB:
             "source_file_id":     "TEXT",
             "compression_level":  "TEXT",
             "status":             "TEXT",
+            "attempt_id":         "TEXT",
             "progress":           "INTEGER",
             "error_message":      "TEXT",
             "output_file_id":     "TEXT",
@@ -233,142 +216,6 @@ class CompressionJobDB:
         )
         row = cursor.fetchone()
         return int(row[0]) if row is not None else 0
-
-    # ── status transitions ──────────────────────────────────────────
-
-    def claim_next_queued_job(self) -> Optional[dict]:
-        """Atomically pick the oldest queued job and mark it running.
-
-        Returns the claimed job row or None if no queued job exists. Designed
-        for a single-worker, single-process deployment; uses an IMMEDIATE
-        transaction so a concurrent claimer would serialize on the SQLite
-        write lock.
-        """
-        # BEGIN IMMEDIATE acquires the reserved lock so two workers cannot
-        # both observe the same queued job and double-claim it.
-        try:
-            self.conn.execute("BEGIN IMMEDIATE")
-        except sqlite3.OperationalError:
-            return None
-        try:
-            cursor = self.conn.cursor()
-            cursor.row_factory = sqlite3.Row
-            cursor.execute(
-                f"SELECT * FROM {self.TABLE_NAME} WHERE status = ? "  # nosec B608
-                f"ORDER BY created_at ASC, rowid ASC LIMIT 1",
-                (STATUS_QUEUED,),
-            )
-            row = cursor.fetchone()
-            if row is None:
-                self.conn.commit()
-                return None
-            job_id = row["id"]
-            self.conn.execute(
-                f"UPDATE {self.TABLE_NAME} "  # nosec B608
-                f"SET status = ?, started_at = CURRENT_TIMESTAMP, updated_at = CURRENT_TIMESTAMP "
-                f"WHERE id = ?",
-                (STATUS_RUNNING, job_id),
-            )
-            self.conn.commit()
-        except Exception:
-            self.conn.rollback()
-            raise
-
-        return self.get_job(job_id)
-
-    def mark_completed(self, job_id: str, output_file_id: str) -> None:
-        with self.conn:
-            self.conn.execute(
-                f"UPDATE {self.TABLE_NAME} SET "  # nosec B608
-                f"status = ?, output_file_id = ?, error_message = NULL, "
-                f"completed_at = CURRENT_TIMESTAMP, updated_at = CURRENT_TIMESTAMP "
-                f"WHERE id = ?",
-                (STATUS_COMPLETED, output_file_id, job_id),
-            )
-
-    def mark_failed(self, job_id: str, error_message: str) -> None:
-        with self.conn:
-            self.conn.execute(
-                f"UPDATE {self.TABLE_NAME} SET "  # nosec B608
-                f"status = ?, error_message = ?, "
-                f"completed_at = CURRENT_TIMESTAMP, updated_at = CURRENT_TIMESTAMP "
-                f"WHERE id = ?",
-                (STATUS_FAILED, error_message, job_id),
-            )
-
-    def cancel_queued_job(self, job_id: str, user_id: str) -> bool:
-        """Cancel a job only if it is currently queued and owned by user.
-
-        Returns True when a row was updated, False otherwise.
-        """
-        with self.conn:
-            cursor = self.conn.execute(
-                f"UPDATE {self.TABLE_NAME} SET "  # nosec B608
-                f"status = ?, completed_at = CURRENT_TIMESTAMP, updated_at = CURRENT_TIMESTAMP "
-                f"WHERE id = ? AND user_id = ? AND status = ?",
-                (STATUS_CANCELLED, job_id, user_id, STATUS_QUEUED),
-            )
-            return cursor.rowcount > 0
-
-    def retry_terminal_job(self, job_id: str, user_id: str) -> bool:
-        """Re-queue a job that previously ended in failed or cancelled.
-
-        Resets progress/error/timestamps/output so the worker treats it as a
-        fresh queued job. Returns True when a row was updated, False otherwise.
-        """
-        with self.conn:
-            cursor = self.conn.execute(
-                f"UPDATE {self.TABLE_NAME} SET "  # nosec B608
-                f"status = ?, progress = 0, error_message = NULL, "
-                f"output_file_id = NULL, started_at = NULL, completed_at = NULL, "
-                f"updated_at = CURRENT_TIMESTAMP "
-                f"WHERE id = ? AND user_id = ? AND status IN (?, ?)",
-                (STATUS_QUEUED, job_id, user_id, STATUS_FAILED, STATUS_CANCELLED),
-            )
-            return cursor.rowcount > 0
-
-    def update_progress(self, job_id: str, progress: int) -> None:
-        progress = max(0, min(100, int(progress)))
-        with self.conn:
-            self.conn.execute(
-                f"UPDATE {self.TABLE_NAME} SET "  # nosec B608
-                f"progress = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ?",
-                (progress, job_id),
-            )
-
-    def fail_running_jobs(self, error_message: str) -> int:
-        """Mark every currently running job as failed.
-
-        Used at startup to recover from crashes/restarts where the worker
-        was interrupted mid-compression. Returns the number of rows updated.
-        """
-        with self.conn:
-            cursor = self.conn.execute(
-                f"UPDATE {self.TABLE_NAME} SET "  # nosec B608
-                f"status = ?, error_message = ?, "
-                f"completed_at = CURRENT_TIMESTAMP, updated_at = CURRENT_TIMESTAMP "
-                f"WHERE status = ?",
-                (STATUS_FAILED, error_message, STATUS_RUNNING),
-            )
-            return cursor.rowcount
-
-    def requeue_running_jobs(self) -> int:
-        """Re-queue every currently running job.
-
-        Used at startup to recover from crashes/restarts where the worker
-        was interrupted mid-compression. Since jobs are not resumable, we
-        reset them back to a fresh queued state so the worker can retry
-        them from scratch.
-        """
-        with self.conn:
-            cursor = self.conn.execute(
-                f"UPDATE {self.TABLE_NAME} SET "  # nosec B608
-                f"status = ?, progress = 0, error_message = NULL, "
-                f"started_at = NULL, completed_at = NULL, updated_at = CURRENT_TIMESTAMP "
-                f"WHERE status = ?",
-                (STATUS_QUEUED, STATUS_RUNNING),
-            )
-            return cursor.rowcount
 
     # ── deletes ─────────────────────────────────────────────────────
 

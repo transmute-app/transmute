@@ -54,14 +54,14 @@ class Settings(BaseSettings):
     user_table_name: str = "USERS"
 
     # ===== Conversion queue =====
-    # Number of background worker threads.
+    # Maximum simultaneous conversion processes.
     conversion_worker_concurrency: int = 5
     # If a `running` job exists at startup, it's stale (process restarted mid-job).
     # Such jobs are marked failed during recovery on app boot.
     conversion_job_stale_after_minutes: int = 60
 
     # ===== Compression queue =====
-    # Number of background worker threads for the compression queue.
+    # Maximum simultaneous compression processes.
     compression_worker_concurrency: int = 5
 
     # ===== FFmpeg conversion =====
@@ -74,6 +74,9 @@ class Settings(BaseSettings):
     )
 
     # ===== PDF conversion =====
+    # Bound page-level parallelism separately from the number of active jobs.
+    ocrmypdf_jobs: int = Field(default=1, ge=1)
+
     # When converting PDF -> PDF/A, digitally signed PDFs cannot be processed
     # without invalidating their signatures. If True, allow ocrmypdf to strip
     # (invalidate) digital signatures so the conversion can proceed.

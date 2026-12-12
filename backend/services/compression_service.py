@@ -34,6 +34,7 @@ from db import (
     FileDB,
     SettingsDB,
 )
+from .job_process import JobProcess
 
 
 class CompressionFailedError(RuntimeError):
@@ -63,6 +64,7 @@ def run_compression_job(
     compression_relations_db: CompressionRelationsDB,
     settings_db: SettingsDB,
     default_compression_levels_db: DefaultCompressionLevelsDB | None = None,
+    process: JobProcess | None = None,
 ) -> dict:
     """Execute a compression and persist the resulting metadata.
 
@@ -81,6 +83,7 @@ def run_compression_job(
             Shared DB handles supplied by the caller.
         default_compression_levels_db: Optional handle used to resolve a
             default level when ``compression_level`` is ``None``.
+        process: Isolated runner for queued jobs. Synchronous calls run inline.
 
     Returns:
         The compressed file metadata dict (including ``id``,
@@ -91,6 +94,49 @@ def run_compression_job(
         CompressionFailedError: The compressor raised an exception or
             produced no output.
     """
+    media_format = source_metadata["media_type"]
+    # Resolve default compression level lazily so the user's current setting wins.
+    if compression_level is None and default_compression_levels_db is not None:
+        # Defaults are stored under the canonical compressor format (e.g.
+        # ``jpeg``), so normalize the source media type (e.g. ``jpg``) before
+        # looking one up. Relies on the reported media type, not the filename.
+        normalized_format = media_type_aliases.get(media_format.lower(), media_format.lower())
+        default_level = default_compression_levels_db.get(user_id, normalized_format)
+        if default_level:
+            compression_level = default_level["compression_level"]
+
+    params = dict(source_metadata=source_metadata, user_id=user_id, compression_level=compression_level)
+    if process is None:
+        compressed_metadata = prepare_compression(compressor_type=compressor_type, **params)
+    else:
+        compressed_metadata = process.run("compression", compressor_type.__name__, params)
+    compressed_id = compressed_metadata["id"]
+    compression_db.insert_file_metadata(compressed_metadata)
+    if compression_level:
+        # ``insert_file_metadata`` pops compression_level off; re-attach for the return value.
+        compressed_metadata["compression_level"] = compression_level
+
+    compression_relations_db.insert_compression_relation({
+        "original_file_id": source_metadata["id"],
+        "compressed_file_id": compressed_id,
+        "original_filename": source_metadata["original_filename"],
+        "original_media_type": source_metadata["media_type"],
+        "original_extension": source_metadata["extension"],
+        "original_size_bytes": source_metadata["size_bytes"],
+        "user_id": user_id,
+    })
+
+    if settings_db.get_settings(user_id).get("keep_originals", True) is False:
+        delete_file_and_metadata(file_id=source_metadata["id"], file_db=file_db)
+
+    return compressed_metadata
+
+
+def prepare_compression(
+    *, compressor_type: type[CompressorInterface],
+    source_metadata: dict, user_id: str, compression_level: str | None,
+) -> dict:
+    """Produce and hash the output without modifying database records or originals."""
     settings = get_settings()
     temp_dir = settings.tmp_dir
     compressed_dir = settings.output_dir
@@ -101,16 +147,6 @@ def run_compression_job(
     media_format = source_metadata["media_type"]
     output_extension = f".{media_type_extensions.get(media_format, media_format)}"
     compressed_id = str(uuid.uuid4())
-
-    # Resolve default compression level lazily so the user's current setting wins.
-    if compression_level is None and default_compression_levels_db is not None:
-        # Defaults are stored under the canonical compressor format (e.g.
-        # ``jpeg``), so normalize the source media type (e.g. ``jpg``) before
-        # looking one up. Relies on the reported media type, not the filename.
-        normalized_format = media_type_aliases.get(media_format.lower(), media_format.lower())
-        default_level = default_compression_levels_db.get(user_id, normalized_format)
-        if default_level:
-            compression_level = default_level["compression_level"]
 
     compressor: CompressorInterface = compressor_type(
         source_metadata["storage_path"],
@@ -142,23 +178,5 @@ def run_compression_job(
     compressed_metadata.pop("created_at", None)
     if compression_level:
         compressed_metadata["compression_level"] = compression_level
-
-    compression_db.insert_file_metadata(compressed_metadata)
-    if compression_level:
-        # ``insert_file_metadata`` pops compression_level off; re-attach for the return value.
-        compressed_metadata["compression_level"] = compression_level
-
-    compression_relations_db.insert_compression_relation({
-        "original_file_id": source_metadata["id"],
-        "compressed_file_id": compressed_id,
-        "original_filename": source_metadata["original_filename"],
-        "original_media_type": source_metadata["media_type"],
-        "original_extension": source_metadata["extension"],
-        "original_size_bytes": source_metadata["size_bytes"],
-        "user_id": user_id,
-    })
-
-    if settings_db.get_settings(user_id).get("keep_originals", True) is False:
-        delete_file_and_metadata(file_id=source_metadata["id"], file_db=file_db)
 
     return compressed_metadata

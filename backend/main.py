@@ -4,6 +4,7 @@ import os
 os.environ.setdefault("ORT_DISABLE_TELEMETRY", "1")
 
 from contextlib import asynccontextmanager
+from threading import Event
 import logging
 import re
 from fastapi import FastAPI, HTTPException, Request
@@ -74,21 +75,21 @@ def create_app() -> FastAPI:
 
     @asynccontextmanager
     async def lifespan(app: FastAPI):
-        # Mark any jobs that were `running` when the previous process died
-        # as stale so they can be retried from scratch.
         recover_running_jobs()
         recover_compression_jobs()
-        # Start the conversion queue manager (daemon thread). It lazily starts
-        # worker threads only when queued jobs exist, up to the configured
-        # concurrency limit.
-        worker_manager = get_conversion_worker_manager_thread()
-        worker_manager.start()
-        # Start the compression queue manager (daemon thread) with the same
-        # lazy worker-spawning behavior.
-        compression_worker_manager = get_compression_worker_manager_thread()
-        compression_worker_manager.start()
-        yield
-        # Daemon threads exit with the process; nothing to clean up here.
+        shutdown = Event()
+        managers = (
+            get_conversion_worker_manager_thread(stop_event=shutdown),
+            get_compression_worker_manager_thread(stop_event=shutdown),
+        )
+        for manager in managers:
+            manager.start()
+        try:
+            yield
+        finally:
+            shutdown.set()
+            for manager in managers:
+                manager.join(timeout=5)
 
     app = FastAPI(
         title=f"{settings.app_name} API",

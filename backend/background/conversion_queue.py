@@ -1,18 +1,4 @@
-"""Background worker that processes queued conversion jobs.
-
-The worker runs in a daemon thread, claims one job at a time from
-``ConversionJobDB`` using an atomic ``BEGIN IMMEDIATE`` transaction, executes
-it via ``services.run_conversion_job``, and records the terminal status.
-
-Design notes:
-- Single-process, single-worker by default. Concurrency higher than 1 is
-    configurable in settings but not exercised in v1.
-- Errors during conversion always mark the job ``failed``; they never
-    crash the worker thread.
-- On startup, ``recover_running_jobs`` is called to move any jobs left in
-    ``running`` state back to ``queued`` so the worker retries them from
-    scratch after an interrupted process restart.
-"""
+"""Claim conversion jobs and supervise an isolated process for each attempt."""
 from __future__ import annotations
 
 import logging
@@ -29,6 +15,7 @@ from db import (
     SettingsDB,
 )
 from registry import registry
+from services.job_process import JobCancelled, JobProcess, JobProcessError
 from services import ConversionFailedError, run_conversion_job
 
 
@@ -59,13 +46,15 @@ def _process_job(
     settings_db: SettingsDB,
     default_qualities_db: DefaultQualitiesDB,
     job_db: ConversionJobDB,
+    shutdown: threading.Event | None = None,
 ) -> None:
     """Run a single claimed job and record its outcome.
 
     The job has already been transitioned to ``running`` by
-    ``claim_next_queued_job``; this function only writes a terminal status.
+    ``claim_next_queued_job``. All writes are scoped to this attempt.
     """
     job_id = job["id"]
+    attempt_id = job["attempt_id"]
     user_id = job["user_id"]
     source_id = job["source_file_id"]
     output_format = job["output_format"]
@@ -74,7 +63,7 @@ def _process_job(
     if source_metadata is None or source_metadata.get("user_id") != user_id:
         # Source disappeared (deleted, expired by cleanup, or never existed
         # for this user) between submit and execution. Fail the job.
-        job_db.mark_failed(job_id, "Source file no longer exists")
+        job_db.mark_failed(job_id, "Source file no longer exists", attempt_id=attempt_id)
         return
 
     input_format = source_metadata["media_type"]
@@ -83,11 +72,13 @@ def _process_job(
         job_db.mark_failed(
             job_id,
             f"No converter found for {input_format} to {output_format}",
+            attempt_id=attempt_id,
         )
         return
 
     try:
         converted_metadata = run_conversion_job(
+            process=JobProcess(job_db, job_id, attempt_id, shutdown),
             source_metadata=source_metadata,
             output_format=output_format,
             quality=job.get("quality"),
@@ -99,16 +90,19 @@ def _process_job(
             settings_db=settings_db,
             default_qualities_db=default_qualities_db,
         )
-    except ConversionFailedError as exc:
+    except JobCancelled:
+        logger.info("Job %s cancelled", job_id)
+        return
+    except (ConversionFailedError, JobProcessError) as exc:
         logger.warning("Job %s failed: %s", job_id, exc)
-        job_db.mark_failed(job_id, str(exc))
+        job_db.mark_failed(job_id, str(exc), attempt_id=attempt_id)
         return
     except Exception as exc:  # noqa: BLE001 - defensive last-resort guard
         logger.exception("Unexpected error processing job %s", job_id)
-        job_db.mark_failed(job_id, f"Internal error: {exc}")
+        job_db.mark_failed(job_id, f"Internal error: {exc}", attempt_id=attempt_id)
         return
 
-    job_db.mark_completed(job_id, output_file_id=converted_metadata["id"])
+    job_db.mark_completed(job_id, output_file_id=converted_metadata["id"], attempt_id=attempt_id)
     logger.info(
         "Job %s completed: %s -> %s (output %s)",
         job_id, input_format, output_format, converted_metadata["id"],
@@ -116,22 +110,18 @@ def _process_job(
 
 
 def recover_running_jobs() -> int:
-    """Move stale ``running`` jobs back to ``queued`` on startup.
-
-    A job in ``running`` state at process boot means the previous worker
-    was interrupted before it could record a terminal status. The work is
-    not resumable in place, so we reset those jobs to a fresh queued state
-    and let the worker retry them from scratch. Returns the number of
-    recovered jobs.
-    """
+    """Fail interrupted jobs so a bad input cannot cause a restart loop."""
     job_db = ConversionJobDB()
-    affected = job_db.requeue_running_jobs()
+    affected = job_db.fail_running_jobs("Server restarted during processing. Retry the job to start again.")
     if affected:
-        logger.warning("Re-queued %d stale running job(s) on startup", affected)
+        logger.warning("Marked %d interrupted conversion job(s) failed on startup", affected)
     return affected
 
 
-def conversion_worker_task(stop_event: threading.Event | None = None) -> None:
+def conversion_worker_task(
+    stop_event: threading.Event | None = None,
+    shutdown: threading.Event | None = None,
+) -> None:
     """Main worker loop. Claims and processes jobs until ``stop_event`` is set.
 
     Each thread gets its own DB handles because ``sqlite3`` connections
@@ -147,7 +137,7 @@ def conversion_worker_task(stop_event: threading.Event | None = None) -> None:
 
     logger.info("Conversion queue worker started")
     while True:
-        if stop_event is not None and stop_event.is_set():
+        if (stop_event and stop_event.is_set()) or (shutdown and shutdown.is_set()):
             break
 
         try:
@@ -175,11 +165,12 @@ def conversion_worker_task(stop_event: threading.Event | None = None) -> None:
                 settings_db=settings_db,
                 default_qualities_db=default_qualities_db,
                 job_db=job_db,
+                shutdown=shutdown,
             )
         except Exception:
             logger.exception("Worker loop caught unexpected error for job %s", job.get("id"))
             try:
-                job_db.mark_failed(job["id"], "Internal worker error")
+                job_db.mark_failed(job["id"], "Internal worker error", attempt_id=job["attempt_id"])
             except Exception:
                 logger.exception("Also failed to mark job %s as failed", job.get("id"))
 
@@ -204,6 +195,8 @@ def conversion_worker_manager_task(
         if stop_event is not None and stop_event.is_set():
             for worker in workers:
                 _request_worker_stop(worker)
+            for worker in workers:
+                worker["thread"].join()
             return
 
         workers = [worker for worker in workers if _is_worker_alive(worker)]
@@ -224,30 +217,30 @@ def conversion_worker_manager_task(
         additional_workers = max(0, desired_workers - len(workers))
         for _ in range(additional_workers):
             worker_stop_event = threading.Event()
-            worker = get_conversion_worker_thread(stop_event=worker_stop_event)
+            worker = get_conversion_worker_thread(stop_event=worker_stop_event, shutdown=stop_event)
             worker.start()
             workers.append({"thread": worker, "stop_event": worker_stop_event})
 
         slept = 0.0
         while slept < MANAGER_POLL_SECONDS:
             if stop_event is not None and stop_event.is_set():
-                for worker in workers:
-                    _request_worker_stop(worker)
-                return
+                break
             time.sleep(0.1)
             slept += 0.1
 
 
-def get_conversion_worker_thread(stop_event: threading.Event | None = None) -> threading.Thread:
+def get_conversion_worker_thread(
+    stop_event: threading.Event | None = None,
+    shutdown: threading.Event | None = None,
+) -> threading.Thread:
     """Return a daemon thread targeting ``conversion_worker_task``.
 
-    The caller is responsible for starting the thread. The thread is a
-    daemon so the application can exit cleanly even if the worker is
-    blocked waiting on a long-running converter.
+    The manager can retire an idle worker via stop_event. Only application
+    shutdown should interrupt an active child process.
     """
     thread = threading.Thread(
         target=conversion_worker_task,
-        args=(stop_event,),
+        args=(stop_event, shutdown),
         name="conversion-queue-worker",
         daemon=True,
     )
