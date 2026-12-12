@@ -127,15 +127,10 @@ def chunk_cleanup_logic() -> None:
             logger.exception("Failed to clean up chunk session %s", entry.name)
 
 
-def file_cleanup_task() -> None:
-    """Periodically run cleanup logic for uploaded and converted files.
-
-    Runs in an infinite loop, invoking file_cleanup_logic for both uploaded
-    files (FileDB) and converted files (ConversionDB / ConversionRelationsDB)
-    and job_cleanup_logic for conversion and compression jobs on each
-    iteration, then sleeps for 60 seconds before repeating.
-    """
-    while True:
+def file_cleanup_task(stop_event: threading.Event | None = None) -> None:
+    """Clean expired files, jobs and sessions once a minute until shutdown."""
+    stop_event = stop_event or threading.Event()
+    while not stop_event.is_set():
         try:
             file_cleanup_logic(FileDB())
             file_cleanup_logic(ConversionDB(), ConversionRelationsDB())
@@ -145,9 +140,11 @@ def file_cleanup_task() -> None:
             chunk_cleanup_logic()
         except Exception:
             logger.exception("Cleanup error")
-        time.sleep(60) # Sleep for 1 minute
+        if stop_event.wait(60):
+            return
 
-def get_upload_cleanup_thread() -> threading.Thread:
+
+def get_upload_cleanup_thread(stop_event: threading.Event | None = None) -> threading.Thread:
     """Create and return a daemon thread that runs the file cleanup task.
 
     The returned thread is configured as a daemon so it will not prevent the
@@ -157,6 +154,4 @@ def get_upload_cleanup_thread() -> threading.Thread:
     Returns:
         A daemon Thread targeting file_cleanup_task, ready to be started.
     """
-    thread = threading.Thread(target=file_cleanup_task)
-    thread.daemon = True # Allows the main program to exit even if the thread is running
-    return thread
+    return threading.Thread(target=file_cleanup_task, args=(stop_event,), daemon=True)

@@ -293,7 +293,8 @@ class TestGuestCleanupLogic:
 
 # ── file_cleanup_task ────────────────────────────────────────────────
 
-@patch("background.cleanup.time.sleep", side_effect=StopIteration)
+@pytest.mark.parametrize("guest_error", [None, RuntimeError("boom")])
+@patch("background.cleanup.chunk_cleanup_logic")
 @patch("background.cleanup.guest_cleanup_logic")
 @patch("background.cleanup.job_cleanup_logic")
 @patch("background.cleanup.file_cleanup_logic")
@@ -305,37 +306,22 @@ class TestGuestCleanupLogic:
 def test_cleanup_task_runs_one_iteration(
     mock_file_cls, mock_conv_cls, mock_conv_rel_cls,
     mock_conv_job_cls, mock_comp_job_cls,
-    mock_file_cleanup, mock_job_cleanup, mock_guest_cleanup, mock_sleep,
+    mock_file_cleanup, mock_job_cleanup, mock_guest_cleanup, mock_chunk_cleanup, guest_error,
 ):
-    with pytest.raises(StopIteration):
-        file_cleanup_task()
+    mock_guest_cleanup.side_effect = guest_error
+    shutdown = MagicMock(spec=threading.Event)
+    shutdown.is_set.return_value = False
+    shutdown.wait.return_value = True
+    file_cleanup_task(shutdown)
 
     assert mock_file_cleanup.call_count == 2  # FileDB + ConversionDB
     # ConversionJobDB + CompressionJobDB
     assert mock_job_cleanup.call_count == 2
     mock_guest_cleanup.assert_called_once()
-    mock_sleep.assert_called_once_with(60)
-
-
-@patch("background.cleanup.time.sleep", side_effect=StopIteration)
-@patch("background.cleanup.guest_cleanup_logic", side_effect=RuntimeError("boom"))
-@patch("background.cleanup.job_cleanup_logic")
-@patch("background.cleanup.file_cleanup_logic")
-@patch("background.cleanup.CompressionJobDB")
-@patch("background.cleanup.ConversionJobDB")
-@patch("background.cleanup.ConversionRelationsDB")
-@patch("background.cleanup.ConversionDB")
-@patch("background.cleanup.FileDB")
-def test_cleanup_task_catches_exceptions(
-    mock_file_cls, mock_conv_cls, mock_conv_rel_cls,
-    mock_conv_job_cls, mock_comp_job_cls,
-    mock_file_cleanup, mock_job_cleanup, mock_guest_cleanup, mock_sleep,
-):
-    """Exceptions inside the loop are caught so the task keeps running."""
-    with pytest.raises(StopIteration):
-        file_cleanup_task()
-
-    mock_sleep.assert_called_once_with(60)
+    if guest_error is None:
+        mock_chunk_cleanup.assert_called_once()
+    # Even a cleanup error must leave the wait interruptible on shutdown.
+    shutdown.wait.assert_called_once_with(60)
 
 
 # ── get_upload_cleanup_thread ────────────────────────────────────────

@@ -12,13 +12,6 @@ import pillow_jxl   # noqa: F401 — registers JPEG XL plugin on import
 from .converter_interface import ConverterInterface
 
 try:
-    if sys.platform == 'darwin':
-        # Homebrew installs Cairo to paths not searched by default.
-        # Setting DYLD_LIBRARY_PATH before the first ctypes load is enough.
-        _brew_lib = '/opt/homebrew/lib' if os.path.exists('/opt/homebrew') else '/usr/local/lib'
-        os.environ.setdefault('DYLD_LIBRARY_PATH', '')
-        if _brew_lib not in os.environ['DYLD_LIBRARY_PATH']:
-            os.environ['DYLD_LIBRARY_PATH'] = f"{_brew_lib}:{os.environ['DYLD_LIBRARY_PATH']}"
     import cairosvg
     _CAIROSVG_AVAILABLE = True
 except (ImportError, OSError):

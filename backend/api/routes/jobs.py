@@ -36,7 +36,7 @@ def _serialize_job(job: dict) -> dict:
         "status": job["status"],
         "progress": job.get("progress"),
         "error_message": job.get("error_message"),
-        "output_file_id": job.get("output_file_id"),
+        "output_file_id": job.get("output_file_id") if job["status"] == "completed" else None,
         "converter_name": job.get("converter_name"),
         "source_filename": job.get("source_filename"),
         "source_media_type": job.get("source_media_type"),
@@ -145,7 +145,7 @@ def get_job(
 
 @router.post(
     "/{job_id}/cancel",
-    summary="Cancel a queued conversion job",
+    summary="Cancel a queued or running conversion job",
     responses={
         200: {"model": ConversionJobResponse, "description": "Job cancelled"},
         404: {"model": ErrorResponse, "description": "Job not found"},
@@ -157,23 +157,11 @@ def cancel_job(
     job_db: ConversionJobDB = Depends(get_conversion_job_db),
     current_user: dict = Depends(get_current_active_user),
 ):
-    """Cancel a job that has not yet started running.
-
-    Only ``queued -> cancelled`` is supported in this version. Cancelling a
-    running job is intentionally deferred; callers must wait for it to
-    complete or fail.
-    """
+    """Cancel an owned job before it starts publishing its output."""
     job = job_db.get_job(job_id, user_id=current_user["uuid"])
     if job is None:
         raise HTTPException(status_code=404, detail="Job not found")
-    if job["status"] != "queued":
-        raise HTTPException(
-            status_code=409,
-            detail=f"Cannot cancel job with status '{job['status']}'",
-        )
-    if not job_db.cancel_queued_job(job_id, current_user["uuid"]):
-        # The worker raced us and claimed the job between the read and the
-        # write; report the same conflict the user would otherwise have seen.
+    if not job_db.cancel_job(job_id, current_user["uuid"]):
         raise HTTPException(status_code=409, detail="Job is no longer cancellable")
     updated = job_db.get_job(job_id, user_id=current_user["uuid"])
     return _serialize_job(updated)

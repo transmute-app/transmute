@@ -33,6 +33,7 @@ from db import (
     FileDB,
     SettingsDB,
 )
+from .job_process import JobProcess
 
 
 # Synthetic input formats produced by URL downloaders that pass straight
@@ -82,6 +83,7 @@ def run_conversion_job(
     conversion_relations_db: ConversionRelationsDB,
     settings_db: SettingsDB,
     default_qualities_db: DefaultQualitiesDB | None = None,
+    process: JobProcess | None = None,
 ) -> dict:
     """Execute a conversion and persist the resulting metadata.
 
@@ -100,6 +102,7 @@ def run_conversion_job(
             Shared DB handles supplied by the caller.
         default_qualities_db: Optional handle used to resolve a default
             quality when ``quality`` is ``None``.
+        process: Isolated runner for queued jobs. Synchronous calls run inline.
 
     Returns:
         The converted file metadata dict (including ``id``,
@@ -109,6 +112,46 @@ def run_conversion_job(
     Raises:
         ConversionFailedError: The converter raised an exception.
     """
+    # Resolve default quality lazily so the user's current setting wins.
+    if quality is None and default_qualities_db is not None:
+        default_quality = default_qualities_db.get(user_id, output_format)
+        if default_quality:
+            quality = default_quality["quality"]
+
+    params = dict(
+        source_metadata=source_metadata, user_id=user_id, quality=quality, output_format=output_format,
+    )
+    if process is None:
+        converted_metadata = prepare_conversion(converter_type=converter_type, **params)
+    else:
+        converted_metadata = process.run("conversion", converter_type.__name__, params)
+    converted_id = converted_metadata["id"]
+    conversion_db.insert_file_metadata(converted_metadata)
+    if quality:
+        # ``insert_file_metadata`` pops quality off; re-attach for the return value.
+        converted_metadata["quality"] = quality
+
+    conversion_relations_db.insert_conversion_relation({
+        "original_file_id": source_metadata["id"],
+        "converted_file_id": converted_id,
+        "original_filename": source_metadata["original_filename"],
+        "original_media_type": source_metadata["media_type"],
+        "original_extension": source_metadata["extension"],
+        "original_size_bytes": source_metadata["size_bytes"],
+        "user_id": user_id,
+    })
+
+    if settings_db.get_settings(user_id).get("keep_originals", True) is False:
+        delete_file_and_metadata(file_id=source_metadata["id"], file_db=file_db)
+
+    return converted_metadata
+
+
+def prepare_conversion(
+    *, converter_type: type[ConverterInterface],
+    source_metadata: dict, user_id: str, quality: str | None, output_format: str,
+) -> dict:
+    """Produce and hash the output without modifying database records or originals."""
     settings = get_settings()
     temp_dir = settings.tmp_dir
     converted_dir = settings.output_dir
@@ -118,12 +161,6 @@ def run_conversion_job(
     input_format = source_metadata["media_type"]
     output_extension = f".{media_type_extensions.get(output_format, output_format)}"
     converted_id = str(uuid.uuid4())
-
-    # Resolve default quality lazily so the user's current setting wins.
-    if quality is None and default_qualities_db is not None:
-        default_quality = default_qualities_db.get(user_id, output_format)
-        if default_quality:
-            quality = default_quality["quality"]
 
     converter: ConverterInterface = converter_type(
         source_metadata["storage_path"],
@@ -210,23 +247,5 @@ def run_conversion_job(
     converted_metadata.pop("created_at", None)
     if quality:
         converted_metadata["quality"] = quality
-
-    conversion_db.insert_file_metadata(converted_metadata)
-    if quality:
-        # ``insert_file_metadata`` pops quality off; re-attach for the return value.
-        converted_metadata["quality"] = quality
-
-    conversion_relations_db.insert_conversion_relation({
-        "original_file_id": source_metadata["id"],
-        "converted_file_id": converted_id,
-        "original_filename": source_metadata["original_filename"],
-        "original_media_type": source_metadata["media_type"],
-        "original_extension": source_metadata["extension"],
-        "original_size_bytes": source_metadata["size_bytes"],
-        "user_id": user_id,
-    })
-
-    if settings_db.get_settings(user_id).get("keep_originals", True) is False:
-        delete_file_and_metadata(file_id=source_metadata["id"], file_db=file_db)
 
     return converted_metadata

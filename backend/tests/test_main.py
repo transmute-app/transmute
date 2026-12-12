@@ -1,3 +1,7 @@
+from unittest.mock import Mock
+
+from fastapi.testclient import TestClient
+
 import main as app_main
 
 
@@ -12,6 +16,26 @@ class DummySettings:
 
     def has_host_override_conflict(self):
         return self._has_conflict
+
+
+def test_cleanup_starts_after_both_queues_recover(monkeypatch):
+    events = []
+    monkeypatch.setattr(app_main, "configure_logging", Mock())
+    monkeypatch.setattr(app_main, "cleanup_abandoned_jobs", Mock())
+    monkeypatch.setattr(app_main, "recover_running_jobs", lambda: events.append("conversion"))
+    monkeypatch.setattr(app_main, "recover_compression_jobs", lambda: events.append("compression"))
+    monkeypatch.setattr(app_main, "get_conversion_worker_manager_thread", Mock())
+    monkeypatch.setattr(app_main, "get_compression_worker_manager_thread", Mock())
+    cleanup = Mock()
+    cleanup.return_value.start.side_effect = lambda: events.append("cleanup")
+    monkeypatch.setattr(app_main, "get_upload_cleanup_thread", cleanup)
+
+    with TestClient(app_main.create_app(start_cleanup=True)):
+        assert events == ["conversion", "compression", "cleanup"]
+        shutdown = cleanup.call_args.kwargs["stop_event"]
+        assert not shutdown.is_set()
+    assert shutdown.is_set()
+    cleanup.return_value.join.assert_called_once()
 
 
 def test_run_api_server_uses_resolved_bind_host(monkeypatch):

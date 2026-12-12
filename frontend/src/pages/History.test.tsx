@@ -2,12 +2,13 @@ import { act, fireEvent, render, screen } from '@testing-library/react'
 import { I18nextProvider } from 'react-i18next'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import i18n from '../i18n'
-import { authFetch } from '../utils/api'
+import { apiJson, authFetch } from '../utils/api'
 import History from './History'
 
 vi.mock('../utils/api', async importOriginal => ({
   ...await importOriginal<typeof import('../utils/api')>(),
   authFetch: vi.fn(),
+  apiJson: vi.fn(),
   getUploadConfig: vi.fn().mockResolvedValue({ max_chunk_size: 0 }),
 }))
 
@@ -35,6 +36,7 @@ beforeEach(async () => { await i18n.changeLanguage('en') })
 afterEach(() => {
   vi.useRealTimers()
   fetchMock.mockReset()
+  vi.mocked(apiJson).mockReset()
 })
 
 it('pages and sorts the active tab and selects only its visible outputs', async () => {
@@ -104,4 +106,17 @@ it('polls only the selected page while another page has active jobs', async () =
   expect(screen.getByText('updated.png')).toBeInTheDocument()
   await act(async () => { await vi.advanceTimersByTimeAsync(5000) })
   expect(fetchMock.mock.calls.map(([path]) => path)).toEqual([first, second, second])
+})
+
+it.each(['convert', 'compress'])('cancels a running %s job and offers retry', async mode => {
+  if (mode === 'compress') fetchMock.mockResolvedValueOnce(response([]))
+  fetchMock.mockResolvedValueOnce(response([entry('active', 'running')]))
+    .mockResolvedValueOnce(response([entry('active', 'cancelled')]))
+  show()
+  if (mode === 'compress') fireEvent.click(await screen.findByRole('tab', { name: /Compressions/i }))
+  fireEvent.click(await screen.findByTitle('Cancel'))
+  expect(await screen.findByTitle('Retry')).toBeInTheDocument()
+  expect(screen.queryByTitle('Cancel')).toBeNull()
+  const route = mode === 'compress' ? 'compression-jobs' : 'jobs'
+  expect(apiJson).toHaveBeenCalledWith(`/api/${route}/active/cancel`, { method: 'POST' })
 })

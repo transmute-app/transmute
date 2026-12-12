@@ -85,6 +85,15 @@ def test_detect_pdf_type_distinguishes_pdf_and_pdfa(pytestconfig):
     assert detect_pdf_type(samples_dir / "pdfa.pdf") == "pdf/a"
 
 
+def test_detect_pdf_type_recognizes_ocrmypdf_attributes():
+    xmp = """
+    <rdf:Description xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#"
+        xmlns:pdfaid="http://www.aiim.org/pdfa/ns/id/" pdfaid:part="2" pdfaid:conformance="B"/>
+    """
+    assert _detect_pdf_subtype_from_xmp(xmp) == "pdf/a"
+    assert _detect_pdf_subtype_from_xmp(xmp.replace('"B"', '""')) == "pdf"
+
+
 def test_detect_pdf_type_ignores_incidental_pdfa_namespace_markers():
     xmp = """
     <x:xmpmeta xmlns:x="adobe:ns:meta/">
