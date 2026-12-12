@@ -5,6 +5,9 @@ the FFmpeg binary is not required, and assertions are made against the command
 FFmpegConverter builds.
 """
 
+import subprocess
+from pathlib import Path
+
 import pytest
 from PIL import Image
 
@@ -140,6 +143,7 @@ def _convert_and_capture(monkeypatch, safe_path_test_settings, input_type, outpu
 @pytest.fixture
 def ffmpeg_env(monkeypatch, tmp_path):
     monkeypatch.delenv("TRANSMUTE_FFMPEG_ACCEL", raising=False)
+    monkeypatch.delenv("TRANSMUTE_FFMPEG_DECODE", raising=False)
     monkeypatch.setattr(
         "converters.ffmpeg_convert.get_settings",
         lambda: Settings(_env_file=None, data_dir=tmp_path),
@@ -458,3 +462,60 @@ def test_webp_cannot_convert_to_audio(safe_path_test_settings):
         output_type="mp3",
     )
     assert converter.can_convert() is False
+
+def _video_stream(**overrides):
+    return dict(dict(codec_type='video', codec_name='h264', pix_fmt='yuv420p',
+                     width=320, height=240, field_order='progressive'), **overrides)
+
+
+@pytest.mark.parametrize(('codec', 'decoder'), [
+    ('h264', 'h264'), ('hevc', 'hevc'), ('vp8', 'vp8'), ('vp9', 'vp9'),
+    ('mpeg1video', 'mpeg1'), ('mpeg2video', 'mpeg2'), ('mpeg4', 'mpeg4'),
+    ('mjpeg', 'mjpeg'), ('vc1', 'vc1'), ('av1', 'av1'),
+])
+def test_nvdec_codec_selection(codec, decoder):
+    probe = {'streams': [_video_stream(codec_name=codec), {'codec_type': 'audio'}]}
+    assert FFmpegConverter._nvdec_decoder(probe) == f'{decoder}_cuvid'
+
+
+@pytest.mark.parametrize('streams', [
+    [], [_video_stream(), _video_stream()], [_video_stream(codec_name='ffv1')],
+    [_video_stream(width=319)], [_video_stream(height=None)],
+    [_video_stream(pix_fmt='yuv420p10le')], [_video_stream(color_range='pc')],
+    [_video_stream(field_order='tt')], [_video_stream(tags={'ALPHA_MODE': '1'})],
+    [_video_stream(disposition={'attached_pic': 1})],
+    [_video_stream(side_data_list=[{'side_data_type': 'Display Matrix'}])],
+])
+def test_nvdec_keeps_software_frame_processing(streams):
+    assert FFmpegConverter._nvdec_decoder({'streams': streams}) is None
+
+
+@pytest.mark.parametrize('reject_hardware', [False, True])
+@pytest.mark.parametrize('overwrite', [False, True])
+def test_nvdec_attempt_and_retry(monkeypatch, safe_path_test_settings, ffmpeg_env, reject_hardware, overwrite):
+    monkeypatch.setenv("TRANSMUTE_FFMPEG_ACCEL", "nvidia")
+    monkeypatch.setenv("TRANSMUTE_FFMPEG_DECODE", "nvidia")
+    src = safe_path_test_settings.upload_dir / f"{'a'*32}.mkv"
+    src.touch()
+    converter = FFmpegConverter(str(src), str(safe_path_test_settings.output_dir), 'mkv', 'mp4')
+    monkeypatch.setattr(converter, 'get_media_probe_data', lambda: {'streams': [_video_stream()]})
+    calls = []
+
+    def run(cmd, **kwargs):
+        calls.append(cmd)
+        if '-hwaccel' in cmd:
+            assert cmd.index('h264_cuvid') < cmd.index('-i') < cmd.index('h264_nvenc')
+            assert '-vf' not in cmd and cmd[cmd.index('-pix_fmt') + 1] == 'cuda'
+            if reject_hardware:
+                Path(cmd[-1]).write_bytes(b'partial')
+                raise subprocess.CalledProcessError(1, cmd, stderr='decoder unavailable')
+        else:
+            assert 'h264_nvenc' in cmd and 'yuv420p' in cmd
+            assert _vf_value(cmd) == 'pad=ceil(iw/2)*2:ceil(ih/2)*2'
+        Path(cmd[-1]).write_bytes(b'complete')
+
+    monkeypatch.setattr('converters.ffmpeg_convert.subprocess.run', run)
+    out, = converter.convert(overwrite=overwrite)
+    assert len(calls) == (2 if reject_hardware else 1)
+    assert Path(out).read_bytes() == b'complete'
+    assert list(safe_path_test_settings.output_dir.iterdir()) == [Path(out)]
