@@ -3,6 +3,7 @@ from pathlib import Path
 import subprocess
 import sys
 from threading import Event
+from unittest.mock import Mock
 from uuid import uuid4
 
 from PIL import Image
@@ -10,7 +11,7 @@ import pytest
 
 from core.settings import Settings
 from db import CompressionJobDB, ConversionJobDB
-from services.job_process import JobCancelled, JobProcess, JobProcessError
+from services.job_process import JobCancelled, JobProcess, JobProcessError, _kill_group, _kill_windows_tree
 
 
 @pytest.fixture
@@ -60,6 +61,8 @@ def test_interrupted_process_is_reaped_without_publishing(settings, monkeypatch,
     children = []
 
     def launch(command, **kwargs):
+        if command[0] != sys.executable:
+            return popen(command, **kwargs)  # Allow taskkill to run on Windows.
         code = "raise SystemExit(17)" if reason == "crash" else "import time; time.sleep(10)"
         child = popen([sys.executable, "-c", code], **kwargs)
         children.append(child)
@@ -77,3 +80,52 @@ def test_interrupted_process_is_reaped_without_publishing(settings, monkeypatch,
     assert not list(settings.tmp_dir.iterdir())
     assert not list(settings.output_dir.iterdir())
     runner.db.close()
+
+
+def test_kill_group_stops_worker_and_helper():
+    # The helper holds the stdout pipe open until it exits, even if the worker dies.
+    helper = "import time; print('ready', flush=True); time.sleep(10)"
+    worker = f"import subprocess, sys; subprocess.run([sys.executable, '-c', {helper!r}])"
+    with subprocess.Popen(
+        [sys.executable, "-c", worker], stdout=subprocess.PIPE, start_new_session=True
+    ) as child:
+        assert child.stdout.readline().strip() == b"ready"
+        _kill_group(child)
+        child.communicate(timeout=3)
+        assert child.returncode != 0
+
+
+def test_windows_cleanup_targets_worker_tree(monkeypatch, tmp_path):
+    monkeypatch.setenv("SystemRoot", str(tmp_path))
+    run = Mock()
+    monkeypatch.setattr(subprocess, "run", run)
+    child = Mock(pid=123)
+    child.poll.return_value = None
+    _kill_windows_tree(child)
+    assert run.call_args.args[0] == [
+        str(tmp_path / "System32" / "taskkill.exe"), "/PID", "123", "/T", "/F"
+    ]
+    child.kill.assert_not_called()
+
+
+@pytest.mark.parametrize("error", [
+    FileNotFoundError(),
+    subprocess.CalledProcessError(1, "taskkill"),
+    subprocess.TimeoutExpired("taskkill", 10),
+])
+def test_windows_cleanup_falls_back_if_taskkill_fails(monkeypatch, error):
+    monkeypatch.setattr(subprocess, "run", Mock(side_effect=error))
+    child = Mock(pid=123)
+    child.poll.return_value = None
+    _kill_windows_tree(child)
+    child.kill.assert_called_once_with()
+
+
+def test_windows_cleanup_skips_exited_worker(monkeypatch):
+    run = Mock()
+    monkeypatch.setattr(subprocess, "run", run)
+    child = Mock(pid=123)
+    child.poll.return_value = 17
+    _kill_windows_tree(child)
+    run.assert_not_called()
+    child.kill.assert_not_called()

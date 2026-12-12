@@ -3,6 +3,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 import json
+import logging
 import os
 from pathlib import Path
 import signal
@@ -23,11 +24,31 @@ class JobProcessError(RuntimeError):
     """The child failed or the server shut down during processing."""
 
 
+def _kill_windows_tree(child: subprocess.Popen) -> None:
+    if child.poll() is not None:
+        return
+    # Target the live worker by PID and include helpers before the parent exits.
+    taskkill = Path(os.environ.get("SystemRoot", r"C:\Windows")) / "System32" / "taskkill.exe"
+    try:
+        subprocess.run(  # nosec B603
+            [str(taskkill), "/PID", str(child.pid), "/T", "/F"],
+            check=True, timeout=10, capture_output=True,
+        )
+    except (OSError, subprocess.SubprocessError) as exc:
+        if child.poll() is None:
+            logging.getLogger(__name__).warning(
+                "Could not stop worker %s's process tree, stopping the worker alone: %s", child.pid, exc
+            )
+            child.kill()
+
+
 def _kill_group(child: subprocess.Popen) -> None:
     # Converters may have started helpers such as FFmpeg or Ghostscript.
     try:
         if os.name == "posix":
             os.killpg(child.pid, signal.SIGKILL)
+        elif os.name == "nt":
+            _kill_windows_tree(child)
         else:
             child.kill()
     except ProcessLookupError:
