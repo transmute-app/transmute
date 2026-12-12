@@ -1,6 +1,7 @@
 """Claim compression jobs and supervise an isolated process for each attempt."""
 from __future__ import annotations
 
+from contextlib import closing
 import logging
 import threading
 import time
@@ -109,9 +110,13 @@ def _process_compression_job(
 
 def recover_compression_jobs() -> int:
     """Recover completed outputs and leave interrupted work for manual retry."""
-    job_db = CompressionJobDB()
-    job_db.recover_published_jobs(CompressionDB(), CompressionRelationsDB())
-    affected = job_db.fail_running_jobs("Server restarted during processing. Retry the job to start again.")
+    with (
+        closing(CompressionJobDB()) as job_db,
+        closing(CompressionDB()) as outputs,
+        closing(CompressionRelationsDB()) as relations,
+    ):
+        job_db.recover_published_jobs(outputs, relations)
+        affected = job_db.fail_running_jobs("Server restarted during processing. Retry the job to start again.")
     if affected:
         logger.warning("Marked %d interrupted compression job(s) failed on startup", affected)
     return affected
@@ -127,51 +132,52 @@ def compression_worker_task(
     are not safe to share across threads. The worker keeps these handles
     for its lifetime.
     """
-    file_db = FileDB()
-    compression_db = CompressionDB()
-    compression_relations_db = CompressionRelationsDB()
-    settings_db = SettingsDB()
-    default_compression_levels_db = DefaultCompressionLevelsDB()
-    job_db = CompressionJobDB()
+    with (
+        closing(FileDB()) as file_db,
+        closing(CompressionDB()) as compression_db,
+        closing(CompressionRelationsDB()) as compression_relations_db,
+        closing(SettingsDB()) as settings_db,
+        closing(DefaultCompressionLevelsDB()) as default_compression_levels_db,
+        closing(CompressionJobDB()) as job_db,
+    ):
+        logger.info("Compression queue worker started")
+        while True:
+            if (stop_event and stop_event.is_set()) or (shutdown and shutdown.is_set()):
+                break
 
-    logger.info("Compression queue worker started")
-    while True:
-        if (stop_event and stop_event.is_set()) or (shutdown and shutdown.is_set()):
-            break
-
-        try:
-            job = job_db.claim_next_queued_job()
-        except Exception:
-            logger.exception("Failed to claim next job; backing off")
-            job = None
-
-        if job is None:
-            # Sleep in small chunks so a stop_event is observed promptly.
-            slept = 0.0
-            while slept < IDLE_POLL_SECONDS:
-                if stop_event is not None and stop_event.is_set():
-                    return
-                time.sleep(0.1)
-                slept += 0.1
-            continue
-
-        try:
-            _process_compression_job(
-                job,
-                file_db=file_db,
-                compression_db=compression_db,
-                compression_relations_db=compression_relations_db,
-                settings_db=settings_db,
-                default_compression_levels_db=default_compression_levels_db,
-                job_db=job_db,
-                shutdown=shutdown,
-            )
-        except Exception:
-            logger.exception("Worker loop caught unexpected error for job %s", job.get("id"))
             try:
-                job_db.mark_failed(job["id"], "Internal worker error", attempt_id=job["attempt_id"])
+                job = job_db.claim_next_queued_job()
             except Exception:
-                logger.exception("Also failed to mark job %s as failed", job.get("id"))
+                logger.exception("Failed to claim next job; backing off")
+                job = None
+
+            if job is None:
+                # Sleep in small chunks so a stop_event is observed promptly.
+                slept = 0.0
+                while slept < IDLE_POLL_SECONDS:
+                    if stop_event is not None and stop_event.is_set():
+                        return
+                    time.sleep(0.1)
+                    slept += 0.1
+                continue
+
+            try:
+                _process_compression_job(
+                    job,
+                    file_db=file_db,
+                    compression_db=compression_db,
+                    compression_relations_db=compression_relations_db,
+                    settings_db=settings_db,
+                    default_compression_levels_db=default_compression_levels_db,
+                    job_db=job_db,
+                    shutdown=shutdown,
+                )
+            except Exception:
+                logger.exception("Worker loop caught unexpected error for job %s", job.get("id"))
+                try:
+                    job_db.mark_failed(job["id"], "Internal worker error", attempt_id=job["attempt_id"])
+                except Exception:
+                    logger.exception("Also failed to mark job %s as failed", job.get("id"))
 
 
 def compression_worker_manager_task(
@@ -186,7 +192,11 @@ def compression_worker_manager_task(
     """
     settings = get_settings()
     max_workers = max(1, worker_concurrency or settings.compression_worker_concurrency)
-    job_db = CompressionJobDB()
+    with closing(CompressionJobDB()) as job_db:
+        _manage_workers(job_db, max_workers, stop_event)
+
+
+def _manage_workers(job_db: CompressionJobDB, max_workers: int, stop_event: threading.Event | None) -> None:
     workers: list[dict] = []
 
     logger.info("Compression queue manager started (max workers=%d)", max_workers)

@@ -1,6 +1,7 @@
 """Claim conversion jobs and supervise an isolated process for each attempt."""
 from __future__ import annotations
 
+from contextlib import closing
 import logging
 import threading
 import time
@@ -111,9 +112,13 @@ def _process_job(
 
 def recover_running_jobs() -> int:
     """Recover completed outputs and leave interrupted work for manual retry."""
-    job_db = ConversionJobDB()
-    job_db.recover_published_jobs(ConversionDB(), ConversionRelationsDB())
-    affected = job_db.fail_running_jobs("Server restarted during processing. Retry the job to start again.")
+    with (
+        closing(ConversionJobDB()) as job_db,
+        closing(ConversionDB()) as outputs,
+        closing(ConversionRelationsDB()) as relations,
+    ):
+        job_db.recover_published_jobs(outputs, relations)
+        affected = job_db.fail_running_jobs("Server restarted during processing. Retry the job to start again.")
     if affected:
         logger.warning("Marked %d interrupted conversion job(s) failed on startup", affected)
     return affected
@@ -129,51 +134,52 @@ def conversion_worker_task(
     are not safe to share across threads. The worker keeps these handles
     for its lifetime.
     """
-    file_db = FileDB()
-    conversion_db = ConversionDB()
-    conversion_relations_db = ConversionRelationsDB()
-    settings_db = SettingsDB()
-    default_qualities_db = DefaultQualitiesDB()
-    job_db = ConversionJobDB()
+    with (
+        closing(FileDB()) as file_db,
+        closing(ConversionDB()) as conversion_db,
+        closing(ConversionRelationsDB()) as conversion_relations_db,
+        closing(SettingsDB()) as settings_db,
+        closing(DefaultQualitiesDB()) as default_qualities_db,
+        closing(ConversionJobDB()) as job_db,
+    ):
+        logger.info("Conversion queue worker started")
+        while True:
+            if (stop_event and stop_event.is_set()) or (shutdown and shutdown.is_set()):
+                break
 
-    logger.info("Conversion queue worker started")
-    while True:
-        if (stop_event and stop_event.is_set()) or (shutdown and shutdown.is_set()):
-            break
-
-        try:
-            job = job_db.claim_next_queued_job()
-        except Exception:
-            logger.exception("Failed to claim next job; backing off")
-            job = None
-
-        if job is None:
-            # Sleep in small chunks so a stop_event is observed promptly.
-            slept = 0.0
-            while slept < IDLE_POLL_SECONDS:
-                if stop_event is not None and stop_event.is_set():
-                    return
-                time.sleep(0.1)
-                slept += 0.1
-            continue
-
-        try:
-            _process_job(
-                job,
-                file_db=file_db,
-                conversion_db=conversion_db,
-                conversion_relations_db=conversion_relations_db,
-                settings_db=settings_db,
-                default_qualities_db=default_qualities_db,
-                job_db=job_db,
-                shutdown=shutdown,
-            )
-        except Exception:
-            logger.exception("Worker loop caught unexpected error for job %s", job.get("id"))
             try:
-                job_db.mark_failed(job["id"], "Internal worker error", attempt_id=job["attempt_id"])
+                job = job_db.claim_next_queued_job()
             except Exception:
-                logger.exception("Also failed to mark job %s as failed", job.get("id"))
+                logger.exception("Failed to claim next job; backing off")
+                job = None
+
+            if job is None:
+                # Sleep in small chunks so a stop_event is observed promptly.
+                slept = 0.0
+                while slept < IDLE_POLL_SECONDS:
+                    if stop_event is not None and stop_event.is_set():
+                        return
+                    time.sleep(0.1)
+                    slept += 0.1
+                continue
+
+            try:
+                _process_job(
+                    job,
+                    file_db=file_db,
+                    conversion_db=conversion_db,
+                    conversion_relations_db=conversion_relations_db,
+                    settings_db=settings_db,
+                    default_qualities_db=default_qualities_db,
+                    job_db=job_db,
+                    shutdown=shutdown,
+                )
+            except Exception:
+                logger.exception("Worker loop caught unexpected error for job %s", job.get("id"))
+                try:
+                    job_db.mark_failed(job["id"], "Internal worker error", attempt_id=job["attempt_id"])
+                except Exception:
+                    logger.exception("Also failed to mark job %s as failed", job.get("id"))
 
 
 def conversion_worker_manager_task(
@@ -188,7 +194,11 @@ def conversion_worker_manager_task(
     """
     settings = get_settings()
     max_workers = max(1, worker_concurrency or settings.conversion_worker_concurrency)
-    job_db = ConversionJobDB()
+    with closing(ConversionJobDB()) as job_db:
+        _manage_workers(job_db, max_workers, stop_event)
+
+
+def _manage_workers(job_db: ConversionJobDB, max_workers: int, stop_event: threading.Event | None) -> None:
     workers: list[dict] = []
 
     logger.info("Conversion queue manager started (max workers=%d)", max_workers)
