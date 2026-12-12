@@ -72,6 +72,7 @@ class FFmpegConverter(ConverterInterface):
     }
     supported_input_formats: set = video_formats | audio_formats
     supported_output_formats: set = (video_formats | audio_formats) - _decode_only_formats
+    _nvenc_h264_outputs = {'mp4', 'mov', 'm4v', 'mkv', 'avi', 'ts', '3gp', 'f4v'}
     # MP4/MOV store each video sample's duration as a 32-bit count of track
     # timescale ticks. FFmpeg derives that timescale from the source frame
     # rate, which for variable frame rate input (e.g. macOS screen recordings,
@@ -390,7 +391,8 @@ class FFmpegConverter(ConverterInterface):
 
         # Add quality settings for video formats using CRF/preset (libx264-based)
         _quality_crf_video_formats = {'mp4', 'avi', 'mov', 'mkv', 'webm', 'ts', '3gp', 'ogv', 'f4v', 'm4v'}
-        if self.output_type == 'mp4' and get_settings().ffmpeg_accel == 'nvidia':
+        use_nvenc = self.output_type in self._nvenc_h264_outputs and get_settings().ffmpeg_accel == 'nvidia'
+        if use_nvenc:
             # NVENC uses a target quality in VBR mode. Leave bitrate uncapped.
             cq = {'high': '18', 'low': '28'}.get(quality, '23')
             cmd.extend(['-c:v', 'h264_nvenc', '-rc', 'vbr', '-cq', cq, '-b:v', '0'])
@@ -469,7 +471,9 @@ class FFmpegConverter(ConverterInterface):
         # Force H.264 + AAC instead, which modern 3GP (3GPP Release 5+) fully supports.
         _mobile_container_formats = {'3gp', '3g2'}
         if self.output_type in _mobile_container_formats:
-            cmd.extend(['-c:v', 'libx264', '-c:a', 'aac'])
+            if not use_nvenc:
+                cmd.extend(['-c:v', 'libx264'])
+            cmd.extend(['-c:a', 'aac'])
 
         if self.output_type in self._mov_family_formats:
             cmd.extend(self.video_track_timescale_args)

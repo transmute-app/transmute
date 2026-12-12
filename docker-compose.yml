@@ -3,8 +3,9 @@ services:
     image: ghcr.io/transmute-app/transmute:latest
     container_name: transmute
     restart: unless-stopped
-    # Optional NVIDIA H.264 encoding for MP4 conversions. On a host with an
-    # NVENC-capable GPU and NVIDIA Container Toolkit configured for Docker,
+    # Optional NVIDIA H.264 encoding for some outputs. On a host
+    # with an NVENC-capable GPU and NVIDIA Container Toolkit
+    # configured for Docker,
     # uncomment both blocks below and run `docker compose up -d`.
     # environment:
     #   TRANSMUTE_FFMPEG_ACCEL: nvidia

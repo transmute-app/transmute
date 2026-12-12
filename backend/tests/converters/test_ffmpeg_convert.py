@@ -146,29 +146,41 @@ def ffmpeg_env(monkeypatch, tmp_path):
     )
 
 
-@pytest.mark.parametrize(("quality", "cq"), [(None, "23"), ("high", "18"), ("medium", "23"), ("low", "28")])
-def test_nvidia_mp4_encoder(monkeypatch, safe_path_test_settings, ffmpeg_env, quality, cq):
-    monkeypatch.setenv("TRANSMUTE_FFMPEG_ACCEL", "nvidia")
-    cmd = _convert_and_capture(monkeypatch, safe_path_test_settings, "mkv", "mp4", quality)
+NVENC_OUTPUTS = ["mp4", "mov", "m4v", "mkv", "avi", "ts", "3gp", "f4v"]
 
+
+@pytest.mark.parametrize("output_type", NVENC_OUTPUTS)
+@pytest.mark.parametrize(("quality", "cq"), [(None, "23"), ("high", "18"), ("medium", "23"), ("low", "28")])
+def test_nvidia_h264_encoder(monkeypatch, safe_path_test_settings, ffmpeg_env, output_type, quality, cq):
+    monkeypatch.setenv("TRANSMUTE_FFMPEG_ACCEL", "nvidia")
+    cmd = _convert_and_capture(monkeypatch, safe_path_test_settings, "wmv", output_type, quality)
+
+    assert cmd.count('-c:v') == 1
     assert cmd.index('-i') < cmd.index('-c:v') < len(cmd) - 1
     for flag, value in [('-c:v', 'h264_nvenc'), ('-rc', 'vbr'), ('-cq', cq), ('-b:v', '0')]:
         assert cmd[cmd.index(flag) + 1] == value
     assert '-crf' not in cmd
+    assert '-preset' not in cmd
     assert '-hwaccel' not in cmd
     assert _vf_value(cmd) == 'pad=ceil(iw/2)*2:ceil(ih/2)*2'
+    if output_type == '3gp':
+        assert cmd[cmd.index('-c:a') + 1] == 'aac'
 
 
-def test_mp4_defaults_to_software_encoding(monkeypatch, safe_path_test_settings, ffmpeg_env):
-    cmd = _convert_and_capture(monkeypatch, safe_path_test_settings, "mkv", "mp4", "high")
+@pytest.mark.parametrize("output_type", NVENC_OUTPUTS)
+def test_default_software_encoding(monkeypatch, safe_path_test_settings, ffmpeg_env, output_type):
+    cmd = _convert_and_capture(monkeypatch, safe_path_test_settings, "wmv", output_type, "high")
 
     assert 'h264_nvenc' not in cmd
     assert cmd[cmd.index('-crf') + 1] == '18'
     assert cmd[cmd.index('-preset') + 1] == 'slow'
+    if output_type == '3gp':
+        assert cmd[cmd.index('-c:v') + 1] == 'libx264'
+        assert cmd[cmd.index('-c:a') + 1] == 'aac'
 
 
-@pytest.mark.parametrize("output_type", ["mov", "webm", "gif", "mp3", "3gp"])
-def test_nvidia_setting_only_affects_mp4(monkeypatch, safe_path_test_settings, ffmpeg_env, output_type):
+@pytest.mark.parametrize("output_type", sorted(FFmpegConverter.supported_output_formats.difference(NVENC_OUTPUTS)))
+def test_other_outputs_keep_cpu_command(monkeypatch, safe_path_test_settings, ffmpeg_env, output_type):
     cpu_cmd = _convert_and_capture(monkeypatch, safe_path_test_settings, "mkv", output_type, "high")
     monkeypatch.setenv("TRANSMUTE_FFMPEG_ACCEL", "nvidia")
     cmd = _convert_and_capture(monkeypatch, safe_path_test_settings, "mkv", output_type, "high")
