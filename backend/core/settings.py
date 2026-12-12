@@ -74,6 +74,9 @@ class Settings(BaseSettings):
     )
 
     # ===== PDF conversion =====
+    # Parse a bounded range of PDF pages at a time when producing Word documents.
+    pdf2docx_batch_size: int = Field(default=10, ge=1)
+
     # Bound page-level parallelism separately from the number of active jobs.
     ocrmypdf_jobs: int = Field(default=1, ge=1)
 

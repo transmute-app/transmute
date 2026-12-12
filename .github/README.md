@@ -58,6 +58,8 @@ Open **Jobs** and choose **Cancel** to stop a queued or running conversion or co
 
 Each queued job runs in a separate process. The processes share the container's memory limit. For large PDFs on a memory-constrained host, start with `CONVERSION_WORKER_CONCURRENCY=1` and `COMPRESSION_WORKER_CONCURRENCY=1`. Each queue defaults to five concurrent jobs. These settings control how many files run at once. A single file may still use one CPU core. For PDF/A conversion, `OCRMYPDF_JOBS` controls how many pages OCRmyPDF processes at once and defaults to one.
 
+PDF-to-Word conversion processes 10 pages at a time by default and produces one editable DOCX. Set `PDF2DOCX_BATCH_SIZE` to a smaller positive number to reduce the memory needed for each batch. Smaller batches can take longer. For documents larger than one batch, allow temporary disk space for extracted images and the DOCX. Image-heavy files can require several times the size of the original PDF.
+
 API clients can submit jobs to `POST /api/jobs` or `POST /api/compression-jobs` and cancel them with `POST /api/jobs/{id}/cancel` or `POST /api/compression-jobs/{id}/cancel`. The synchronous conversion and compression endpoints run inline.
 
 ## What Does Transmute Replace?
