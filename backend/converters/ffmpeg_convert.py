@@ -3,6 +3,8 @@ import sys
 import os
 import math
 import json
+import logging
+import time
 import shutil
 import tempfile
 
@@ -76,6 +78,10 @@ class FFmpegConverter(ConverterInterface):
     supported_input_formats: set = video_formats | audio_formats
     supported_output_formats: set = (video_formats | audio_formats) - _decode_only_formats
     _nvenc_h264_outputs = {'mp4', 'mov', 'm4v', 'mkv', 'avi', 'ts', 'f4v', 'flv'} | _mobile_formats | _m2ts_formats
+    # FFmpeg's native codec decoders retain stream timing and color metadata
+    # while NVDEC supplies CUDA frames directly to the encoder.
+    _nvdec_codecs = {'av1', 'h264', 'hevc', 'mjpeg', 'mpeg1video', 'mpeg2video',
+                     'mpeg4', 'vc1', 'wmv3', 'vp8', 'vp9'}
     # MP4/MOV store each video sample's duration as a 32-bit count of track
     # timescale ticks. FFmpeg derives that timescale from the source frame
     # rate, which for variable frame rate input (e.g. macOS screen recordings,
@@ -245,11 +251,10 @@ class FFmpegConverter(ConverterInterface):
 
         return min(max(1.0, pixel_ratio ** 0.85), 12.0)
 
-    def get_media_based_timeout_seconds(self, quality: Optional[str] = None) -> int | None:
+    def get_media_based_timeout_seconds(self, quality: Optional[str] = None, probe_data: dict | None = None) -> int | None:
         """Estimate timeout from media duration and stream characteristics."""
-        probe_data = self.get_media_probe_data()
         if probe_data is None:
-            return None
+            probe_data = self.get_media_probe_data() or {}
 
         duration_seconds = self.get_probe_duration_seconds(probe_data)
         if duration_seconds <= 0:
@@ -274,13 +279,35 @@ class FFmpegConverter(ConverterInterface):
         timeout_seconds = self.min_timeout_seconds + math.ceil(duration_seconds * seconds_per_second)
         return min(timeout_seconds, self.max_timeout_seconds)
 
-    def get_conversion_timeout_seconds(self, quality: Optional[str] = None) -> int:
+    def get_conversion_timeout_seconds(self, quality: Optional[str] = None, probe_data: dict | None = None) -> int:
         """Estimate a conversion timeout from media metadata with size fallback."""
         size_based_timeout = self.get_size_based_timeout_seconds()
-        media_based_timeout = self.get_media_based_timeout_seconds(quality)
+        media_based_timeout = self.get_media_based_timeout_seconds(quality, probe_data)
         if media_based_timeout is None:
             return size_based_timeout
         return max(size_based_timeout, media_based_timeout)
+
+    @classmethod
+    def _nvdec_decoder(cls, probe_data: dict) -> str | None:
+        # Preserve FFmpeg's automatic stream selection, autorotation, color
+        # conversion and padding by taking the GPU path only when unambiguous.
+        videos = [s for s in probe_data.get('streams', []) if s.get('codec_type') == 'video']
+        if len(videos) != 1:
+            return None
+        stream = videos[0]
+        tags = {k.lower(): v for k, v in stream.get('tags', {}).items()}
+        if (stream.get('pix_fmt') != 'yuv420p'
+                or stream.get('color_range') == 'pc'
+                or stream.get('field_order') not in (None, 'unknown', 'progressive')
+                or stream.get('disposition', {}).get('attached_pic')
+                or tags.get('alpha_mode') == '1'
+                or tags.get('rotate')
+                or any(d.get('side_data_type') == 'Display Matrix' for d in stream.get('side_data_list', []))):
+            return None
+        if not all(isinstance(n, int) and n > 0 and n % 2 == 0 for n in (stream.get('width'), stream.get('height'))):
+            return None
+        codec = stream.get('codec_name')
+        return codec if codec in cls._nvdec_codecs else None
 
     def _stage_animated_webp_input(self) -> str | None:
         """Repackage animated WebP input as APNG for FFmpeg.
@@ -373,47 +400,42 @@ class FFmpegConverter(ConverterInterface):
         input_filename = Path(self.input_file).stem
         output_file = os.path.join(self.output_dir, f"{input_filename}.{self.output_type}")
         
-        # Build FFmpeg command
-        cmd = [self.ffmpeg_path]
-        
-        if overwrite:
-            cmd.append('-y')
-        else:
-            cmd.append('-n')
-        
         validate_safe_path(self.input_file)
+        probe_data = self.get_media_probe_data() or {}
+        timeout_seconds = self.get_conversion_timeout_seconds(quality, probe_data)
         staged_input = self._stage_animated_webp_input()
         ffmpeg_input = staged_input or self.input_file
-        cmd.extend(['-i', ffmpeg_input])
-        
+        input_args = [self.ffmpeg_path, '-y' if overwrite else '-n']
+        output_args = []
+
         # When the output is an audio-only format, strip any video stream.
         # This prevents FFmpeg from attempting to encode video with a codec that
         # may not be available (e.g. theora for ogg, amr_nb for amr).
         if self.output_type in self.audio_formats:
-            cmd.append('-vn')
+            output_args.append('-vn')
 
         # Add quality settings for video formats using CRF/preset (libx264-based)
         use_nvenc = self.output_type in self._nvenc_h264_outputs and get_settings().ffmpeg_accel == 'nvidia'
         if use_nvenc:
             # NVENC uses a target quality in VBR mode. Leave bitrate uncapped.
             cq = {'high': '18', 'low': '28'}.get(quality, '23')
-            cmd.extend(['-c:v', 'h264_nvenc', '-rc', 'vbr', '-cq', cq, '-b:v', '0'])
+            output_args.extend(['-c:v', 'h264_nvenc', '-rc', 'vbr', '-cq', cq, '-b:v', '0'])
         elif quality and self.output_type in self._quality_crf_video_formats:
             if quality == 'high':
-                cmd.extend(['-crf', '18', '-preset', 'slow'])
+                output_args.extend(['-crf', '18', '-preset', 'slow'])
             elif quality == 'medium':
-                cmd.extend(['-crf', '23', '-preset', 'medium'])
+                output_args.extend(['-crf', '23', '-preset', 'medium'])
             elif quality == 'low':
-                cmd.extend(['-crf', '28', '-preset', 'fast'])
+                output_args.extend(['-crf', '28', '-preset', 'fast'])
 
         # Quality settings for video formats whose default codecs use qscale
         elif quality and self.output_type in self._quality_qscale_video_formats:
             if quality == 'high':
-                cmd.extend(['-q:v', '2'])
+                output_args.extend(['-q:v', '2'])
             elif quality == 'medium':
-                cmd.extend(['-q:v', '5'])
+                output_args.extend(['-q:v', '5'])
             elif quality == 'low':
-                cmd.extend(['-q:v', '9'])
+                output_args.extend(['-q:v', '9'])
 
         # Quality settings for lossy audio formats via bitrate
         _quality_audio_formats = {'mp3', 'aac', 'wma', 'm4a', 'opus', 'mp2', 'ac3', 'oga', 'm4b'}
@@ -424,12 +446,13 @@ class FFmpegConverter(ConverterInterface):
                 bitrates = {'high': '320k', 'medium': '192k', 'low': '96k'}
             bitrate = bitrates.get(quality)
             if bitrate:
-                cmd.extend(['-b:a', bitrate])
+                output_args.extend(['-b:a', bitrate])
 
         # Video filters must be passed as a single -vf argument: FFmpeg only
         # honours one simple filtergraph per output, so emitting -vf more than
         # once would silently discard all but the last.  Collect filters here
         # and append the combined chain below.
+        frame_args = []
         video_filters: list[str] = []
 
         # Animated image formats encode every frame as a full image.  Without
@@ -441,21 +464,21 @@ class FFmpegConverter(ConverterInterface):
             if self.input_type not in _animated_image_formats:
                 #only cap fps/scale when converting from a real video source
                 video_filters.append('fps=10,scale=320:-1:flags=lanczos')
-            cmd.extend(['-plays', '0'])  # loop infinitely for GIF/APNG
+            output_args.extend(['-plays', '0'])  # loop infinitely for GIF/APNG
 
         # FLI/FLC files can have non-standard framerates (e.g. 14 fps) that
         # strict codecs like mpeg1video reject.  Force 25 fps output which is
         # universally accepted by all video codecs.
         _flic_formats = {'fli', 'flc'}
         if self.input_type in _flic_formats:
-            cmd.extend(['-r', '25'])
+            output_args.extend(['-r', '25'])
 
         # Most video codecs/containers cannot handle RGBA input (e.g. from
         # APNG).  Force yuv420p so the alpha channel is stripped before encoding.
         # Animated image outputs that natively support transparency are excluded.
         _alpha_safe_formats = {'apng', 'gif', 'webp'}
         if self.output_type in (self.video_formats - _alpha_safe_formats):
-            cmd.extend(['-pix_fmt', 'yuv420p'])
+            frame_args.extend(['-pix_fmt', 'yuv420p'])
             # yuv420p uses 4:2:0 chroma subsampling, which requires both
             # dimensions to be even; encoders like libx264 abort with
             # "height not divisible by 2" otherwise.  Odd-dimension sources are
@@ -465,38 +488,59 @@ class FFmpegConverter(ConverterInterface):
             video_filters.append('pad=ceil(iw/2)*2:ceil(ih/2)*2')
 
         if video_filters:
-            cmd.extend(['-vf', ','.join(video_filters)])
+            frame_args.extend(['-vf', ','.join(video_filters)])
 
         # 3GP/3G2 default to H.263 video (limited to specific small resolutions)
         # and amr_nb audio (requires libopencore-amrnb, not in standard FFmpeg builds).
         # Force H.264 + AAC instead, which modern 3GP (3GPP Release 5+) fully supports.
         if not use_nvenc and self.output_type in self._mobile_formats | self._m2ts_formats:
-            cmd.extend(['-c:v', 'libx264'])
+            output_args.extend(['-c:v', 'libx264'])
         if self.output_type in self._mobile_formats:
-            cmd.extend(['-c:a', 'aac'])
+            output_args.extend(['-c:a', 'aac'])
         elif self.output_type in self._m2ts_formats:
             # Both extensions use 192-byte packets. FFmpeg only enables this
             # mode automatically for .m2ts. Use AC-3 for a recognized audio stream.
-            cmd.extend(['-mpegts_m2ts_mode', '1', '-c:a', 'ac3'])
+            output_args.extend(['-mpegts_m2ts_mode', '1', '-c:a', 'ac3'])
 
         if self.output_type in self._mov_family_formats:
-            cmd.extend(self.video_track_timescale_args)
+            output_args.extend(self.video_track_timescale_args)
 
-        cmd.append(output_file)
-        timeout_seconds = self.get_conversion_timeout_seconds(quality)
-        
-        # Execute FFmpeg command
-        try:
-            # Subprocess is safe here because the input file path is validated
-            # and the command is constructed without user input.
-            subprocess.run( # nosec B603
-                cmd,
-                stdout=subprocess.PIPE,
-                stderr=subprocess.PIPE,
-                text=True,
-                check=True,
-                timeout=timeout_seconds,
+        decoder = None
+        if use_nvenc and staged_input is None:
+            decoder = self._nvdec_decoder(probe_data)
+
+        def run(cmd, timeout):
+            subprocess.run(  # nosec B603
+                cmd, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True,
+                check=True, timeout=timeout,
             )
+
+        try:
+            deadline = time.monotonic() + timeout_seconds
+            if decoder and not (os.path.exists(output_file) and
+                                (not overwrite or os.path.samefile(self.input_file, output_file))):
+                # Keep an unsuccessful GPU attempt separate from the destination
+                # so retrying with -n also works after FFmpeg wrote a partial file.
+                with tempfile.TemporaryDirectory(dir=self.output_dir) as attempt_dir:
+                    candidate = os.path.join(attempt_dir, os.path.basename(output_file))
+                    try:
+                        run([*input_args, '-xerror', '-abort_on', 'empty_output_stream',
+                             '-hwaccel', 'cuda', '-hwaccel_output_format', 'cuda',
+                             '-c:v', decoder, '-i', ffmpeg_input, *output_args, '-pix_fmt', 'cuda',
+                             candidate], timeout_seconds)
+                    except subprocess.CalledProcessError as exc:
+                        logging.getLogger(__name__).info(
+                            "Retrying %s with software decoding after FFmpeg exited with %s", decoder, exc.returncode
+                        )
+                    else:
+                        if overwrite:
+                            os.replace(candidate, output_file)
+                        else:
+                            os.link(candidate, output_file)
+                        return [output_file]
+
+            run([*input_args, '-i', ffmpeg_input, *output_args, *frame_args, output_file],
+                max(0, deadline - time.monotonic()))
             return [output_file]
             
         except subprocess.CalledProcessError as e:

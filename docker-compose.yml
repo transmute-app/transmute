@@ -4,9 +4,9 @@ services:
     container_name: transmute
     restart: unless-stopped
     # Optional NVIDIA acceleration. With NVIDIA Container Toolkit configured,
-    # uncomment both blocks and enable either or both conversion settings.
+    # uncomment both blocks and enable the desired conversion settings.
     # environment:
-    #   TRANSMUTE_FFMPEG_ACCEL: nvidia  # H.264 video encoding
+    #   TRANSMUTE_FFMPEG_ACCEL: nvidia  # H.264 encoding and compatible input decoding
     #   TRANSMUTE_MESH_ACCEL: nvidia    # 3D model previews via EGL
     #   NVIDIA_DRIVER_CAPABILITIES: compute,video,graphics,utility
     # deploy:
