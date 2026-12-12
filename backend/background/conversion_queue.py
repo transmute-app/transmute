@@ -110,8 +110,9 @@ def _process_job(
 
 
 def recover_running_jobs() -> int:
-    """Fail interrupted jobs so a bad input cannot cause a restart loop."""
+    """Recover completed outputs and leave interrupted work for manual retry."""
     job_db = ConversionJobDB()
+    job_db.recover_published_jobs(ConversionDB(), ConversionRelationsDB())
     affected = job_db.fail_running_jobs("Server restarted during processing. Retry the job to start again.")
     if affected:
         logger.warning("Marked %d interrupted conversion job(s) failed on startup", affected)

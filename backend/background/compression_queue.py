@@ -108,8 +108,9 @@ def _process_compression_job(
 
 
 def recover_compression_jobs() -> int:
-    """Fail interrupted jobs so a bad input cannot cause a restart loop."""
+    """Recover completed outputs and leave interrupted work for manual retry."""
     job_db = CompressionJobDB()
+    job_db.recover_published_jobs(CompressionDB(), CompressionRelationsDB())
     affected = job_db.fail_running_jobs("Server restarted during processing. Retry the job to start again.")
     if affected:
         logger.warning("Marked %d interrupted compression job(s) failed on startup", affected)

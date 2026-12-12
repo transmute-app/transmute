@@ -1,7 +1,12 @@
 """Shared SQLite transitions for conversion and compression queues."""
 import sqlite3
+import stat
 import uuid
+from pathlib import Path
 from typing import Optional
+
+from .compression_db import CompressionDB
+from .conversion_db import ConversionDB
 
 STATUS_QUEUED = "queued"
 STATUS_RUNNING = "running"
@@ -120,8 +125,47 @@ class JobTransitions:
                 (progress, job_id),
             )
 
+    def recover_published_jobs(self, outputs: ConversionDB | CompressionDB, relations) -> None:
+        """Finish attempts interrupted after the output metadata was committed."""
+        key = "compressed_file_id" if isinstance(outputs, CompressionDB) else "converted_file_id"
+        with self.conn as conn:
+            conn.execute("BEGIN IMMEDIATE")
+            # Only validated table names and a fixed column name are interpolated.
+            published = conn.execute(f"""
+                SELECT j.id, o.storage_path, o.size_bytes
+                FROM {self.TABLE_NAME} j
+                JOIN {outputs.TABLE_NAME} o ON o.id = j.output_file_id AND o.user_id = j.user_id
+                WHERE j.status = ?
+            """, (STATUS_RUNNING,)).fetchall()  # nosec B608
+            for job_id, storage_path, size in published:
+                if not storage_path:
+                    continue
+                try:
+                    info = Path(storage_path).lstat()
+                except FileNotFoundError:
+                    continue
+                if not stat.S_ISREG(info.st_mode) or info.st_size != size:
+                    continue
+                # History uses the relation. The server may have died between the
+                # metadata and relation writes, or after deleting the source.
+                conn.execute(f"""
+                    INSERT INTO {relations.TABLE_NAME}
+                        (original_file_id, {key}, original_filename, original_media_type,
+                         original_extension, original_size_bytes, user_id)
+                    SELECT source_file_id, output_file_id, source_filename, source_media_type,
+                           source_extension, source_size_bytes, user_id
+                    FROM {self.TABLE_NAME} j WHERE j.id = ? AND NOT EXISTS (
+                        SELECT 1 FROM {relations.TABLE_NAME} r
+                        WHERE r.{key} = j.output_file_id AND r.user_id = j.user_id
+                    )
+                """, (job_id,))  # nosec B608
+                conn.execute(f"""
+                    UPDATE {self.TABLE_NAME} SET status = ?, attempt_id = NULL, error_message = NULL,
+                        completed_at = CURRENT_TIMESTAMP, updated_at = CURRENT_TIMESTAMP WHERE id = ?
+                """, (STATUS_COMPLETED, job_id))  # nosec B608
+
     def fail_running_jobs(self, error_message: str) -> int:
-        """Mark every currently running job as failed.
+        """Mark remaining interrupted jobs as failed after reconciling published outputs.
 
         Used at startup to recover from crashes/restarts where the worker
         was interrupted mid-job. Returns the number of rows updated.
