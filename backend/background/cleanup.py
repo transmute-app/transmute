@@ -5,6 +5,7 @@ import time
 import shutil
 import os
 
+from contextlib import closing
 from pathlib import Path
 from db import (
     FileDB, ConversionDB, ConversionRelationsDB, SettingsDB, DefaultFormatsDB, UserDB, ApiKeyDB,
@@ -25,8 +26,8 @@ def file_cleanup_logic(file_db: FileDB, conversion_relations_db: ConversionRelat
     system maintenance task.
     """
     now = time.time()
-    settings_db = SettingsDB()
-    admin_settings = settings_db.get_admin_cleanup_settings()
+    with closing(SettingsDB()) as settings_db:
+        admin_settings = settings_db.get_admin_cleanup_settings()
     cleanup_enabled = admin_settings["cleanup_enabled"]
     ttl_minutes = admin_settings["cleanup_ttl_minutes"]
 
@@ -59,8 +60,8 @@ def job_cleanup_logic(job_db) -> None:
         job_db: A ``ConversionJobDB`` or ``CompressionJobDB`` instance.
     """
     now = time.time()
-    settings_db = SettingsDB()
-    admin_settings = settings_db.get_admin_cleanup_settings()
+    with closing(SettingsDB()) as settings_db:
+        admin_settings = settings_db.get_admin_cleanup_settings()
     cleanup_enabled = admin_settings["cleanup_enabled"]
     ttl_minutes = admin_settings["cleanup_ttl_minutes"]
 
@@ -82,30 +83,31 @@ def job_cleanup_logic(job_db) -> None:
 
 def guest_cleanup_logic() -> None:
     """Delete expired guest users and all their associated data."""
-    user_db = UserDB()
-    expired_guests = user_db.list_expired_guests()
-    if not expired_guests:
-        return
+    with closing(UserDB()) as user_db:
+        expired_guests = user_db.list_expired_guests()
+        if not expired_guests:
+            return
 
-    file_db = FileDB()
-    conversion_db = ConversionDB()
-    conversion_relations_db = ConversionRelationsDB()
-    settings_db = SettingsDB()
-    default_formats_db = DefaultFormatsDB()
-    api_key_db = ApiKeyDB()
-
-    for guest in expired_guests:
-        guest_uuid = guest["uuid"]
-        api_key_db.delete_all_keys_for_user(guest_uuid)
-        for f in file_db.list_files(user_id=guest_uuid):
-            delete_file_and_metadata(f["id"], file_db, raise_if_not_found=False)
-        for c in conversion_db.list_files(user_id=guest_uuid):
-            delete_file_and_metadata(c["id"], conversion_db, raise_if_not_found=False)
-            conversion_relations_db.delete_relation_by_converted(c["id"])
-        settings_db.delete_settings(guest_uuid)
-        default_formats_db.delete_all(guest_uuid)
-        user_db.delete_user(guest_uuid)
-        logger.info("Deleted expired guest user %s", guest_uuid)
+        with (
+            closing(FileDB()) as file_db,
+            closing(ConversionDB()) as conversion_db,
+            closing(ConversionRelationsDB()) as conversion_relations_db,
+            closing(SettingsDB()) as settings_db,
+            closing(DefaultFormatsDB()) as default_formats_db,
+            closing(ApiKeyDB()) as api_key_db,
+        ):
+            for guest in expired_guests:
+                guest_uuid = guest["uuid"]
+                api_key_db.delete_all_keys_for_user(guest_uuid)
+                for f in file_db.list_files(user_id=guest_uuid):
+                    delete_file_and_metadata(f["id"], file_db, raise_if_not_found=False)
+                for c in conversion_db.list_files(user_id=guest_uuid):
+                    delete_file_and_metadata(c["id"], conversion_db, raise_if_not_found=False)
+                    conversion_relations_db.delete_relation_by_converted(c["id"])
+                settings_db.delete_settings(guest_uuid)
+                default_formats_db.delete_all(guest_uuid)
+                user_db.delete_user(guest_uuid)
+                logger.info("Deleted expired guest user %s", guest_uuid)
 
 
 def chunk_cleanup_logic() -> None:
@@ -132,10 +134,14 @@ def file_cleanup_task(stop_event: threading.Event | None = None) -> None:
     stop_event = stop_event or threading.Event()
     while not stop_event.is_set():
         try:
-            file_cleanup_logic(FileDB())
-            file_cleanup_logic(ConversionDB(), ConversionRelationsDB())
-            job_cleanup_logic(ConversionJobDB())
-            job_cleanup_logic(CompressionJobDB())
+            with closing(FileDB()) as files:
+                file_cleanup_logic(files)
+            with closing(ConversionDB()) as outputs, closing(ConversionRelationsDB()) as relations:
+                file_cleanup_logic(outputs, relations)
+            with closing(ConversionJobDB()) as jobs:
+                job_cleanup_logic(jobs)
+            with closing(CompressionJobDB()) as jobs:
+                job_cleanup_logic(jobs)
             guest_cleanup_logic()
             chunk_cleanup_logic()
         except Exception:

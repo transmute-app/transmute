@@ -132,8 +132,9 @@ class DrawioConverter(ConverterInterface):
             validate_safe_path(output_file)
 
             # Build the Draw.io CLI command
+            # Use the first-page default. The page index changed from zero-based
+            # to one-based in Draw.io 27.0.2.
             # -x: export mode
-            # -p: page index (0 for first page)
             # -o: output file
             # --transparent: transparent background for PNG
             # --no-sandbox: required for running in containers/non-root environments
@@ -141,7 +142,6 @@ class DrawioConverter(ConverterInterface):
                 self.drawio_path,
                 '-x',
                 self.input_file,
-                '-p', '0',  # Export first page
                 '-o', output_file,
                 '--no-sandbox',  # Required for containerized environments
             ]
