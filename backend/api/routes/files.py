@@ -69,7 +69,12 @@ def build_zip_entry_name(file_metadata: dict, is_converted_file: bool) -> str:
     output_extension = sanitize_extension(
         file_metadata.get("extension") or get_file_extension(file_metadata.get("storage_path", ""))
     )
-    base_name = original_name.removesuffix(f".{original_extension}") if original_extension else original_name
+    # get_file_extension() lowercases, so match the suffix case-insensitively (e.g. "Photo.JPG").
+    suffix = f".{original_extension}"
+    if original_extension and original_name.lower().endswith(suffix):
+        base_name = original_name[:-len(suffix)]
+    else:
+        base_name = original_name
     converted_name = f"{base_name}.{output_extension}" if output_extension else base_name
     return sanitize_filename(converted_name)
 
