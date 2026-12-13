@@ -45,11 +45,15 @@ jobs:
           TOTAL: ${{ strategy.job-total }}
         run: |
           mkdir -p "$RUNNER_TEMP/extended-tests"
+          # Calibre's PDF renderer refuses to run as root. Match the runner's
+          # user so pytest can write reports, with writable storage under /tmp.
           docker run --rm --shm-size=1g \
+            --user "$(id -u):$(id -g)" -e HOME=/tmp/home -e DATA_DIR=/tmp/data \
             -v "$RUNNER_TEMP/extended-tests:/reports" \
             -v "$GITHUB_WORKSPACE/backend:/app/backend:ro" \
             -v "$GITHUB_WORKSPACE/assets/samples:/app/assets/samples:ro" \
             transmute-tests:local bash -ec '
+              mkdir -m 700 "$HOME"
               read -r -t 15 display < <(exec Xvfb -displayfd 1 -nolisten tcp -screen 0 1024x768x24)
               export DISPLAY=":$display"
               exec python -m pytest -v --tb=short -p no:cacheprovider --junitxml=/reports/results.xml \

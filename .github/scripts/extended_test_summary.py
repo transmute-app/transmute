@@ -1,9 +1,29 @@
 """Render a shard's pytest results for the Actions summary and weekly issue."""
 
 import os
+import re
 from html import escape
 from pathlib import Path
 from xml.etree import ElementTree
+
+
+def failure_reason(message: str) -> str:
+    first, _, details = message.strip().partition("\n")
+    if "ffmpeg version" not in first.lower():
+        return first
+
+    # The first diagnostic usually explains the cause. Later messages often
+    # just say the encoder failed to open or no output was written.
+    for line in details.splitlines():
+        if line.lstrip().startswith(("configuration:", "Input #", "Output #", "Stream #")):
+            continue
+        if re.search(
+            r"\b(error|failed|invalid|unsupported|does not support|not supported|"
+            r"cannot|could not|unable|unknown|not found|no such|permission denied)\b",
+            line, re.IGNORECASE,
+        ):
+            return re.sub(r"^\[([^\]]+) @ 0x[\da-f]+\]\s*", r"\1: ", line.strip())
+    return "FFmpeg failed. Check the job logs."
 
 
 def summarize(report: Path, shard: str) -> str:
@@ -30,7 +50,7 @@ def summarize(report: Path, shard: str) -> str:
                 continue
             name = case.get("name") or case.get("classname", "Collection error")
             message = problem.get("message") or problem.text or problem.tag
-            reason = message.strip().partition("\n")[0]
+            reason = failure_reason(message)
             if len(reason) > 300:
                 reason = reason[:297] + "..."
             lines.append(f"- <code>{escape(name)}</code> — <code>{escape(reason)}</code>")
