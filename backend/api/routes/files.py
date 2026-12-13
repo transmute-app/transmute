@@ -77,6 +77,9 @@ def build_zip_entry_name(file_metadata: dict, is_converted_file: bool) -> str:
         # case-insensitively or "Photo.JPG" keeps its original extension.
         if original_name.lower().endswith(suffix.lower()):
             base_name = original_name[: -len(suffix)]
+    # A bare dotfile such as ".env" is entirely its extension, so stripping
+    # it leaves an empty base; keep the original name in that case.
+    base_name = base_name or original_name
     converted_name = f"{base_name}.{output_extension}" if output_extension else base_name
     return sanitize_filename(converted_name)
 
