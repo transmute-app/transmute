@@ -116,6 +116,22 @@ def test_16_bit_grayscale_png_preserves_transparency_mask(tmp_path, output_type)
     assert [pixels[i][0] for i in (0, 2, 3)] == pytest.approx([0, 128, 255], abs=3)
 
 
+def test_16_bit_transparency_across_strips(tmp_path):
+    source = tmp_path / "strips.png"
+    image = Image.new("I;16", (16, 131), 32_769)
+    for y in range(image.height):
+        image.putpixel((y % image.width, y), 32_768)
+    image.save(source, transparency=32_768)
+
+    (output,) = PillowConverter(str(source), str(tmp_path), "png", "qoi").convert()
+
+    with Image.open(output) as result:
+        assert result.getchannel("A").tobytes() == bytes(
+            0 if x == y % image.width else 255
+            for y in range(image.height) for x in range(image.width)
+        )
+
+
 @pytest.mark.parametrize("output_type", ["jpeg", "bmp"])
 def test_16_bit_grayscale_png_composites_transparency_for_opaque_formats(tmp_path, output_type):
     source = tmp_path / "gray16_trns.png"

@@ -258,11 +258,15 @@ class PillowConverter(ConverterInterface):
                 scaled = img_i.point(lambda value: value / 256).convert('L')
                 scaled.info.pop('transparency', None)
                 if isinstance(transparency, int) and not isinstance(transparency, bool):
-                    alpha = Image.frombytes(
-                        'L',
-                        img.size,
-                        bytes(0 if value == transparency else 255 for value in img_i.get_flattened_data()),
-                    )
+                    # get_flattened_data creates a Python integer per pixel.
+                    # Limit that temporary tuple to one strip at a time.
+                    alpha = Image.new('L', img.size)
+                    strip_height = 64
+                    for top in range(0, img.height, strip_height):
+                        bottom = min(top + strip_height, img.height)
+                        strip = img_i.crop((0, top, img.width, bottom))
+                        mask = bytes(0 if v == transparency else 255 for v in strip.get_flattened_data())
+                        alpha.paste(Image.frombytes('L', strip.size, mask), (0, top))
                     img = Image.merge('LA', (scaled, alpha)).convert('RGBA')
                 else:
                     img = scaled
