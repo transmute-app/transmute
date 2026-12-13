@@ -176,10 +176,10 @@ def ffmpeg_env(monkeypatch, tmp_path):
     )
 
 
-NVENC_OUTPUTS = ["mp4", "mov", "m4v", "mkv", "avi", "ts", "3gp", "f4v", "flv", "mts", "m2ts", "3g2"]
+HW_H264_OUTPUTS = ["mp4", "mov", "m4v", "mkv", "avi", "ts", "3gp", "f4v", "flv", "mts", "m2ts", "3g2"]
 
 
-@pytest.mark.parametrize("output_type", NVENC_OUTPUTS)
+@pytest.mark.parametrize("output_type", HW_H264_OUTPUTS)
 @pytest.mark.parametrize(("quality", "cq"), [(None, "23"), ("high", "18"), ("medium", "23"), ("low", "28")])
 def test_nvidia_h264_encoder(monkeypatch, safe_path_test_settings, ffmpeg_env, output_type, quality, cq):
     monkeypatch.setenv("TRANSMUTE_FFMPEG_ACCEL", "nvidia")
@@ -198,11 +198,62 @@ def test_nvidia_h264_encoder(monkeypatch, safe_path_test_settings, ffmpeg_env, o
         assert cmd[cmd.index('-c:a') + 1] == 'aac'
 
 
-@pytest.mark.parametrize("output_type", NVENC_OUTPUTS)
+@pytest.mark.parametrize("output_type", HW_H264_OUTPUTS)
+@pytest.mark.parametrize(("quality", "q"), [(None, "23"), ("high", "18"), ("medium", "23"), ("low", "28")])
+def test_qsv_h264_encoder(monkeypatch, safe_path_test_settings, ffmpeg_env, output_type, quality, q):
+    monkeypatch.setenv("TRANSMUTE_FFMPEG_ACCEL", "qsv")
+    cmd = _convert_and_capture(monkeypatch, safe_path_test_settings, "wmv", output_type, quality)
+
+    assert cmd.count('-c:v') == 1
+    assert cmd.index('-i') < cmd.index('-c:v') < len(cmd) - 1
+    assert cmd[cmd.index('-c:v') + 1] == 'h264_qsv'
+    assert cmd[cmd.index('-global_quality') + 1] == q
+    assert '-crf' not in cmd
+    assert '-preset' not in cmd
+    assert '-hwaccel' not in cmd
+    # nv12 is h264_qsv's 8-bit input format; yuv420p is rejected with a
+    # warning and silently swapped.
+    assert cmd[cmd.index('-pix_fmt') + 1] == 'nv12'
+    assert _vf_value(cmd) == 'pad=ceil(iw/2)*2:ceil(ih/2)*2'
+
+
+@pytest.mark.parametrize("output_type", HW_H264_OUTPUTS)
+@pytest.mark.parametrize(("quality", "q"), [(None, "23"), ("high", "18"), ("medium", "23"), ("low", "28")])
+def test_vaapi_h264_encoder(monkeypatch, safe_path_test_settings, ffmpeg_env, output_type, quality, q):
+    monkeypatch.setenv("TRANSMUTE_FFMPEG_ACCEL", "vaapi")
+    cmd = _convert_and_capture(monkeypatch, safe_path_test_settings, "wmv", output_type, quality)
+
+    assert cmd.count('-c:v') == 1
+    assert cmd.index('-i') < cmd.index('-c:v') < len(cmd) - 1
+    assert cmd[cmd.index('-c:v') + 1] == 'h264_vaapi'
+    assert cmd[cmd.index('-qp') + 1] == q
+    assert '-crf' not in cmd
+    assert '-preset' not in cmd
+    assert '-hwaccel' not in cmd
+    # VAAPI encoders only accept hardware surfaces: the device must be opened
+    # before -i and software frames uploaded after the pad filter, with no
+    # software -pix_fmt forcing yuv420p frames back over the upload.
+    assert cmd.index('-vaapi_device') < cmd.index('-i')
+    assert cmd[cmd.index('-vaapi_device') + 1] == '/dev/dri/renderD128'
+    assert '-pix_fmt' not in cmd
+    assert _vf_value(cmd) == 'pad=ceil(iw/2)*2:ceil(ih/2)*2,format=nv12,hwupload'
+
+
+def test_vaapi_device_is_configurable(monkeypatch, safe_path_test_settings, ffmpeg_env):
+    monkeypatch.setenv("TRANSMUTE_FFMPEG_ACCEL", "vaapi")
+    monkeypatch.setenv("TRANSMUTE_FFMPEG_VAAPI_DEVICE", "/dev/dri/renderD129")
+    cmd = _convert_and_capture(monkeypatch, safe_path_test_settings, "wmv", "mp4", None)
+
+    assert cmd[cmd.index('-vaapi_device') + 1] == '/dev/dri/renderD129'
+
+
+@pytest.mark.parametrize("output_type", HW_H264_OUTPUTS)
 def test_default_software_encoding(monkeypatch, safe_path_test_settings, ffmpeg_env, output_type):
     cmd = _convert_and_capture(monkeypatch, safe_path_test_settings, "wmv", output_type, "high")
 
     assert 'h264_nvenc' not in cmd
+    assert 'h264_qsv' not in cmd
+    assert 'h264_vaapi' not in cmd
     if output_type == 'flv':
         assert cmd[cmd.index('-q:v') + 1] == '2'
     else:
@@ -223,10 +274,11 @@ def test_m2ts_packet_mode_and_audio(monkeypatch, safe_path_test_settings, ffmpeg
     assert cmd[cmd.index('-c:a') + 1] == 'ac3'
 
 
-@pytest.mark.parametrize("output_type", sorted(FFmpegConverter.supported_output_formats.difference(NVENC_OUTPUTS)))
-def test_other_outputs_keep_cpu_command(monkeypatch, safe_path_test_settings, ffmpeg_env, output_type):
+@pytest.mark.parametrize("output_type", sorted(FFmpegConverter.supported_output_formats.difference(HW_H264_OUTPUTS)))
+@pytest.mark.parametrize("accel", ["nvidia", "qsv", "vaapi"])
+def test_other_outputs_keep_cpu_command(monkeypatch, safe_path_test_settings, ffmpeg_env, output_type, accel):
     cpu_cmd = _convert_and_capture(monkeypatch, safe_path_test_settings, "mkv", output_type, "high")
-    monkeypatch.setenv("TRANSMUTE_FFMPEG_ACCEL", "nvidia")
+    monkeypatch.setenv("TRANSMUTE_FFMPEG_ACCEL", accel)
     cmd = _convert_and_capture(monkeypatch, safe_path_test_settings, "mkv", output_type, "high")
 
     assert cmd == cpu_cmd
