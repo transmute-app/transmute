@@ -5,18 +5,40 @@
 import { authFetch as fetch } from './api'
 
 /**
- * Extract filename from content-disposition header or fallback to default
+ * Extract filename from content-disposition header or fallback to default.
+ * Supports RFC 5987/8187 extended `filename*` parameters (e.g. `utf-8''My%20photo.png`)
+ * as well as standard `filename` parameters.
  */
-function extractFilename(response: Response, fallback: string): string {
+export function extractFilename(response: Response, fallback: string): string {
   const contentDisposition = response.headers.get('content-disposition')
-  if (contentDisposition) {
-    const match = contentDisposition.match(/filename[^;=\n]*=((['"]).*?\2|[^;\n]*)/)
-    if (match) {
-      return match[1].replace(/['"]/g, '')
+  if (!contentDisposition) {
+    return fallback
+  }
+
+  // 1. Prioritize RFC 5987 extended parameter: filename*=charset'language'value
+  const extendedMatch = contentDisposition.match(/filename\*\s*=\s*([^;\n]+)/i)
+  if (extendedMatch) {
+    const rawValue = extendedMatch[1].trim().replace(/^['"]|['"]$/g, '')
+    const parts = rawValue.split("'")
+    const encodedFilename = parts.length >= 3 ? parts.slice(2).join("'") : rawValue
+    try {
+      return decodeURIComponent(encodedFilename)
+    } catch {
+      return encodedFilename
     }
   }
+
+  // 2. Fall back to standard filename parameter
+  const standardMatch = contentDisposition.match(/(?:^|;)\s*filename\s*=\s*((['"]).*?\2|[^;\n]*)/i)
+  if (standardMatch) {
+    return standardMatch[1].trim().replace(/^['"]|['"]$/g, '')
+  }
+
   return fallback
 }
+
+
+
 
 /**
  * Download a file from fetch response
