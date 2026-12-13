@@ -243,6 +243,9 @@ function Settings() {
             }
           }
         }
+        // Web videos support the MP4 conversions plus downloading the original MP4.
+        if (map.mp4) map.webvideo = new Set([...map.mp4, 'mp4'])
+
         const sorted: Record<string, string[]> = {}
         for (const [k, v] of Object.entries(map)) {
           sorted[k] = [...v].sort()
