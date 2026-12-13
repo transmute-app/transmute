@@ -25,7 +25,7 @@ def _setup_session(tmp_path, monkeypatch, total_size, total_chunks, chunk_data):
     monkeypatch.setattr(
         files_module.converter_registry,
         "get_compatible_formats_and_qualities",
-        lambda _: [("mp3", "128k")],
+        lambda *args, **kwargs: [("mp3", "128k")],
     )
 
     upload_id = str(uuid.uuid4())
@@ -154,7 +154,7 @@ def test_rejects_unsupported_format(tmp_path, monkeypatch):
     monkeypatch.setattr(
         files_module.converter_registry,
         "get_compatible_formats_and_qualities",
-        lambda _: [],
+        lambda *args, **kwargs: [],
     )
 
     file_db = MagicMock()
