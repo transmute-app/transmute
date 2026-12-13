@@ -326,7 +326,14 @@ def get_file_extension(filename: str) -> str:
     for ext in allowed_concatenated_extensions:
         if lower_filename.endswith(ext):
             return sanitize_extension(ext.lstrip("."))
-    
+
+    # Path(".env").suffix is "" because a dotfile's leading dot is part of
+    # the stem, not a separator. Treat a bare ".env" filename as having the
+    # "env" extension so it is detected the same way as "settings.env"
+    # instead of falling back to magic-based detection as plain text.
+    if Path(lower_filename).name == ".env":
+        return "env"
+
     return sanitize_extension(Path(lower_filename).suffix.lower())
 
 

@@ -142,6 +142,19 @@ def test_each_file_still_carries_compatible_formats(client):
     assert "compatible_formats" in resp.json()["files"][0]
 
 
+@pytest.mark.parametrize("original_filename,expected", [
+    (".env", "env.json"),
+    ("settings.env", "settings.json"),
+])
+def test_build_zip_entry_name_for_converted_env_file(original_filename, expected):
+    metadata = {
+        "original_filename": original_filename,
+        "extension": ".json",
+        "storage_path": "/data/outputs/converted.json",
+    }
+    assert files_routes.build_zip_entry_name(metadata, True) == expected
+
+
 @pytest.mark.parametrize("params", [
     {"limit": 0},
     {"limit": -1},
