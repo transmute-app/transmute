@@ -48,6 +48,10 @@ _DEFAULT_TIFF_COMPRESSION = _TIFF_COMPRESSION_BY_LEVEL['balanced']
 
 _LOSSY_QUALITY_FORMATS = {'jpeg', 'webp', 'avif', 'jxl', 'heif', 'heic'}
 _NO_ALPHA_FORMATS = {'jpeg', 'jp2'}
+# Formats whose files can hold more than one page or frame.
+_MULTI_FRAME_FORMATS = {'tiff', 'webp', 'png'}
+# Of those, the animated ones, which carry per-frame durations and a loop count.
+_ANIMATED_FORMATS = {'webp', 'png'}
 
 
 class PillowCompressor(CompressorInterface):
@@ -138,6 +142,7 @@ class PillowCompressor(CompressorInterface):
             img = Image.open(self.input_file)
             img = self._normalize_mode(img, self.media_type)
             save_kwargs = self._build_save_kwargs(self.media_type, compression_level)
+            save_kwargs.update(self._build_multi_frame_kwargs(img, self.media_type))
             img.save(tmp_output, **save_kwargs)
         except Exception as exc:
             if os.path.exists(tmp_output):
@@ -169,6 +174,29 @@ class PillowCompressor(CompressorInterface):
                 background.paste(img, mask=img.split()[-1])
                 img = background
         return img
+
+    @staticmethod
+    def _build_multi_frame_kwargs(img: Image.Image, fmt: str) -> dict:
+        """
+        Keep every page of a multi-page TIFF and every frame of an animated
+        WebP or PNG. Without ``save_all`` Pillow writes only the first one.
+        """
+        n_frames = getattr(img, 'n_frames', 1)
+        if fmt not in _MULTI_FRAME_FORMATS or n_frames < 2:
+            return {}
+
+        kwargs: dict = {'save_all': True}
+        if fmt in _ANIMATED_FORMATS:
+            durations = []
+            for index in range(n_frames):
+                img.seek(index)
+                # WebP only reports a frame's duration once it is decoded.
+                img.load()
+                durations.append(img.info.get('duration', 0))
+            img.seek(0)
+            kwargs['duration'] = durations
+            kwargs['loop'] = img.info.get('loop', 0)
+        return kwargs
 
     @staticmethod
     def _build_save_kwargs(fmt: str, level: Optional[str]) -> dict:
