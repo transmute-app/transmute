@@ -20,6 +20,14 @@ except (ImportError, OSError):
 import shutil
 _GHOSTSCRIPT_AVAILABLE = shutil.which('gs') is not None or shutil.which('gswin32c') is not None
 
+# Output formats whose Pillow encoder accepts high-bit-depth grayscale
+# (I;16 / I / F) natively. Every other target rejects it and must be
+# down-converted to 8-bit L before saving. Derived from Pillow 13.0.0.
+_16BIT_GRAY_OK = frozenset({
+    'png', 'apng', 'tiff', 'tif', 'gif', 'webp', 'jp2', 'ico',
+    'ppm', 'pgm', 'pbm', 'pnm', 'pfm', 'avif',
+})
+
 
 class PillowConverter(ConverterInterface):
     supported_input_formats: set = {
@@ -243,6 +251,17 @@ class PillowConverter(ConverterInterface):
 
             # Normalize mode 1 (binary) — most encoders need at least L
             if img.mode == '1' and output_fmt not in ('pbm', 'msp', 'xbm'):
+                img = img.convert('L')
+
+            # High-bit-depth grayscale (16-bit I;16, 32-bit I or float F) is not
+            # writable by most encoders — JPEG raises "cannot write mode I;16 as
+            # JPEG", and BMP/DDS/PCX/TGA/SGI/QOI/BLP/MSP/XBM/DIB/HEIF/HEIC/JXL
+            # reject it too. Down-convert to 8-bit L so the conversion succeeds
+            # while preserving dimensions and tonal range (issue #395). Formats
+            # that natively accept high-bit-depth grayscale are left untouched so
+            # 16-bit PNG/TIFF/PPM/PGM/PNM/PFM output keeps full depth. Accept set
+            # derived from Pillow 13.0.0 encoder behaviour.
+            if img.mode in ('I;16', 'I', 'F') and output_fmt not in _16BIT_GRAY_OK:
                 img = img.convert('L')
 
             # BLP is a game texture format — its encoder is extremely slow on
