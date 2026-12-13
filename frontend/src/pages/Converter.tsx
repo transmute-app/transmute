@@ -626,10 +626,20 @@ function Converter() {
     )
   }
 
-  const handleDelete = async (fileId: string, isPending: boolean) => {
+  const handleDelete = async (
+    fileId: string,
+    isPending: boolean,
+    completed?: { outputId: string; mode: ConversionMode },
+  ) => {
     setDeletingId(fileId)
     try {
-      const response = await fetch(`/api/files/${fileId}`, { method: 'DELETE' })
+      // A completed result's trash icon deletes its output, not the original
+      // upload: /api/files/{id} removes the upload, which stays available
+      // (and reusable) for the Keep Original Files setting.
+      const url = isPending
+        ? `/api/files/${fileId}`
+        : `/api/${completed!.mode === 'compress' ? 'compressions' : 'conversions'}/${completed!.outputId}`
+      const response = await fetch(url, { method: 'DELETE' })
       if (!response.ok) throw new Error(t('converter.deleteFailed'))
 
       if (isPending) {
@@ -1399,7 +1409,7 @@ function Converter() {
                 conversion: cc.conversion,
                 jobType: cc.mode === 'compress' ? 'compression' : 'conversion',
                 onDownload: () => handleDownload(cc.conversion),
-                onDelete: () => handleDelete(cc.file.id, false),
+                onDelete: () => handleDelete(cc.file.id, false, { outputId: cc.conversion.id, mode: cc.mode }),
                 onPreview: isPreviewable(cc.conversion.media_type) ? () => { const name = cc.file.original_filename || 'download'; const base = stripExtension(name); setPreviewFile({ id: cc.conversion.id, filename: base + (cc.conversion.extension || ''), mediaType: cc.conversion.media_type }) } : undefined,
                 isDeleting: deletingId === cc.file.id,
                 isDownloading: downloadingId === cc.conversion.id,
