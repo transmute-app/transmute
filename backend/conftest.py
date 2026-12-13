@@ -2,6 +2,30 @@ import pytest
 from pathlib import Path
 from db import FileDB
 
+
+def pytest_addoption(parser):
+    parser.addoption(
+        "--shard", nargs=2, type=int, metavar=("INDEX", "TOTAL"),
+        help="Run one of TOTAL round-robin test shards (INDEX starts at 1)",
+    )
+
+
+@pytest.hookimpl(trylast=True)
+def pytest_collection_modifyitems(config, items):
+    shard = config.getoption("--shard")
+    if shard is None:
+        return
+
+    index, total = shard
+    if not 1 <= index <= total:
+        raise pytest.UsageError("--shard requires 1 <= INDEX <= TOTAL")
+
+    # Neighbouring cases often share an expensive input or converter.
+    deselected = [item for i, item in enumerate(items) if i % total != index - 1]
+    items[:] = items[index - 1::total]
+    config.hook.pytest_deselected(items=deselected)
+
+
 @pytest.fixture
 def safe_path_test_settings(tmp_path, monkeypatch):
     class SafePathTestSettings:
