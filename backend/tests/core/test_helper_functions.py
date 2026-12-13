@@ -271,11 +271,22 @@ def test_compute_sha256_checksum_accepts_string_path(tmp_path):
     ("book.kepub.epub", "kepub.epub"),
     ("BOOK.KEPUB.EPUB", "kepub.epub"),
     ("PHOTO.PNG", "png"),
+    (".env", "env"),
+    ("/tmp/.env", "env"),
     ("noext", ""),
     ("file.MP4", "mp4"),
 ])
 def test_get_file_extension(filename, expected):
     assert get_file_extension(filename) == expected
+
+
+def test_detect_media_type_dotenv(tmp_path):
+    dotenv = tmp_path / ".env"
+    dotenv.write_text("APP_ENV=development\nDEBUG=true\nPORT=8080\n", encoding="utf-8")
+    named_env = tmp_path / "settings.env"
+    named_env.write_text("APP_ENV=development\nDEBUG=true\nPORT=8080\n", encoding="utf-8")
+    assert detect_media_type(dotenv) == "env"
+    assert detect_media_type(named_env) == "env"
 
 
 # ── assign_orphaned_rows_to_admin ────────────────────────────────────

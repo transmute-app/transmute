@@ -321,7 +321,10 @@ def get_file_extension(filename: str) -> str:
     for ext in allowed_concatenated_extensions:
         if lower_filename.endswith(ext):
             return sanitize_extension(ext.lstrip("."))
-    
+
+    if Path(lower_filename).name == ".env":
+        return "env"
+
     return sanitize_extension(Path(lower_filename).suffix.lower())
 
 
