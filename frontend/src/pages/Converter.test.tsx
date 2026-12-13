@@ -393,4 +393,79 @@ describe('Converter drop-zone interactions', () => {
       expect(fileUploadCount()).toBe(0)
     })
   })
+
+  describe('completed result deletion', () => {
+    it("deletes a completed conversion's output, not the original upload (#398)", async () => {
+      const job = {
+        id: 'job-1',
+        user_id: 'u1',
+        source_file_id: 'file-1',
+        output_format: 'md',
+        quality: null,
+        status: 'completed',
+        progress: 100,
+        error_message: null,
+        output_file_id: 'output-1',
+        converter_name: null,
+        source_filename: 'pasted.txt',
+        source_media_type: 'text',
+        source_extension: '.txt',
+        source_size_bytes: 12,
+        created_at: '2026-07-25T00:00:00Z',
+        started_at: '2026-07-25T00:00:00Z',
+        completed_at: '2026-07-25T00:00:01Z',
+        updated_at: '2026-07-25T00:00:01Z',
+      }
+
+      fetchSpy.mockImplementation(async (input: RequestInfo | URL, init?: RequestInit) => {
+        const url = urlFromFetchInput(input)
+        const method = init?.method ?? 'GET'
+
+        if (url === '/api/files' && method === 'POST') {
+          return Response.json(makeUploadResponse('pasted.txt', 'file-1'))
+        }
+        if (url === '/api/jobs' && method === 'POST') {
+          return Response.json(job)
+        }
+        if (url === '/api/conversions/complete') {
+          return Response.json({
+            conversions: [{
+              id: 'output-1',
+              original_filename: 'pasted.md',
+              media_type: 'text/markdown',
+              extension: '.md',
+              size_bytes: 10,
+              created_at: '2026-07-25T00:00:01Z',
+            }],
+          })
+        }
+        if (url === '/api/conversions/output-1' && method === 'DELETE') {
+          return new Response(null, { status: 204 })
+        }
+
+        return defaultFetchResponse(url) ?? new Response(null, { status: 404 })
+      })
+
+      renderConverter()
+      pasteFiles([new File(['hello world'], 'pasted.txt', { type: 'text/plain' })])
+      await screen.findByText('pasted.txt')
+
+      fireEvent.click(screen.getByRole('button', { name: /Convert 1 File/i }))
+
+      await screen.findByText('Completed (1)')
+      fireEvent.click(screen.getByTitle('Delete'))
+
+      await waitFor(() => {
+        const deleteCalls = fetchSpy.mock.calls.filter(
+          ([, init]: [RequestInfo | URL, RequestInit?]) => init?.method === 'DELETE',
+        )
+        expect(deleteCalls).toHaveLength(1)
+      })
+
+      const [deleteCall] = fetchSpy.mock.calls.filter(
+        ([, init]: [RequestInfo | URL, RequestInit?]) => init?.method === 'DELETE',
+      )
+      expect(urlFromFetchInput(deleteCall[0])).toBe('/api/conversions/output-1')
+    })
+  })
 })
