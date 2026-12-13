@@ -640,3 +640,32 @@ def test_real_ffprobe_filters_video_only_3gp(tmp_path):
     assert "mp4" in compatible
     assert "aac" not in compatible
     assert "mp3" not in compatible
+
+
+def test_probe_uses_file_protocol_whitelist_and_caches_results(monkeypatch, tmp_path):
+    """ffprobe must restrict protocols to local files and cache unchanged file availability."""
+    import json
+
+    video_file = tmp_path / "cached_video.3gp"
+    video_file.write_bytes(b"3gp bytes")
+    cmds: list[list[str]] = []
+
+    def counting_run(cmd, *args, **kwargs):
+        cmds.append(cmd)
+
+        class Result:
+            stdout = json.dumps({"streams": [{"codec_type": "video", "codec_name": "h264"}]})
+            stderr = ""
+
+        return Result()
+
+    monkeypatch.setattr("converters.ffmpeg_convert.subprocess.run", counting_run)
+
+    first = FFmpegConverter.get_formats_compatible_with("3gp", file_path=video_file)
+    second = FFmpegConverter.get_formats_compatible_with("3gp", file_path=video_file)
+
+    assert first == second
+    assert "aac" not in first
+    assert len(cmds) == 1
+    assert "-protocol_whitelist" in cmds[0]
+    assert cmds[0][cmds[0].index("-protocol_whitelist") + 1] == "file"

@@ -7,7 +7,9 @@ import logging
 import time
 import shutil
 import tempfile
+import threading
 
+from collections import OrderedDict
 from pathlib import Path
 from typing import Optional
 from .converter_interface import ConverterInterface
@@ -175,6 +177,10 @@ class FFmpegConverter(ConverterInterface):
         timeout_seconds = self.min_timeout_seconds + (input_size_mb * self.timeout_seconds_per_mb)
         return min(timeout_seconds, self.max_timeout_seconds)
 
+    _stream_availability_cache: OrderedDict[tuple[str, int, int, int, int], tuple[bool, bool]] = OrderedDict()
+    _stream_availability_cache_max = 512
+    _stream_availability_lock = threading.Lock()
+
     @classmethod
     def _probe_file_media_data(cls, file_path: str | Path) -> dict | None:
         """Run ffprobe on ``file_path`` and return parsed JSON metadata, or ``None`` on failure."""
@@ -186,6 +192,7 @@ class FFmpegConverter(ConverterInterface):
                     '-print_format', 'json',
                     '-show_format',
                     '-show_streams',
+                    '-protocol_whitelist', 'file',
                     str(file_path),
                 ],
                 stdout=subprocess.PIPE,
@@ -210,10 +217,31 @@ class FFmpegConverter(ConverterInterface):
 
         Returns ``None`` when the file is missing, ffprobe fails, or no video/audio
         streams are reported so callers can safely fall back to extension-level rules.
+        Results are cached in-memory by resolved path and file stat metadata so
+        repeated listings do not re-spawn ffprobe for unchanged files.
         """
         path = Path(file_path)
+        try:
+            stat_result = path.stat()
+        except OSError:
+            return None
         if not path.is_file():
             return None
+
+        resolved_str = str(path.resolve())
+        probe_fn = getattr(cls._probe_file_media_data, '__func__', cls._probe_file_media_data)
+        cache_key = (
+            resolved_str,
+            stat_result.st_mtime_ns,
+            stat_result.st_size,
+            id(probe_fn),
+            id(subprocess.run),
+        )
+        with cls._stream_availability_lock:
+            cached = cls._stream_availability_cache.get(cache_key)
+            if cached is not None:
+                cls._stream_availability_cache.move_to_end(cache_key)
+                return cached
 
         probe_data = cls._probe_file_media_data(path)
         if not probe_data:
@@ -233,7 +261,14 @@ class FFmpegConverter(ConverterInterface):
         if not has_video and not has_audio:
             return None
 
-        return has_video, has_audio
+        availability = (has_video, has_audio)
+        with cls._stream_availability_lock:
+            cls._stream_availability_cache[cache_key] = availability
+            cls._stream_availability_cache.move_to_end(cache_key)
+            while len(cls._stream_availability_cache) > cls._stream_availability_cache_max:
+                cls._stream_availability_cache.popitem(last=False)
+
+        return availability
 
     def get_media_probe_data(self) -> dict | None:
         """Return ffprobe metadata for timeout estimation.

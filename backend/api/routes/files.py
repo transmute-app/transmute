@@ -8,6 +8,7 @@ import logging
 from typing import Literal
 
 from fastapi import APIRouter, File, UploadFile, HTTPException, Depends, BackgroundTasks, Request, Query
+from fastapi.concurrency import run_in_threadpool
 from fastapi.responses import FileResponse
 from zipfile import ZipFile
 from pathlib import Path
@@ -99,7 +100,9 @@ async def save_file(file: UploadFile, db: FileDB, user_id: str) -> dict:
     
     media_type = detect_media_type(file_path)
 
-    compatible_formats = converter_registry.get_compatible_formats_and_qualities(media_type, file_path=file_path)
+    compatible_formats = await run_in_threadpool(
+        converter_registry.get_compatible_formats_and_qualities, media_type, file_path=file_path
+    )
     if not compatible_formats:
         file_path.unlink(missing_ok=True)
         raise HTTPException(status_code=422, detail=UNSUPPORTED_UPLOAD_DETAIL)
@@ -225,7 +228,9 @@ async def save_files_from_url(url: str, db: FileDB, user_id: str) -> list[dict]:
         file_extension = get_file_extension(result.original_filename)
         media_type = resolve_downloaded_media_type(downloader, detect_media_type(result.file_path))
 
-        compatible_formats = converter_registry.get_compatible_formats_and_qualities(media_type, file_path=result.file_path)
+        compatible_formats = await run_in_threadpool(
+            converter_registry.get_compatible_formats_and_qualities, media_type, file_path=result.file_path
+        )
         if not compatible_formats:
             result.file_path.unlink(missing_ok=True)
             continue

@@ -145,6 +145,14 @@ def test_each_file_still_carries_compatible_formats(client):
 def test_list_files_filters_audio_targets_for_video_only_3gp(client, monkeypatch, tmp_path):
     from converters.ffmpeg_convert import FFmpegConverter
 
+    if "FFmpegConverter" not in files_routes.converter_registry.converters:
+        monkeypatch.setitem(files_routes.converter_registry.converters, "FFmpegConverter", FFmpegConverter)
+        monkeypatch.setitem(
+            files_routes.converter_registry.input_format_map,
+            "3gp",
+            [*files_routes.converter_registry.input_format_map.get("3gp", []), FFmpegConverter],
+        )
+
     sample = tmp_path / "video_only.3gp"
     sample.write_bytes(b"3gp bytes")
     monkeypatch.setattr(
