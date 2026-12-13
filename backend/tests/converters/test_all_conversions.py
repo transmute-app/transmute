@@ -64,6 +64,11 @@ CONVERSION_CASES = _collect_conversion_cases()
 )
 def test_conversion(sample_name, input_fmt, output_fmt, converter_name, safe_path_test_settings):
     """Convert a sample file to every compatible output format."""
+    if output_fmt == "cbz" and sample_name in {
+        "pdf.pdf", "pdfa.pdf", "pdfe.pdf", "pdfua.pdf", "pdfvt.pdf", "pdfx.pdf",
+    }:
+        pytest.skip("This PDF has no extractable images for CBZ")
+
     src = SAMPLES_DIR / sample_name
 
     # Place the file inside the uploads dir with a hex filename so that

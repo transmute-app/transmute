@@ -8,10 +8,8 @@ RUN npm ci
 COPY frontend/ .
 RUN npm run build
 
-# Stage 2: Runtime
-FROM python:3.13-slim
-
-ARG BUILD_VERSION="dev"
+# Stage 2: Shared by the runtime and extended backend tests
+FROM python:3.13-slim AS backend-deps
 
 # https://github.com/kovidgoyal/calibre/releases
 ARG CALIBRE_VERSION="9.20.0"
@@ -29,7 +27,6 @@ ARG DRAWIO_SHA_ARM64="e2392604c1db7094036efa172c966a51b9e60854ea614454c69613051b
 # Set working directory
 WORKDIR /app
 
-ENV APP_VERSION=$BUILD_VERSION
 ENV LANG=C.UTF-8
 ENV LC_ALL=C.UTF-8
 # Headless OpenGL: pyrender renders meshes offscreen via OSMesa (software Mesa).
@@ -156,6 +153,12 @@ RUN apt-get update && \
     libmagickcore-7.q16-10-extra \
     libmagickwand-7.q16-10 \
     && rm -rf /var/lib/apt/lists/*
+
+# Stage 3: Runtime
+FROM backend-deps AS runtime
+
+ARG BUILD_VERSION="dev"
+ENV APP_VERSION=$BUILD_VERSION
 
 # Copy backend code
 COPY backend/ ./backend/
