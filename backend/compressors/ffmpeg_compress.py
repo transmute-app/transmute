@@ -358,6 +358,11 @@ class FFmpegCompressor(CompressorInterface):
                 '-preset', preset,
                 # yuv420p keeps the output broadly playable and strips alpha.
                 '-pix_fmt', 'yuv420p',
+                # yuv420p's 4:2:0 chroma subsampling needs even dimensions;
+                # libx264 aborts on odd ones ("width not divisible by 2").
+                # Pad up to the next even size, as the converter does, so
+                # every source pixel is kept with at most a 1px border.
+                '-vf', 'pad=ceil(iw/2)*2:ceil(ih/2)*2',
                 '-c:a', 'aac',
                 '-b:a', audio_bitrate,
             ])
