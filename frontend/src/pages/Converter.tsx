@@ -313,8 +313,10 @@ function Converter() {
     const sortedFormats = file.compatible_formats ? Object.keys(file.compatible_formats).sort() : []
     const inputExt = file.extension?.replace(/^\./, '') || file.media_type || ''
     const normalizedExt = preferences.aliases[inputExt] || inputExt
-    const preferred = preferences.defaults[normalizedExt] || preferences.defaults[inputExt]
-    const selectedFormat = (preferred && sortedFormats.includes(preferred)) ? preferred : sortedFormats[0] || ''
+    const extensionDefault = preferences.defaults[normalizedExt] || preferences.defaults[inputExt]
+    const webVideoDefault = file.media_type === 'webvideo' ? preferences.defaults.webvideo : undefined
+    const selectedFormat = [webVideoDefault, extensionDefault]
+      .find(format => format && sortedFormats.includes(format)) || sortedFormats[0] || ''
     const qualities = (selectedFormat && file.compatible_formats?.[selectedFormat]) || []
     const dq = defaultQualities[selectedFormat]
     const selectedQuality = qualities.length > 0
@@ -626,10 +628,20 @@ function Converter() {
     )
   }
 
-  const handleDelete = async (fileId: string, isPending: boolean) => {
+  const handleDelete = async (
+    fileId: string,
+    isPending: boolean,
+    completed?: { outputId: string; mode: ConversionMode },
+  ) => {
     setDeletingId(fileId)
     try {
-      const response = await fetch(`/api/files/${fileId}`, { method: 'DELETE' })
+      // A completed result's trash icon deletes its output, not the original
+      // upload: /api/files/{id} removes the upload, which stays available
+      // (and reusable) for the Keep Original Files setting.
+      const url = isPending
+        ? `/api/files/${fileId}`
+        : `/api/${completed!.mode === 'compress' ? 'compressions' : 'conversions'}/${completed!.outputId}`
+      const response = await fetch(url, { method: 'DELETE' })
       if (!response.ok) throw new Error(t('converter.deleteFailed'))
 
       if (isPending) {
@@ -1399,7 +1411,7 @@ function Converter() {
                 conversion: cc.conversion,
                 jobType: cc.mode === 'compress' ? 'compression' : 'conversion',
                 onDownload: () => handleDownload(cc.conversion),
-                onDelete: () => handleDelete(cc.file.id, false),
+                onDelete: () => handleDelete(cc.file.id, false, { outputId: cc.conversion.id, mode: cc.mode }),
                 onPreview: isPreviewable(cc.conversion.media_type) ? () => { const name = cc.file.original_filename || 'download'; const base = stripExtension(name); setPreviewFile({ id: cc.conversion.id, filename: base + (cc.conversion.extension || ''), mediaType: cc.conversion.media_type }) } : undefined,
                 isDeleting: deletingId === cc.file.id,
                 isDownloading: downloadingId === cc.conversion.id,

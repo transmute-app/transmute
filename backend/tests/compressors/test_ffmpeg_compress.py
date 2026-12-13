@@ -90,15 +90,16 @@ def test_hardware_encoder_args(tmp_path, monkeypatch, accel, encoder, quality_fl
     assert '-crf' not in args
     assert '-preset' not in args
     if accel == 'vaapi':
-        # VAAPI only accepts hardware surfaces: upload nv12 frames and do
-        # not force software frames with -pix_fmt.
+        # VAAPI only accepts hardware surfaces: pad to even dimensions in
+        # software, then upload nv12 frames; no software -pix_fmt.
         assert '-pix_fmt' not in args
-        assert args[args.index('-vf') + 1] == 'format=nv12,hwupload'
+        assert args[args.index('-vf') + 1] == 'pad=ceil(iw/2)*2:ceil(ih/2)*2,format=nv12,hwupload'
     else:
         # Preserve the libx264 path's 8-bit normalization so FFmpeg cannot
-        # negotiate 10-bit p010le that 8-bit-only H.264 HW encoders reject.
+        # negotiate 10-bit p010le that 8-bit-only H.264 HW encoders reject,
+        # and pad odd dimensions to even for 4:2:0 (upstream #394 fix).
         assert args[args.index('-pix_fmt') + 1] == 'yuv420p'
-        assert '-vf' not in args
+        assert args[args.index('-vf') + 1] == 'pad=ceil(iw/2)*2:ceil(ih/2)*2'
 
 
 def test_nvidia_accel_keeps_software_compression(tmp_path, monkeypatch):
@@ -139,7 +140,7 @@ def test_vaapi_compress_initializes_device_before_input(tmp_path, monkeypatch):
     cmd = calls[-1]
     assert cmd.index('-vaapi_device') < cmd.index('-i')
     assert cmd[cmd.index('-vaapi_device') + 1] == '/dev/dri/renderD128'
-    assert cmd[cmd.index('-vf') + 1] == 'format=nv12,hwupload'
+    assert cmd[cmd.index('-vf') + 1] == 'pad=ceil(iw/2)*2:ceil(ih/2)*2,format=nv12,hwupload'
 
 
 @requires_ffmpeg
@@ -163,3 +164,67 @@ def test_compress_vfr_mov_with_long_frame_gap(monkeypatch, safe_path_test_settin
     # Smaller than the source means the re-encoded file was kept rather than
     # the original bytes being copied through.
     assert output.stat().st_size < input_file.stat().st_size
+
+
+_EVEN_PAD_FILTER = 'pad=ceil(iw/2)*2:ceil(ih/2)*2'
+
+
+@pytest.mark.parametrize("media_type", sorted(FFmpegCompressor._h264_video_formats))
+def test_h264_output_pads_odd_dimensions_to_even(tmp_path, media_type):
+    """libx264 with yuv420p needs even dimensions, so H.264 output is padded."""
+    args = _make_compressor(tmp_path, media_type)._build_codec_args('balanced')
+
+    assert '-vf' in args
+    assert args[args.index('-vf') + 1] == _EVEN_PAD_FILTER
+
+
+@pytest.mark.parametrize("media_type", ["webm", "flv", "mpeg", "wmv", "asf", "gif", "mp3"])
+def test_non_h264_output_is_not_padded(tmp_path, media_type):
+    args = _make_compressor(tmp_path, media_type)._build_codec_args('balanced')
+
+    assert '-vf' not in args
+
+
+@requires_ffmpeg
+@pytest.mark.parametrize("media_type", ["mp4", "mkv"])
+def test_compress_video_with_odd_dimensions(monkeypatch, safe_path_test_settings, media_type):
+    """Regression for #394: a 321x241 video must compress, padded to 322x242."""
+    monkeypatch.setattr(
+        'compressors.ffmpeg_compress.get_settings', lambda: safe_path_test_settings
+    )
+    input_file = safe_path_test_settings.upload_dir / f"{'f' * 32}.{media_type}"
+    subprocess.run(  # nosec B603
+        [
+            FFmpegCompressor.ffmpeg_path,
+            '-v', 'error', '-y',
+            '-f', 'lavfi', '-i', 'testsrc=size=321x241:rate=25:duration=2',
+            # yuv444p has no chroma subsampling, so libx264 accepts odd sizes.
+            '-c:v', 'libx264', '-pix_fmt', 'yuv444p', '-crf', '5',
+            str(input_file),
+        ],
+        check=True,
+        stdout=subprocess.PIPE,
+        stderr=subprocess.PIPE,
+    )
+
+    compressor = FFmpegCompressor(
+        input_file=str(input_file),
+        output_dir=str(safe_path_test_settings.output_dir),
+        media_type=media_type,
+    )
+    output = Path(compressor.compress(compression_level='balanced')[0])
+
+    probe = subprocess.run(  # nosec B603
+        [
+            FFmpegCompressor.ffprobe_path,
+            '-v', 'error',
+            '-select_streams', 'v:0',
+            '-show_entries', 'stream=width,height',
+            '-of', 'csv=p=0',
+            str(output),
+        ],
+        check=True,
+        stdout=subprocess.PIPE,
+        text=True,
+    )
+    assert probe.stdout.strip() == '322,242'

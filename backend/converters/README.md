@@ -29,6 +29,28 @@ This package contains the concrete file conversion implementations used by Trans
 - Avoid importing the registry from converter modules to prevent circular dependencies.
 - If a converter has unusual limitations, encode them in `can_convert()` or `get_formats_compatible_with()`.
 
+## 3D models
+
+`AssimpConverter` converts between DirectX (`.x`), FBX, COLLADA (`.dae`), 3DS
+and glTF 2.0. It also converts these formats to and from OBJ, STL, PLY and GLB,
+and accepts OFF and 3MF as inputs. `TrimeshConverter` continues to handle
+conversions between the existing mesh formats.
+
+Upload a single model with its geometry embedded. For glTF, use a data URI
+for the buffer or upload a GLB. The converter embeds the buffer in glTF
+downloads. Separate texture files are not bundled.
+
+DirectX to FBX conversion produces binary FBX. Check the model's position
+and animation playback in the target application. Assimp can drop offsets
+from the root node, shorten animation clips or fail to export some rigs.
+
+The Docker image includes Assimp. For local development, install
+`assimp-utils` on Debian or run `brew install assimp` on macOS. The converter
+requires `setpriv` with Landlock support on Linux or `sandbox-exec` on macOS.
+
+Run `python3 -m pytest backend/tests/converters/test_all_conversions.py -k AssimpConverter`
+with Assimp installed to exercise the sample files.
+
 ## Typical Workflow
 
 1. Create a new `*_convert.py` module with a `ConverterInterface` subclass.

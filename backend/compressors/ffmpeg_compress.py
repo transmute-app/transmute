@@ -355,6 +355,12 @@ class FFmpegCompressor(CompressorInterface):
             audio_bitrate = _AUDIO_BITRATE_BY_LEVEL.get(compression_level, _DEFAULT_AUDIO_BITRATE)
             # ``getattr`` keeps settings stubs without ``ffmpeg_accel`` working.
             accel_mode = getattr(get_settings(), 'ffmpeg_accel', 'none')
+            # yuv420p's 4:2:0 chroma subsampling needs even dimensions;
+            # libx264 aborts on odd ones ("width not divisible by 2").
+            # Pad up to the next even size, as the converter does, so
+            # every source pixel is kept with at most a 1px border. This
+            # applies to HW encoders too: pad in software before upload.
+            even_pad = 'pad=ceil(iw/2)*2:ceil(ih/2)*2'
             # NVIDIA compression is intentionally not implemented here: it is
             # out of scope for the QSV/VA-API work and tracked separately so it
             # can be tested on its own.
@@ -363,6 +369,7 @@ class FFmpegCompressor(CompressorInterface):
                 args.extend([
                     '-c:v', 'h264_qsv', '-global_quality', q,
                     '-pix_fmt', 'yuv420p',
+                    '-vf', even_pad,
                     '-c:a', 'aac',
                     '-b:a', audio_bitrate,
                 ])
@@ -370,10 +377,11 @@ class FFmpegCompressor(CompressorInterface):
                 q = { 'light': '26', 'balanced': '30', 'max': '33' }.get(compression_level, '30')
                 args.extend([
                     '-c:v', 'h264_vaapi', '-qp', q,
-                    # VAAPI only accepts hardware surfaces: convert to nv12
-                    # and upload. (No -pix_fmt: that would ask for software
-                    # frames.) The device is opened in compress().
-                    '-vf', 'format=nv12,hwupload',
+                    # VAAPI only accepts hardware surfaces: pad in software,
+                    # then convert to nv12 and upload. (No -pix_fmt: that
+                    # would ask for software frames.) The device is opened
+                    # in compress().
+                    '-vf', f'{even_pad},format=nv12,hwupload',
                     '-c:a', 'aac',
                     '-b:a', audio_bitrate,
                 ])
@@ -386,6 +394,7 @@ class FFmpegCompressor(CompressorInterface):
                     '-preset', preset,
                     # yuv420p keeps the output broadly playable and strips alpha.
                     '-pix_fmt', 'yuv420p',
+                    '-vf', even_pad,
                     '-c:a', 'aac',
                     '-b:a', audio_bitrate,
                 ])

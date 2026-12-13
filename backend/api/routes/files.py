@@ -8,6 +8,7 @@ import logging
 from typing import Literal
 
 from fastapi import APIRouter, File, UploadFile, HTTPException, Depends, BackgroundTasks, Request, Query
+from fastapi.concurrency import run_in_threadpool
 from fastapi.responses import FileResponse
 from zipfile import ZipFile
 from pathlib import Path
@@ -69,7 +70,16 @@ def build_zip_entry_name(file_metadata: dict, is_converted_file: bool) -> str:
     output_extension = sanitize_extension(
         file_metadata.get("extension") or get_file_extension(file_metadata.get("storage_path", ""))
     )
-    base_name = original_name.removesuffix(f".{original_extension}") if original_extension else original_name
+    base_name = original_name
+    if original_extension:
+        suffix = f".{original_extension}"
+        # get_file_extension() normalizes to lowercase, so compare and strip
+        # case-insensitively or "Photo.JPG" keeps its original extension.
+        if original_name.lower().endswith(suffix.lower()):
+            base_name = original_name[: -len(suffix)]
+    # A bare dotfile such as ".env" is entirely its extension, so stripping
+    # it leaves an empty base; keep the original name in that case.
+    base_name = base_name or original_name
     converted_name = f"{base_name}.{output_extension}" if output_extension else base_name
     return sanitize_filename(converted_name)
 
@@ -99,7 +109,9 @@ async def save_file(file: UploadFile, db: FileDB, user_id: str) -> dict:
     
     media_type = detect_media_type(file_path)
 
-    compatible_formats = converter_registry.get_compatible_formats_and_qualities(media_type)
+    compatible_formats = await run_in_threadpool(
+        converter_registry.get_compatible_formats_and_qualities, media_type, file_path=file_path
+    )
     if not compatible_formats:
         file_path.unlink(missing_ok=True)
         raise HTTPException(status_code=422, detail=UNSUPPORTED_UPLOAD_DETAIL)
@@ -165,7 +177,9 @@ def list_files(
             offset=(page - 1) * limit if limit is not None else 0,
         )
     for file in files:
-        file["compatible_formats"] = converter_registry.get_compatible_formats_and_qualities(file["media_type"])
+        file["compatible_formats"] = converter_registry.get_compatible_formats_and_qualities(
+            file["media_type"], file_path=file.get("storage_path")
+        )
     return {"files": files, "pagination": build_pagination(total_items, page, limit)}
 
 
@@ -223,7 +237,9 @@ async def save_files_from_url(url: str, db: FileDB, user_id: str) -> list[dict]:
         file_extension = get_file_extension(result.original_filename)
         media_type = resolve_downloaded_media_type(downloader, detect_media_type(result.file_path))
 
-        compatible_formats = converter_registry.get_compatible_formats_and_qualities(media_type)
+        compatible_formats = await run_in_threadpool(
+            converter_registry.get_compatible_formats_and_qualities, media_type, file_path=result.file_path
+        )
         if not compatible_formats:
             result.file_path.unlink(missing_ok=True)
             continue
@@ -685,7 +701,7 @@ def complete_chunked_upload(
         shutil.rmtree(session_dir, ignore_errors=True)
 
         media_type = detect_media_type(file_path)
-        compatible_formats = converter_registry.get_compatible_formats_and_qualities(media_type)
+        compatible_formats = converter_registry.get_compatible_formats_and_qualities(media_type, file_path=file_path)
         if not compatible_formats:
             file_path.unlink(missing_ok=True)
             raise HTTPException(status_code=422, detail=UNSUPPORTED_UPLOAD_DETAIL)

@@ -34,6 +34,7 @@ _MODULES = {
     "RenameConverter": ".rename_converter",
     "TGSConverter": ".tgs_convert",
     "EzdxfConverter": ".ezdxf_convert",
+    "AssimpConverter": ".assimp_convert",
     "TrimeshConverter": ".trimesh_convert",
     "MeshRenderConverter": ".mesh_render_convert",
 }

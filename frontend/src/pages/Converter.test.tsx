@@ -180,6 +180,40 @@ describe('Converter drop-zone interactions', () => {
     expect(screen.getByTitle(`heic → ${alternative}`)).toBeTruthy()
   })
 
+  it('applies the webvideo default per playlist item and allows individual overrides', async () => {
+    fetchSpy.mockImplementation(async (input: RequestInfo | URL) => {
+      const url = urlFromFetchInput(input)
+      if (url === '/api/default-formats') return Response.json({
+        defaults: [
+          { input_format: 'webvideo', output_format: 'mp3' },
+          { input_format: 'mp4', output_format: 'webm' },
+        ],
+        aliases: {},
+      })
+      if (url === '/api/files/url') return Response.json({
+        files: ['first', 'second', 'silent'].map(id => ({
+          ...makeUploadResponse(`${id}.mp4`, id).metadata,
+          media_type: 'webvideo', extension: 'mp4',
+          compatible_formats: id === 'silent' ? { mp4: [], webm: [] } : { mp3: [], mp4: [], webm: [] },
+        })),
+      })
+      return defaultFetchResponse(url) ?? new Response(null, { status: 404 })
+    })
+
+    renderConverter()
+    fireEvent.change(screen.getByPlaceholderText('URL for Transmute to grab'), {
+      target: { value: 'https://example.com/playlist' },
+    })
+    fireEvent.click(screen.getByRole('button', { name: 'Add' }))
+    const selections = await screen.findAllByTitle('webvideo → mp3')
+    expect(selections).toHaveLength(2)
+    expect(screen.getByTitle('webvideo → webm')).toBeTruthy()
+    fireEvent.click(selections[0])
+    fireEvent.click(screen.getByRole('button', { name: 'mp4' }))
+    expect(screen.getByTitle('webvideo → mp4')).toBeTruthy()
+    expect(screen.getByTitle('webvideo → mp3')).toBeTruthy()
+  })
+
   const downloadError = 'Failed to download from supported site: HTTP Error 403: Forbidden'
   it.each([
     [downloadError, downloadError],
@@ -391,6 +425,81 @@ describe('Converter drop-zone interactions', () => {
       renderConverter()
       selectFilesViaInput(findFileInput(), [])
       expect(fileUploadCount()).toBe(0)
+    })
+  })
+
+  describe('completed result deletion', () => {
+    it("deletes a completed conversion's output, not the original upload (#398)", async () => {
+      const job = {
+        id: 'job-1',
+        user_id: 'u1',
+        source_file_id: 'file-1',
+        output_format: 'md',
+        quality: null,
+        status: 'completed',
+        progress: 100,
+        error_message: null,
+        output_file_id: 'output-1',
+        converter_name: null,
+        source_filename: 'pasted.txt',
+        source_media_type: 'text',
+        source_extension: '.txt',
+        source_size_bytes: 12,
+        created_at: '2026-07-25T00:00:00Z',
+        started_at: '2026-07-25T00:00:00Z',
+        completed_at: '2026-07-25T00:00:01Z',
+        updated_at: '2026-07-25T00:00:01Z',
+      }
+
+      fetchSpy.mockImplementation(async (input: RequestInfo | URL, init?: RequestInit) => {
+        const url = urlFromFetchInput(input)
+        const method = init?.method ?? 'GET'
+
+        if (url === '/api/files' && method === 'POST') {
+          return Response.json(makeUploadResponse('pasted.txt', 'file-1'))
+        }
+        if (url === '/api/jobs' && method === 'POST') {
+          return Response.json(job)
+        }
+        if (url === '/api/conversions/complete') {
+          return Response.json({
+            conversions: [{
+              id: 'output-1',
+              original_filename: 'pasted.md',
+              media_type: 'text/markdown',
+              extension: '.md',
+              size_bytes: 10,
+              created_at: '2026-07-25T00:00:01Z',
+            }],
+          })
+        }
+        if (url === '/api/conversions/output-1' && method === 'DELETE') {
+          return new Response(null, { status: 204 })
+        }
+
+        return defaultFetchResponse(url) ?? new Response(null, { status: 404 })
+      })
+
+      renderConverter()
+      pasteFiles([new File(['hello world'], 'pasted.txt', { type: 'text/plain' })])
+      await screen.findByText('pasted.txt')
+
+      fireEvent.click(screen.getByRole('button', { name: /Convert 1 File/i }))
+
+      await screen.findByText('Completed (1)')
+      fireEvent.click(screen.getByTitle('Delete'))
+
+      await waitFor(() => {
+        const deleteCalls = fetchSpy.mock.calls.filter(
+          ([, init]: [RequestInfo | URL, RequestInit?]) => init?.method === 'DELETE',
+        )
+        expect(deleteCalls).toHaveLength(1)
+      })
+
+      const [deleteCall] = fetchSpy.mock.calls.filter(
+        ([, init]: [RequestInfo | URL, RequestInit?]) => init?.method === 'DELETE',
+      )
+      expect(urlFromFetchInput(deleteCall[0])).toBe('/api/conversions/output-1')
     })
   })
 })
