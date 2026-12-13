@@ -20,6 +20,11 @@ describe('extractFilename', () => {
     expect(extractFilename(res, 'fallback.png')).toBe('Café.png')
   })
 
+  it('decodes RFC 5987 filename* using non-UTF-8 declared charsets like ISO-8859-1', () => {
+    const res = makeResponse("attachment; filename*=iso-8859-1''caf%E9.txt")
+    expect(extractFilename(res, 'fallback.txt')).toBe('café.txt')
+  })
+
   it('supports RFC 5987 filename* with an explicit language tag', () => {
     const res = makeResponse("attachment; filename*=utf-8'en'hello%20world.pdf")
     expect(extractFilename(res, 'fallback.pdf')).toBe('hello world.pdf')
@@ -41,9 +46,15 @@ describe('extractFilename', () => {
     )
   })
 
-  it('falls back safely if percent-encoding is malformed or header is missing', () => {
-    expect(extractFilename(makeResponse("attachment; filename*=utf-8''100%valid.txt"), 'fallback')).toBe(
-      '100%valid.txt',
+  it('falls back to standard filename or default if percent-encoding is malformed', () => {
+    expect(
+      extractFilename(
+        makeResponse(`attachment; filename="safe.txt"; filename*=utf-8''100%invalid.txt`),
+        'fallback.txt',
+      ),
+    ).toBe('safe.txt')
+    expect(extractFilename(makeResponse("attachment; filename*=utf-8''100%invalid.txt"), 'fallback.txt')).toBe(
+      'fallback.txt',
     )
     expect(extractFilename(makeResponse(), 'fallback.bin')).toBe('fallback.bin')
   })
