@@ -21,6 +21,10 @@ import shutil
 _GHOSTSCRIPT_AVAILABLE = shutil.which('gs') is not None or shutil.which('gswin32c') is not None
 
 
+# Output formats that can store 16-bit grayscale samples.
+_SIXTEEN_BIT_GRAYSCALE_FORMATS = {'png', 'apng', 'tiff', 'jp2', 'heic', 'heif', 'ico', 'pbm', 'pgm', 'pnm', 'ppm', 'pfm'}
+
+
 class PillowConverter(ConverterInterface):
     supported_input_formats: set = {
         'jpeg',
@@ -244,6 +248,11 @@ class PillowConverter(ConverterInterface):
             # Normalize mode 1 (binary) — most encoders need at least L
             if img.mode == '1' and output_fmt not in ('pbm', 'msp', 'xbm'):
                 img = img.convert('L')
+
+            # Other encoders cannot write 16-bit grayscale (such as 16-bit PNG)
+            # or clip it to white. Scale the samples to 8-bit L instead.
+            if img.mode.startswith('I;16') and output_fmt not in _SIXTEEN_BIT_GRAYSCALE_FORMATS:
+                img = img.convert('I').point(lambda value: value / 256).convert('L')
 
             # BLP is a game texture format — its encoder is extremely slow on
             # large images.  Cap at 512×512 (typical max texture size) and
