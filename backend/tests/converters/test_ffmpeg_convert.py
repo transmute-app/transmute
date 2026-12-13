@@ -63,6 +63,7 @@ def test_gif_to_mp4_pads_odd_dimensions_to_even(monkeypatch, safe_path_test_sett
     converter.convert()
 
     ffmpeg_cmd = calls[-1]
+    assert '-r' not in ffmpeg_cmd
     assert '-pix_fmt' in ffmpeg_cmd
     assert ffmpeg_cmd[ffmpeg_cmd.index('-pix_fmt') + 1] == 'yuv420p'
     assert _vf_value(ffmpeg_cmd) == 'pad=ceil(iw/2)*2:ceil(ih/2)*2'
@@ -138,6 +139,32 @@ def _convert_and_capture(monkeypatch, safe_path_test_settings, input_type, outpu
     )
     converter.convert(quality=quality)
     return calls[-1]
+
+
+@pytest.mark.parametrize(("input_type", "width", "height", "oversized"), [
+    ("gif", 501, 403, False),
+    ("webp", 4275, 2451, True),
+    ("mp4", 1080, 4095, True),
+    ("mp4", 4094, 2160, False),
+])
+def test_mpeg_output_limits(monkeypatch, safe_path_test_settings, input_type, width, height, oversized):
+    monkeypatch.setattr(
+        FFmpegConverter, "get_media_probe_data",
+        lambda self: {"streams": [_video_stream(width=width, height=height)]},
+    )
+    cmd = _convert_and_capture(monkeypatch, safe_path_test_settings, input_type, "mpeg")
+
+    if input_type == "gif":
+        assert cmd[cmd.index("-r") + 1] == "25"
+    else:
+        assert "-r" not in cmd
+    assert cmd.count("-vf") == 1
+    assert _vf_value(cmd) == (
+        "scale='min(4094,iw)':'min(4094,ih)':force_original_aspect_ratio=decrease,"
+        "pad=ceil(iw/2)*2:ceil(ih/2)*2"
+    )
+    assert ("-bufsize:v" in cmd) == oversized
+    assert ("-maxrate:v" in cmd) == oversized
 
 
 @pytest.fixture
