@@ -180,6 +180,40 @@ describe('Converter drop-zone interactions', () => {
     expect(screen.getByTitle(`heic → ${alternative}`)).toBeTruthy()
   })
 
+  it('applies the webvideo default per playlist item and allows individual overrides', async () => {
+    fetchSpy.mockImplementation(async (input: RequestInfo | URL) => {
+      const url = urlFromFetchInput(input)
+      if (url === '/api/default-formats') return Response.json({
+        defaults: [
+          { input_format: 'webvideo', output_format: 'mp3' },
+          { input_format: 'mp4', output_format: 'webm' },
+        ],
+        aliases: {},
+      })
+      if (url === '/api/files/url') return Response.json({
+        files: ['first', 'second', 'silent'].map(id => ({
+          ...makeUploadResponse(`${id}.mp4`, id).metadata,
+          media_type: 'webvideo', extension: 'mp4',
+          compatible_formats: id === 'silent' ? { mp4: [], webm: [] } : { mp3: [], mp4: [], webm: [] },
+        })),
+      })
+      return defaultFetchResponse(url) ?? new Response(null, { status: 404 })
+    })
+
+    renderConverter()
+    fireEvent.change(screen.getByPlaceholderText('URL for Transmute to grab'), {
+      target: { value: 'https://example.com/playlist' },
+    })
+    fireEvent.click(screen.getByRole('button', { name: 'Add' }))
+    const selections = await screen.findAllByTitle('webvideo → mp3')
+    expect(selections).toHaveLength(2)
+    expect(screen.getByTitle('webvideo → webm')).toBeTruthy()
+    fireEvent.click(selections[0])
+    fireEvent.click(screen.getByRole('button', { name: 'mp4' }))
+    expect(screen.getByTitle('webvideo → mp4')).toBeTruthy()
+    expect(screen.getByTitle('webvideo → mp3')).toBeTruthy()
+  })
+
   const downloadError = 'Failed to download from supported site: HTTP Error 403: Forbidden'
   it.each([
     [downloadError, downloadError],

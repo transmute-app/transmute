@@ -313,8 +313,10 @@ function Converter() {
     const sortedFormats = file.compatible_formats ? Object.keys(file.compatible_formats).sort() : []
     const inputExt = file.extension?.replace(/^\./, '') || file.media_type || ''
     const normalizedExt = preferences.aliases[inputExt] || inputExt
-    const preferred = preferences.defaults[normalizedExt] || preferences.defaults[inputExt]
-    const selectedFormat = (preferred && sortedFormats.includes(preferred)) ? preferred : sortedFormats[0] || ''
+    const extensionDefault = preferences.defaults[normalizedExt] || preferences.defaults[inputExt]
+    const webVideoDefault = file.media_type === 'webvideo' ? preferences.defaults.webvideo : undefined
+    const selectedFormat = [webVideoDefault, extensionDefault]
+      .find(format => format && sortedFormats.includes(format)) || sortedFormats[0] || ''
     const qualities = (selectedFormat && file.compatible_formats?.[selectedFormat]) || []
     const dq = defaultQualities[selectedFormat]
     const selectedQuality = qualities.length > 0
