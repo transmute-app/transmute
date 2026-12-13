@@ -95,3 +95,50 @@ def test_compress_vfr_mov_with_long_frame_gap(monkeypatch, safe_path_test_settin
     # Smaller than the source means the re-encoded file was kept rather than
     # the original bytes being copied through.
     assert output.stat().st_size < input_file.stat().st_size
+
+
+@pytest.mark.parametrize("media_type", ["mp4", "mov", "mkv", "m4v", "avi", "ts", "3gp", "f4v"])
+def test_h264_output_pads_odd_dimensions(tmp_path, media_type):
+    args = _make_compressor(tmp_path, media_type)._build_codec_args('balanced')
+
+    assert args[args.index('-vf') + 1] == 'pad=ceil(iw/2)*2:ceil(ih/2)*2'
+
+
+@requires_ffmpeg
+def test_compress_mp4_with_odd_dimensions(monkeypatch, safe_path_test_settings):
+    """Regression for #394: libx264 aborts on a 321x241 source without padding."""
+    monkeypatch.setattr(
+        'compressors.ffmpeg_compress.get_settings', lambda: safe_path_test_settings
+    )
+    input_file = safe_path_test_settings.upload_dir / f"{'d' * 32}.mp4"
+    subprocess.run(  # nosec B603
+        [
+            FFmpegCompressor.ffmpeg_path,
+            '-v', 'error', '-y',
+            '-f', 'lavfi', '-i',
+            # testsrc is RGB, so the odd size survives; testsrc2 rounds it down.
+            'testsrc=size=321x241:rate=10:duration=1,noise=alls=40:allf=t',
+            # Lossless, so the re-encode is smaller and replaces the original.
+            '-c:v', 'libx264', '-qp', '0', '-pix_fmt', 'yuv444p',
+            str(input_file),
+        ],
+        check=True,
+        stdout=subprocess.PIPE,
+        stderr=subprocess.PIPE,
+    )
+    compressor = FFmpegCompressor(
+        input_file=str(input_file),
+        output_dir=str(safe_path_test_settings.output_dir),
+        media_type='mp4',
+    )
+
+    output = compressor.compress()
+
+    # Padded, not cropped: every source pixel survives.
+    info = subprocess.run(  # nosec B603
+        [FFmpegCompressor.ffmpeg_path, '-i', output[0]],
+        stdout=subprocess.PIPE,
+        stderr=subprocess.PIPE,
+        text=True,
+    )
+    assert '322x242' in info.stderr

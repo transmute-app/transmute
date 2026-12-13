@@ -358,6 +358,8 @@ class FFmpegCompressor(CompressorInterface):
                 '-preset', preset,
                 # yuv420p keeps the output broadly playable and strips alpha.
                 '-pix_fmt', 'yuv420p',
+                # yuv420p needs even dimensions: pad odd sources by one pixel.
+                '-vf', 'pad=ceil(iw/2)*2:ceil(ih/2)*2',
                 '-c:a', 'aac',
                 '-b:a', audio_bitrate,
             ])
