@@ -7,14 +7,35 @@ import { authFetch as fetch } from './api'
 /**
  * Extract filename from content-disposition header or fallback to default
  */
-function extractFilename(response: Response, fallback: string): string {
+export function extractFilename(response: Response, fallback: string): string {
   const contentDisposition = response.headers.get('content-disposition')
-  if (contentDisposition) {
-    const match = contentDisposition.match(/filename[^;=\n]*=((['"]).*?\2|[^;\n]*)/)
-    if (match) {
-      return match[1].replace(/['"]/g, '')
+  if (!contentDisposition) {
+    return fallback
+  }
+
+  // Prefer RFC 5987/6266 extended parameter (filename*=charset'lang'value) when present.
+  const extMatch = contentDisposition.match(/filename\*\s*=\s*(?:(['"])(.*?)\1|([^;\r\n]+))/i)
+  if (extMatch) {
+    const rawExt = (extMatch[2] ?? extMatch[3] ?? '').trim()
+    const extPartsMatch = rawExt.match(/^[^']*'[^']*'(.*)$/)
+    const encoded = extPartsMatch ? extPartsMatch[1] : rawExt
+    if (encoded) {
+      try {
+        return decodeURIComponent(encoded)
+      } catch {
+        return encoded
+      }
     }
   }
+
+  const basicMatch = contentDisposition.match(/(?:^|[;\s])filename\s*=\s*(?:(['"])(.*?)\1|([^;\r\n]+))/i)
+  if (basicMatch) {
+    const filename = (basicMatch[2] ?? basicMatch[3] ?? '').trim()
+    if (filename) {
+      return filename
+    }
+  }
+
   return fallback
 }
 
