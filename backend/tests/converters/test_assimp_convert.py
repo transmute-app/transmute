@@ -3,11 +3,13 @@ import json
 from pathlib import Path
 import shutil
 import subprocess
+import sys
+import tempfile
 
 import pytest
 
 from converters import AssimpConverter, TrimeshConverter
-from converters.assimp_convert import _embed_gltf_buffer
+from converters.assimp_convert import _embed_gltf_buffer, _workspace
 from registry import registry
 
 
@@ -36,6 +38,15 @@ def test_conversion_matrix():
 def test_missing_dependency_disables_converter(monkeypatch):
     monkeypatch.setattr(shutil, "which", lambda _: None)
     assert not AssimpConverter.can_register()
+
+
+@pytest.mark.skipif(sys.platform != "linux", reason="Linux Landlock requires local scratch")
+def test_synchronous_workspace_ignores_bind_mounted_tmpdir(tmp_path, monkeypatch):
+    monkeypatch.delenv("_TRANSMUTE_LOCAL_TMPDIR", raising=False)
+    monkeypatch.setattr(tempfile, "tempdir", str(tmp_path))
+    with _workspace() as work:
+        assert Path(work).parent == Path("/tmp")
+    assert not Path(work).exists()
 
 
 def test_gltf_only_embeds_the_expected_sidecar(tmp_path):

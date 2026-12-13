@@ -1,6 +1,7 @@
 """Single-file scene conversion with the Open Asset Import Library."""
 import base64
 import json
+import os
 from pathlib import Path
 import shutil
 import subprocess  # nosec B404
@@ -13,9 +14,12 @@ from .converter_interface import ConverterInterface
 
 
 def _workspace() -> TemporaryDirectory:
-    # A job's TMPDIR can be a Docker Desktop bind mount, where Landlock
-    # cannot reliably match files. Create a private directory inside Linux.
-    parent = "/tmp" if sys.platform == "linux" else None  # nosec B108
+    # Landlock can fail on Docker Desktop bind mounts, including TMPDIR.
+    # The supervisor supplies a local parent for queued jobs. Synchronous
+    # conversions and registration probes own their temporary space directly.
+    parent = None
+    if sys.platform == "linux":
+        parent = os.environ.get("_TRANSMUTE_LOCAL_TMPDIR", "/tmp")  # nosec B108
     return TemporaryDirectory(prefix="transmute-assimp-", dir=parent)
 
 
