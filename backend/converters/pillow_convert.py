@@ -250,9 +250,22 @@ class PillowConverter(ConverterInterface):
                 img = img.convert('L')
 
             # Other encoders cannot write 16-bit grayscale (such as 16-bit PNG)
-            # or clip it to white. Scale the samples to 8-bit L instead.
+            # or clip it to white. Scale the samples to 8-bit L (or RGBA when a
+            # 16-bit tRNS key is present so the exact transparency mask survives).
             if img.mode.startswith('I;16') and output_fmt not in _SIXTEEN_BIT_GRAYSCALE_FORMATS:
-                img = img.convert('I').point(lambda value: value / 256).convert('L')
+                transparency = img.info.get('transparency')
+                img_i = img.convert('I')
+                scaled = img_i.point(lambda value: value / 256).convert('L')
+                scaled.info.pop('transparency', None)
+                if isinstance(transparency, int) and not isinstance(transparency, bool):
+                    alpha = Image.frombytes(
+                        'L',
+                        img.size,
+                        bytes(0 if value == transparency else 255 for value in img_i.get_flattened_data()),
+                    )
+                    img = Image.merge('LA', (scaled, alpha)).convert('RGBA')
+                else:
+                    img = scaled
 
             # BLP is a game texture format — its encoder is extremely slow on
             # large images.  Cap at 512×512 (typical max texture size) and
