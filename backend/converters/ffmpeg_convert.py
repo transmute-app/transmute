@@ -554,12 +554,23 @@ class FFmpegConverter(ConverterInterface):
                 video_filters.append('fps=10,scale=320:-1:flags=lanczos')
             output_args.extend(['-plays', '0'])  # loop infinitely for GIF/APNG
 
-        # FLI/FLC files can have non-standard framerates (e.g. 14 fps) that
-        # strict codecs like mpeg1video reject.  Force 25 fps output which is
-        # universally accepted by all video codecs.
-        _flic_formats = {'fli', 'flc'}
-        if self.input_type in _flic_formats:
+        # GIF frame delays can yield rates such as 10 or 12.5 fps, which
+        # MPEG-1 rejects. Keep the existing FLI/FLC fallback for all outputs.
+        if self.input_type in {'fli', 'flc'} or (self.input_type == 'gif' and self.output_type == 'mpeg'):
             output_args.extend(['-r', '25'])
+
+        if self.output_type == 'mpeg':
+            # MPEG-1 has 12-bit dimensions. Leave room for even padding below
+            # and preserve the aspect ratio without upscaling smaller inputs.
+            video_filters.append("scale='min(4094,iw)':'min(4094,ih)':force_original_aspect_ratio=decrease")
+            # Oversized frames can still overflow the muxer's default buffer
+            # after scaling. Avoid imposing a bitrate limit on ordinary inputs.
+            if any(
+                isinstance(dimension, int) and dimension > 4094
+                for stream in probe_data.get('streams', [])
+                for dimension in (stream.get('width'), stream.get('height'))
+            ):
+                output_args.extend(['-bufsize:v', '10M', '-maxrate:v', '50M'])
 
         # Most video codecs/containers cannot handle RGBA input (e.g. from
         # APNG).  Force yuv420p so the alpha channel is stripped before encoding.
