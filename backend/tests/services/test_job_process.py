@@ -236,3 +236,29 @@ def test_windows_cleanup_skips_exited_worker(monkeypatch):
     _kill_windows_tree(child)
     run.assert_not_called()
     child.kill.assert_not_called()
+
+
+@pytest.mark.parametrize("target,handler,extension", [
+    ("tgs", "TGSExportConverter", "tgs"),
+    ("telegram-webm", "TelegramWebMConverter", "webm"),
+])
+def test_sticker_job_publishes_real_file_type(settings, target, handler, extension):
+    import converters
+
+    if not getattr(converters, handler).can_register():
+        pytest.skip("Native sticker dependencies are unavailable")
+    path = settings.upload_dir / f"{uuid4()}.png"
+    Image.new("RGB", (128, 64), "blue").save(path)
+    params = {
+        "source_metadata": {"media_type": "png", "storage_path": str(path)},
+        "user_id": "owner", "output_format": target, "quality": None,
+    }
+    runner = claim(ConversionJobDB())
+    try:
+        result = runner.run("conversion", handler, params)
+        assert result["media_type"] == extension
+        assert result["extension"] == f".{extension}"
+        assert Path(result["storage_path"]).suffix == f".{extension}"
+        assert path.exists()
+    finally:
+        runner.db.close()

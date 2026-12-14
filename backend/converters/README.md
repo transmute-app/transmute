@@ -58,3 +58,17 @@ with Assimp installed to exercise the sample files.
 3. Implement `can_convert()` and `convert()`.
 4. Implement `can_register()` if external binaries or optional libraries are required.
 5. Add tests for the new format mapping or conversion behavior where feasible.
+
+## Experimental Telegram sticker exports
+
+Choose `tgs` or `telegram-webm` for simple static SVG, PNG, GIF, WebP, MP4 or WebM.
+Clips longer than three seconds are rejected. Static inputs hold for one second.
+TGS converts SVG directly and traces raster drawings on a 512 × 512, 60 fps timeline.
+Detailed clips may lose colors, shapes or frames to meet the 64 KiB compressed limit.
+The exporter rejects substantial partial transparency and unsupported SVG effects.
+Local validation does not guarantee acceptance by Telegram.
+
+For eligible TGS failures, the job response includes `fallback_format` so the user
+can select `telegram-webm` and submit a new job with the original file. This preset
+writes a silent VP9 `.webm` at up to 30 fps and 256 KiB. Ordinary `webm` conversion
+and existing TGS input conversions remain independent.

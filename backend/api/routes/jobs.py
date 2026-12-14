@@ -18,6 +18,7 @@ from api.schemas import (
     ErrorResponse,
 )
 from core import sanitize_extension, validate_safe_path
+from converters.tgs_export_convert import WEBM_HINT
 from db import ConversionJobDB, FileDB
 from registry import registry
 
@@ -43,6 +44,12 @@ def _serialize_job(job: dict) -> dict:
         "source_extension": job.get("source_extension"),
         "source_size_bytes": job.get("source_size_bytes"),
     }
+    # Workers persist plain error text. Expose the suggested action separately
+    # so clients never have to interpret it or retry an overlong sticker.
+    if (job["status"] == "failed" and job["output_format"] == "tgs"
+            and (job.get("error_message") or "").endswith(WEBM_HINT)):
+        serialized["fallback_format"] = "telegram-webm"
+        serialized["error_message"] = job["error_message"].removesuffix(WEBM_HINT)
     for ts_field in ("created_at", "started_at", "completed_at", "updated_at"):
         value = job.get(ts_field)
         serialized[ts_field] = str(value) if value is not None else None

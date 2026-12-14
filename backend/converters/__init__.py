@@ -33,6 +33,8 @@ _MODULES = {
     "PKCS7Converter": ".pkcs7_convert",
     "RenameConverter": ".rename_converter",
     "TGSConverter": ".tgs_convert",
+    "TGSExportConverter": ".tgs_export_convert",
+    "TelegramWebMConverter": ".telegram_webm_convert",
     "EzdxfConverter": ".ezdxf_convert",
     "AssimpConverter": ".assimp_convert",
     "TrimeshConverter": ".trimesh_convert",

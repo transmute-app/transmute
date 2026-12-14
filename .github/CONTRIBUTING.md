@@ -106,6 +106,7 @@ npm run build
 #### 4.3. Install other dependencies
 
 - ffmpeg: For video / audio conversions
+- Experimental Telegram stickers use `svg2lottie` on PATH for TGS export (`cargo install --locked --version 0.1.2 svg2lottie`). Docker builds it automatically. Video input and the separate Telegram WebM preset need FFmpeg and ffprobe with libvpx support. SVG to Telegram WebM also uses `rsvg-convert`.
 - libmagic1: For filetype detection when there are no extensions
 - cairo: SVG interpreting / conversions
 - Drawio Desktop App: To render `.drawio` files
