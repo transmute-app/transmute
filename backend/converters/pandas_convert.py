@@ -461,6 +461,18 @@ class PandasConverter(ConverterInterface):
             # ends or non-ASCII text comes out corrupted.
             parser = etree.HTMLParser(encoding='utf-8')
             root = etree.fromstring(html_str.encode('utf-8'), parser)
+            # lxml decodes/encodes using the 'utf-8' passed above, but the output
+            # file itself carries no charset declaration, so anything that reads
+            # it back (a browser, or converting it to another format) has to guess
+            # and can fall back to Latin-1 again, corrupting the same way the
+            # input side did. Declare it explicitly in a <head>.
+            head = root.find('head')
+            if head is None:
+                head = etree.Element('head')
+                root.insert(0, head)
+            meta = etree.SubElement(head, 'meta')
+            meta.set('charset', 'utf-8')
+            head.insert(0, meta)
             with open(output_file, 'wb') as f:
                 f.write(etree.tostring(root, pretty_print=True, method='html', encoding='utf-8'))
         elif self.output_type == 'ods':
