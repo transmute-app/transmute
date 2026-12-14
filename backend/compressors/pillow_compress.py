@@ -4,7 +4,7 @@ import tempfile
 from pathlib import Path
 from typing import Optional
 
-from PIL import Image
+from PIL import Image, PngImagePlugin
 from pillow_heif import HeifImagePlugin
 import pillow_avif  # noqa: F401 — registers AVIF plugin on import
 import pillow_jxl   # noqa: F401 — registers JPEG XL plugin on import
@@ -142,7 +142,8 @@ class PillowCompressor(CompressorInterface):
             img = Image.open(self.input_file)
             img = self._normalize_mode(img, self.media_type)
             save_kwargs = self._build_save_kwargs(self.media_type, compression_level)
-            save_kwargs.update(self._build_multi_frame_kwargs(img, self.media_type))
+            img, frame_kwargs = self._split_frames(img, self.media_type)
+            save_kwargs.update(frame_kwargs)
             img.save(tmp_output, **save_kwargs)
         except Exception as exc:
             if os.path.exists(tmp_output):
@@ -176,27 +177,42 @@ class PillowCompressor(CompressorInterface):
         return img
 
     @staticmethod
-    def _build_multi_frame_kwargs(img: Image.Image, fmt: str) -> dict:
+    def _split_frames(img: Image.Image, fmt: str) -> tuple[Image.Image, dict]:
         """
         Keep every page of a multi-page TIFF and every frame of an animated
         WebP or PNG. Without ``save_all`` Pillow writes only the first one.
+
+        Returns the image to save and the extra save arguments. The frames are
+        passed explicitly through ``append_images``, so an APNG whose first
+        image is a poster (``default_image``) keeps its animation frames.
         """
         n_frames = getattr(img, 'n_frames', 1)
         if fmt not in _MULTI_FRAME_FORMATS or n_frames < 2:
-            return {}
+            return img, {}
 
-        kwargs: dict = {'save_all': True}
+        default_image = fmt == 'png' and bool(img.info.get('default_image'))
+        loop = img.info.get('loop', 0)
+        frames = []
+        durations = []
+        for index in range(n_frames):
+            img.seek(index)
+            # WebP only reports a frame's duration once it is decoded.
+            img.load()
+            frames.append(img.copy())
+            durations.append(img.info.get('duration', 0))
+
+        kwargs: dict = {'save_all': True, 'append_images': frames[1:]}
         if fmt in _ANIMATED_FORMATS:
-            durations = []
-            for index in range(n_frames):
-                img.seek(index)
-                # WebP only reports a frame's duration once it is decoded.
-                img.load()
-                durations.append(img.info.get('duration', 0))
-            img.seek(0)
-            kwargs['duration'] = durations
-            kwargs['loop'] = img.info.get('loop', 0)
-        return kwargs
+            # A poster image is not part of the animation and has no duration.
+            kwargs['duration'] = durations[1:] if default_image else durations
+            kwargs['loop'] = loop
+        if fmt == 'png':
+            # Pillow decodes each APNG frame to the full composited canvas, so
+            # write the canvases as they are instead of blending them again.
+            kwargs['default_image'] = default_image
+            kwargs['blend'] = PngImagePlugin.Blend.OP_SOURCE
+            kwargs['disposal'] = PngImagePlugin.Disposal.OP_NONE
+        return frames[0], kwargs
 
     @staticmethod
     def _build_save_kwargs(fmt: str, level: Optional[str]) -> dict:
