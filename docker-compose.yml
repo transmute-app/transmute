@@ -17,6 +17,8 @@ services:
     #           count: 1
     #           capabilities: [gpu]
     # Optional Intel GPU acceleration (integrated or Arc) for H.264 encoding.
+    # The bundled QSV runtime supports Tiger Lake and newer.
+    # For older Intel GPUs, try VA-API instead.
     # Use qsv (Quick Sync) or vaapi. The container needs the host's render node
     # and the group that owns it; check with `stat -c %g /dev/dri/renderD128`.
     # environment:

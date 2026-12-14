@@ -94,14 +94,18 @@ RUN printf '%s\n' \
 #   needed because the free one only exposes the low-power (VDEnc) H.264
 #   entrypoint, on which QSV's ICQ rate control (-global_quality) fails.
 # - libmfx-gen1.2: oneVPL GPU runtime used by h264_qsv.
+# non-free is enabled only for this step: the original APT sources are
+# restored afterwards so later installs can't pull in non-free packages.
 RUN ARCH="${TARGETARCH:-$(dpkg --print-architecture)}" && \
     if [ "$ARCH" = "amd64" ]; then \
+        cp /etc/apt/sources.list.d/debian.sources /tmp/debian.sources.orig && \
         sed -i 's/^Components: main$/Components: main non-free/' /etc/apt/sources.list.d/debian.sources && \
         apt-get update && \
         apt-get install -y --no-install-recommends \
             intel-media-va-driver-non-free \
-            libmfx-gen1.2 \
-        && rm -rf /var/lib/apt/lists/*; \
+            libmfx-gen1.2 && \
+        mv /tmp/debian.sources.orig /etc/apt/sources.list.d/debian.sources && \
+        rm -rf /var/lib/apt/lists/*; \
     fi
 
 # Inkscape's EPS import extension (ps_input.py) requires numpy and lxml

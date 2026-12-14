@@ -170,6 +170,7 @@ def test_mpeg_output_limits(monkeypatch, safe_path_test_settings, input_type, wi
 @pytest.fixture
 def ffmpeg_env(monkeypatch, tmp_path):
     monkeypatch.delenv("TRANSMUTE_FFMPEG_ACCEL", raising=False)
+    monkeypatch.delenv("TRANSMUTE_FFMPEG_VAAPI_DEVICE", raising=False)
     monkeypatch.setattr(
         "converters.ffmpeg_convert.get_settings",
         lambda: Settings(_env_file=None, data_dir=tmp_path),
