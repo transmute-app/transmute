@@ -13,6 +13,10 @@ export default defineConfig({
     rollupOptions: {
       output: {
         manualChunks(id) {
+          if (id.includes('node_modules/lottie-web/')) {
+            return 'lottie'
+          }
+
           if (id.includes('react-syntax-highlighter')) {
             return 'syntax-highlighter'
           }

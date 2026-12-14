@@ -34,6 +34,7 @@ import batch from 'react-syntax-highlighter/dist/esm/languages/prism/batch'
 import { authFetch as fetch } from '../utils/api'
 import { useTranslation } from 'react-i18next'
 import { getPreviewType } from './previewUtils'
+import TgsPreview from './TgsPreview'
 
 SyntaxHighlighter.registerLanguage('javascript', javascript)
 SyntaxHighlighter.registerLanguage('typescript', typescript)
@@ -591,7 +592,7 @@ function PreviewModal({ fileId, filename, mediaType, onClose }: PreviewModalProp
   }, [url, previewType])
 
   useEffect(() => {
-    if (!previewType || previewType === 'text') return
+    if (!previewType || previewType === 'text' || previewType === 'tgs') return
     setMediaLoading(true)
     let objectUrl: string | null = null
     fetch(url)
@@ -636,6 +637,7 @@ function PreviewModal({ fileId, filename, mediaType, onClose }: PreviewModalProp
 
         {/* Content */}
         <div className="overflow-auto p-6 flex items-center justify-center min-w-[300px] min-h-[200px]">
+          {previewType === 'tgs' && <TgsPreview key={url} url={url} filename={filename} />}
           {previewType === 'image' && (
             mediaLoading
               ? <p className="text-text-muted text-sm">{t('preview.loading')}</p>
