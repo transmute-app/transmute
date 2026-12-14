@@ -1,6 +1,7 @@
 """Supervise one queued attempt without sharing the API's Python interpreter."""
 from __future__ import annotations
 
+from contextlib import contextmanager
 from dataclasses import dataclass
 import json
 import logging
@@ -19,6 +20,34 @@ from job_worker import kill_windows_tree
 
 
 _JOB_PREFIX = ".transmute-job-"
+_LOCAL_JOB_PREFIX = f"{_JOB_PREFIX}local-"
+_LOCAL_TMP = Path("/tmp")  # nosec B108
+
+
+def _local_scratch(work: Path) -> Path | None:
+    # The private job directory doubles as a recovery marker. Its random
+    # name identifies exactly one local directory without scanning /tmp.
+    if work.name.startswith(_LOCAL_JOB_PREFIX):
+        # Use a distinct name even when the configured work root is /tmp.
+        return _LOCAL_TMP / work.name.removeprefix(".")
+    return None
+
+
+@contextmanager
+def _worker_environment(work: Path):
+    """Own the worker's scratch space even when the worker is killed."""
+    env = {**os.environ, "TMPDIR": str(work)}
+    scratch = _local_scratch(work)
+    if scratch is None:
+        yield env
+        return
+
+    scratch.mkdir(mode=0o700)
+    try:
+        env["_TRANSMUTE_LOCAL_TMPDIR"] = str(scratch)
+        yield env
+    finally:
+        shutil.rmtree(scratch)
 
 
 def cleanup_abandoned_jobs(settings) -> None:
@@ -28,6 +57,9 @@ def cleanup_abandoned_jobs(settings) -> None:
             if path.is_symlink() or not path.is_dir():
                 continue
             try:
+                scratch = _local_scratch(path) if root == settings.tmp_dir else None
+                if scratch is not None and not scratch.is_symlink() and scratch.is_dir():
+                    shutil.rmtree(scratch)
                 shutil.rmtree(path)
             except OSError:
                 logging.getLogger(__name__).warning("Could not clean up %s", path, exc_info=True)
@@ -87,11 +119,15 @@ class JobProcess:
     def run(self, kind: str, handler: str, params: dict) -> dict:
         settings = get_settings()
         self._check_active()
+        # Landlock cannot reliably match files on Docker Desktop bind mounts.
+        use_local_tmp = sys.platform == "linux" and handler == "AssimpConverter"
+        prefix = _LOCAL_JOB_PREFIX if use_local_tmp else _JOB_PREFIX
         # Keep staging on the output filesystem so publication is a single rename,
         # even when the temporary directory is mounted on a separate volume.
         with (
-            TemporaryDirectory(dir=settings.tmp_dir, prefix=_JOB_PREFIX) as work,
+            TemporaryDirectory(dir=settings.tmp_dir, prefix=prefix) as work,
             TemporaryDirectory(dir=settings.output_dir, prefix=_JOB_PREFIX) as staging,
+            _worker_environment(Path(work)) as env,
         ):
             request = Path(work) / "request.json"
             request.write_text(json.dumps(dict(kind=kind, handler=handler, params=params)))
@@ -101,7 +137,7 @@ class JobProcess:
                 [sys.executable, str(script), work, staging],
                 stdin=subprocess.PIPE,  # Kept open until exit for the worker's supervisor watch.
                 start_new_session=True,
-                env={**os.environ, "TMPDIR": work},
+                env=env,
             )
             with child.stdin:
                 try:

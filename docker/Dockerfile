@@ -8,7 +8,13 @@ RUN npm ci
 COPY frontend/ .
 RUN npm run build
 
-# Stage 2: Shared by the runtime and extended backend tests
+# Stage 2: Build the TGS encoder natively for both amd64 and arm64.
+FROM rust:1.92.0-slim-bookworm AS sticker-builder
+ADD --checksum=sha256:93c0a2cb9da6fd0a3356bfbad65c324deff9ba64cbaa1eb97af820dacf0abaa5 https://static.crates.io/crates/svg2lottie/svg2lottie-0.1.2.crate /tmp/svg2lottie.crate
+RUN tar -xzf /tmp/svg2lottie.crate && cd svg2lottie-0.1.2 && \
+    cargo build --release --locked && cp target/release/svg2lottie /usr/local/bin/
+
+# Stage 3: Shared by the runtime and extended backend tests
 FROM python:3.13-slim AS backend-deps
 
 # https://github.com/kovidgoyal/calibre/releases
@@ -46,6 +52,7 @@ RUN pip install --no-cache-dir --no-deps --force-reinstall "PyOpenGL==3.1.7"
 # Install additional system dependencies
 RUN apt-get update && \
     apt-get install -y --no-install-recommends \
+    assimp-utils \
     ffmpeg \
     ghostscript \
     inkscape \
@@ -84,6 +91,28 @@ RUN printf '%s\n' \
     'echo "${expected_sha}  ${artifact_path}" | sha256sum -c -' \
     > /usr/local/bin/verify-sha256 && \
     chmod +x /usr/local/bin/verify-sha256
+
+# Intel GPU video encoding for TRANSMUTE_FFMPEG_ACCEL=qsv / vaapi (amd64 only;
+# Intel media drivers are not built for arm64). Debian's ffmpeg already ships
+# h264_qsv and h264_vaapi, but without a VA driver and the oneVPL GPU runtime
+# neither can open the GPU.
+# - intel-media-va-driver-non-free: iHD VA-API driver. The non-free build is
+#   needed because the free one only exposes the low-power (VDEnc) H.264
+#   entrypoint, on which QSV's ICQ rate control (-global_quality) fails.
+# - libmfx-gen1.2: oneVPL GPU runtime used by h264_qsv.
+# non-free is enabled only for this step: the original APT sources are
+# restored afterwards so later installs can't pull in non-free packages.
+RUN ARCH="${TARGETARCH:-$(dpkg --print-architecture)}" && \
+    if [ "$ARCH" = "amd64" ]; then \
+        cp /etc/apt/sources.list.d/debian.sources /tmp/debian.sources.orig && \
+        sed -i 's/^Components: main$/Components: main non-free/' /etc/apt/sources.list.d/debian.sources && \
+        apt-get update && \
+        apt-get install -y --no-install-recommends \
+            intel-media-va-driver-non-free \
+            libmfx-gen1.2 && \
+        mv /tmp/debian.sources.orig /etc/apt/sources.list.d/debian.sources && \
+        rm -rf /var/lib/apt/lists/*; \
+    fi
 
 # Inkscape's EPS import extension (ps_input.py) requires numpy and lxml
 RUN apt-get update && \
@@ -154,7 +183,9 @@ RUN apt-get update && \
     libmagickwand-7.q16-10 \
     && rm -rf /var/lib/apt/lists/*
 
-# Stage 3: Runtime
+COPY --from=sticker-builder /usr/local/bin/svg2lottie /usr/local/bin/
+
+# Stage 4: Runtime
 FROM backend-deps AS runtime
 
 ARG BUILD_VERSION="dev"

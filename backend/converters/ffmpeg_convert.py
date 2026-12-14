@@ -79,7 +79,7 @@ class FFmpegConverter(ConverterInterface):
     }
     supported_input_formats: set = video_formats | audio_formats
     supported_output_formats: set = (video_formats | audio_formats) - _decode_only_formats
-    _nvenc_h264_outputs = {'mp4', 'mov', 'm4v', 'mkv', 'avi', 'ts', 'f4v', 'flv'} | _mobile_formats | _m2ts_formats
+    _hw_h264_outputs = {'mp4', 'mov', 'm4v', 'mkv', 'avi', 'ts', 'f4v', 'flv'} | _mobile_formats | _m2ts_formats
     # FFmpeg's native codec decoders retain stream timing and color metadata
     # while NVDEC supplies CUDA frames directly to the encoder.
     _nvdec_codecs = {'av1', 'h264', 'hevc', 'mjpeg', 'mpeg1video', 'mpeg2video',
@@ -503,11 +503,24 @@ class FFmpegConverter(ConverterInterface):
             output_args.append('-vn')
 
         # Add quality settings for video formats using CRF/preset (libx264-based)
-        use_nvenc = self.output_type in self._nvenc_h264_outputs and get_settings().ffmpeg_accel == 'nvidia'
+        accel_mode = get_settings().ffmpeg_accel
+        use_nvenc = self.output_type in self._hw_h264_outputs and accel_mode == 'nvidia'
+        use_qsv = self.output_type in self._hw_h264_outputs and accel_mode == 'qsv'
+        use_vaapi = self.output_type in self._hw_h264_outputs and accel_mode == 'vaapi'
         if use_nvenc:
             # NVENC uses a target quality in VBR mode. Leave bitrate uncapped.
             cq = {'high': '18', 'low': '28'}.get(quality, '23')
             output_args.extend(['-c:v', 'h264_nvenc', '-rc', 'vbr', '-cq', cq, '-b:v', '0'])
+        elif use_qsv:
+            q = {'high': '18', 'low': '28'}.get(quality, '23')
+            output_args.extend(['-c:v', 'h264_qsv', '-global_quality', q])
+        elif use_vaapi:
+            # Constant QP on the same 18/23/28 scale as QSV/NVENC.
+            q ={'high': '18', 'low': '28'}.get(quality, '23')
+            output_args.extend(['-c:v', 'h264_vaapi', '-qp', q])
+            # VAAPI encoders only accept hardware surfaces, so open the
+            # device here and upload software frames with hwupload below.
+            input_args.extend(['-vaapi_device', get_settings().ffmpeg_vaapi_device])
         elif quality and self.output_type in self._quality_crf_video_formats:
             if quality == 'high':
                 output_args.extend(['-crf', '18', '-preset', 'slow'])
@@ -554,19 +567,38 @@ class FFmpegConverter(ConverterInterface):
                 video_filters.append('fps=10,scale=320:-1:flags=lanczos')
             output_args.extend(['-plays', '0'])  # loop infinitely for GIF/APNG
 
-        # FLI/FLC files can have non-standard framerates (e.g. 14 fps) that
-        # strict codecs like mpeg1video reject.  Force 25 fps output which is
-        # universally accepted by all video codecs.
-        _flic_formats = {'fli', 'flc'}
-        if self.input_type in _flic_formats:
+        # GIF frame delays can yield rates such as 10 or 12.5 fps, which
+        # MPEG-1 rejects. Keep the existing FLI/FLC fallback for all outputs.
+        if self.input_type in {'fli', 'flc'} or (self.input_type == 'gif' and self.output_type == 'mpeg'):
             output_args.extend(['-r', '25'])
+
+        if self.output_type == 'mpeg':
+            # MPEG-1 has 12-bit dimensions. Leave room for even padding below
+            # and preserve the aspect ratio without upscaling smaller inputs.
+            video_filters.append("scale='min(4094,iw)':'min(4094,ih)':force_original_aspect_ratio=decrease")
+            # Oversized frames can still overflow the muxer's default buffer
+            # after scaling. Avoid imposing a bitrate limit on ordinary inputs.
+            if any(
+                isinstance(dimension, int) and dimension > 4094
+                for stream in probe_data.get('streams', [])
+                for dimension in (stream.get('width'), stream.get('height'))
+            ):
+                output_args.extend(['-bufsize:v', '10M', '-maxrate:v', '50M'])
 
         # Most video codecs/containers cannot handle RGBA input (e.g. from
         # APNG).  Force yuv420p so the alpha channel is stripped before encoding.
         # Animated image outputs that natively support transparency are excluded.
         _alpha_safe_formats = {'apng', 'gif', 'webp'}
         if self.output_type in (self.video_formats - _alpha_safe_formats):
-            frame_args.extend(['-pix_fmt', 'yuv420p'])
+            if use_qsv:
+                # h264_qsv takes nv12 (8-bit 4:2:0, same as yuv420p with
+                # interleaved chroma); yuv420p is rejected with a warning and
+                # silently swapped, so ask for nv12 directly.
+                frame_args.extend(['-pix_fmt', 'nv12'])
+            elif not use_vaapi:
+                # VAAPI receives nv12 hardware surfaces from hwupload below;
+                # forcing software yuv420p frames would defeat the upload.
+                frame_args.extend(['-pix_fmt', 'yuv420p'])
             # yuv420p uses 4:2:0 chroma subsampling, which requires both
             # dimensions to be even; encoders like libx264 abort with
             # "height not divisible by 2" otherwise.  Odd-dimension sources are
@@ -575,13 +607,18 @@ class FFmpegConverter(ConverterInterface):
             # one-pixel border.
             video_filters.append('pad=ceil(iw/2)*2:ceil(ih/2)*2')
 
+        if use_vaapi:
+            # Convert to nv12 and upload to VAAPI surfaces after the software
+            # filters (pad/scale); the encoder rejects software frames.
+            video_filters.append('format=nv12,hwupload')
+
         if video_filters:
             frame_args.extend(['-vf', ','.join(video_filters)])
 
         # 3GP/3G2 default to H.263 video (limited to specific small resolutions)
         # and amr_nb audio (requires libopencore-amrnb, not in standard FFmpeg builds).
         # Force H.264 + AAC instead, which modern 3GP (3GPP Release 5+) fully supports.
-        if not use_nvenc and self.output_type in self._mobile_formats | self._m2ts_formats:
+        if (not use_nvenc and not use_qsv and not use_vaapi) and self.output_type in self._mobile_formats | self._m2ts_formats:
             output_args.extend(['-c:v', 'libx264'])
         if self.output_type in self._mobile_formats:
             output_args.extend(['-c:a', 'aac'])

@@ -41,6 +41,7 @@ export interface FileTableRow {
   compressionLevels?: string[]
   status?: 'pending' | 'failed'
   statusMessage?: string
+  fallbackFormat?: string
   jobStatus?: JobStatus
   selectable?: boolean
   onFormatChange?: (format: string) => void
@@ -203,6 +204,10 @@ function FileTable({
     : rows.some(r => r.jobType !== 'compression' && r.conversion?.quality)
   const hasAnyStatus = rows.some(r => r.jobStatus)
   const showStatusColumn = showStatus && hasAnyStatus
+  const stickerDescriptions = {
+    tgs: t('table.tgsDescription'),
+    'telegram-webm': t('table.telegramWebmDescription'),
+  }
 
   const buildQualityDescriptions = (qualities: string[] | undefined) => {
     if (!qualities || qualities.length === 0) return undefined
@@ -286,6 +291,7 @@ function FileTable({
                     onChange={onBulkFormatChange}
                     placeholder={t('table.all')}
                     title={t('table.setFormatAll')}
+                    descriptions={stickerDescriptions}
                     disabled={converting}
                     hasSearch={true}
                   />
@@ -386,6 +392,9 @@ function FileTable({
                       </div>
                     )
                   })()}
+                  {isPending && row.status === 'pending' && row.selectedFormat === 'tgs' && (
+                    <p className="mt-1 text-xs text-text-muted">{stickerDescriptions.tgs}</p>
+                  )}
                   {row.status === 'failed' && (
                     <div className="mt-1">
                       <span className="inline-block text-[0.65rem] font-semibold uppercase tracking-wide bg-primary/20 px-2 py-0.5 rounded text-primary-light">
@@ -395,6 +404,16 @@ function FileTable({
                         <p className="mt-1 text-xs text-primary-light/90 break-words" title={row.statusMessage}>
                           {row.statusMessage}
                         </p>
+                      )}
+                      {row.selectedFormat === 'tgs' && row.fallbackFormat === 'telegram-webm'
+                        && row.file.compatible_formats?.['telegram-webm'] && row.onFormatChange && (
+                        <button
+                          type="button"
+                          className="mt-1 text-xs text-primary-light underline"
+                          onClick={() => row.onFormatChange?.('telegram-webm')}
+                        >
+                          {t('table.selectTelegramWebm')}
+                        </button>
                       )}
                     </div>
                   )}
@@ -429,6 +448,7 @@ function FileTable({
                       <FormatDropdown
                         value={row.selectedFormat || ''}
                         formats={Object.keys(row.file.compatible_formats!)}
+                        descriptions={stickerDescriptions}
                         onChange={(format) => row.onFormatChange!(format)}
                         title={`${row.file.media_type} → ${row.selectedFormat || ''}`}
                         hasSearch={true}

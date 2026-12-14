@@ -159,7 +159,9 @@ def prepare_conversion(
     validate_safe_path(source_metadata["storage_path"], raise_exception=True)
 
     input_format = source_metadata["media_type"]
-    output_extension = f".{media_type_extensions.get(output_format, output_format)}"
+    # Keep the preset on the job for retries, but store/download a normal WebM.
+    media_type = "webm" if output_format == "telegram-webm" else output_format
+    output_extension = f".{media_type_extensions.get(media_type, media_type)}"
     converted_id = str(uuid.uuid4())
 
     converter: ConverterInterface = converter_type(
@@ -188,7 +190,7 @@ def prepare_conversion(
             Path(output_files[0]),
             Path(f"{converted_dir}/{converted_id}{output_extension}"),
         )
-        final_media_type = output_format
+        final_media_type = media_type
         final_extension = output_extension
     else:
         # Multiple output files (e.g. multi-page PDF -> image). Package them

@@ -23,6 +23,7 @@ class ConversionJobResponse(BaseModel):
     user_id: str = Field(..., description="Owning user UUID")
     source_file_id: str = Field(..., description="Source file ID being converted")
     output_format: str = Field(..., description="Target output format")
+    fallback_format: Optional[str] = Field(None, description="Alternative format available after a failed conversion")
     quality: Optional[str] = Field(None, description="Quality option used, if any")
     status: ConversionJobStatus = Field(..., description="Current job status")
     progress: Optional[int] = Field(None, description="0-100 progress hint when available")

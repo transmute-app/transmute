@@ -60,6 +60,7 @@ interface PendingFile {
   selectedCompressionLevel?: string
   status: 'pending' | 'queued' | 'running' | 'failed'
   errorMessage?: string
+  fallbackFormat?: string
 }
 
 interface CompletedConversion {
@@ -313,8 +314,10 @@ function Converter() {
     const sortedFormats = file.compatible_formats ? Object.keys(file.compatible_formats).sort() : []
     const inputExt = file.extension?.replace(/^\./, '') || file.media_type || ''
     const normalizedExt = preferences.aliases[inputExt] || inputExt
-    const preferred = preferences.defaults[normalizedExt] || preferences.defaults[inputExt]
-    const selectedFormat = (preferred && sortedFormats.includes(preferred)) ? preferred : sortedFormats[0] || ''
+    const extensionDefault = preferences.defaults[normalizedExt] || preferences.defaults[inputExt]
+    const webVideoDefault = file.media_type === 'webvideo' ? preferences.defaults.webvideo : undefined
+    const selectedFormat = [webVideoDefault, extensionDefault]
+      .find(format => format && sortedFormats.includes(format)) || sortedFormats[0] || ''
     const qualities = (selectedFormat && file.compatible_formats?.[selectedFormat]) || []
     const dq = defaultQualities[selectedFormat]
     const selectedQuality = qualities.length > 0
@@ -605,7 +608,7 @@ function Converter() {
         const selectedQuality = qualities.length > 0
           ? (dq && qualities.includes(dq) ? dq : (qualities.includes('medium') ? 'medium' : undefined))
           : undefined
-        return { ...pf, selectedFormat: format, selectedQuality, status: 'pending', errorMessage: undefined }
+        return { ...pf, selectedFormat: format, selectedQuality, status: 'pending', errorMessage: undefined, fallbackFormat: undefined }
       })
     )
   }
@@ -626,10 +629,20 @@ function Converter() {
     )
   }
 
-  const handleDelete = async (fileId: string, isPending: boolean) => {
+  const handleDelete = async (
+    fileId: string,
+    isPending: boolean,
+    completed?: { outputId: string; mode: ConversionMode },
+  ) => {
     setDeletingId(fileId)
     try {
-      const response = await fetch(`/api/files/${fileId}`, { method: 'DELETE' })
+      // A completed result's trash icon deletes its output, not the original
+      // upload: /api/files/{id} removes the upload, which stays available
+      // (and reusable) for the Keep Original Files setting.
+      const url = isPending
+        ? `/api/files/${fileId}`
+        : `/api/${completed!.mode === 'compress' ? 'compressions' : 'conversions'}/${completed!.outputId}`
+      const response = await fetch(url, { method: 'DELETE' })
       if (!response.ok) throw new Error(t('converter.deleteFailed'))
 
       if (isPending) {
@@ -664,7 +677,7 @@ function Converter() {
     setPendingFiles((prev) =>
       prev.map((pf) =>
         fileIdsToProcess.has(pf.file.id)
-          ? { ...pf, status: 'pending', errorMessage: undefined }
+          ? { ...pf, status: 'pending', errorMessage: undefined, fallbackFormat: undefined }
           : pf
       )
     )
@@ -845,11 +858,12 @@ function Converter() {
             throw new Error('not found')
           }
         } catch {
-          const ext = convJob.output_format.startsWith('.') ? convJob.output_format : `.${convJob.output_format}`
+          const format = convJob.output_format === 'telegram-webm' ? 'webm' : convJob.output_format
+          const ext = format.startsWith('.') ? format : `.${format}`
           conversion = {
             id: convJob.output_file_id!,
             original_filename: sourceFile.original_filename,
-            media_type: convJob.output_format,
+            media_type: format,
             extension: ext,
             size_bytes: 0,
             created_at: convJob.completed_at || new Date().toISOString(),
@@ -868,9 +882,10 @@ function Converter() {
     }
 
     if (job.status === 'failed') {
+      const fallbackFormat = 'fallback_format' in job ? job.fallback_format ?? undefined : undefined
       setPendingFiles(prev => prev.map(p =>
         p.file.id === sourceId
-          ? { ...p, status: 'failed', errorMessage: job.error_message || t('table.statusLabel.failed') }
+          ? { ...p, status: 'failed', fallbackFormat, errorMessage: job.error_message || t('table.statusLabel.failed') }
           : p
       ))
       return
@@ -1024,7 +1039,7 @@ function Converter() {
         const selectedQuality = qualities.length > 0
           ? (dq && qualities.includes(dq) ? dq : (qualities.includes('medium') ? 'medium' : undefined))
           : undefined
-        return { ...pf, selectedFormat: format, selectedQuality, status: 'pending', errorMessage: undefined }
+        return { ...pf, selectedFormat: format, selectedQuality, status: 'pending', errorMessage: undefined, fallbackFormat: undefined }
       })
     )
   }
@@ -1335,6 +1350,7 @@ function Converter() {
                   compressionLevels: pf.mode === 'compress' ? compressionLevelsForFile(pf.file) : undefined,
                   status: pf.status === 'failed' ? 'failed' : 'pending',
                   statusMessage: pf.errorMessage,
+                  fallbackFormat: pf.fallbackFormat,
                   jobStatus: isSubmittedPendingFile(pf.status) ? pf.status : undefined,
                   onFormatChange: pf.mode === 'convert' && isReadyPendingFile(pf.status) ? (format: string) => handleFormatChange(pf.file.id, format) : undefined,
                   onQualityChange: pf.mode === 'convert' && isReadyPendingFile(pf.status) ? (quality: string) => handleQualityChange(pf.file.id, quality) : undefined,
@@ -1399,7 +1415,7 @@ function Converter() {
                 conversion: cc.conversion,
                 jobType: cc.mode === 'compress' ? 'compression' : 'conversion',
                 onDownload: () => handleDownload(cc.conversion),
-                onDelete: () => handleDelete(cc.file.id, false),
+                onDelete: () => handleDelete(cc.file.id, false, { outputId: cc.conversion.id, mode: cc.mode }),
                 onPreview: isPreviewable(cc.conversion.media_type) ? () => { const name = cc.file.original_filename || 'download'; const base = stripExtension(name); setPreviewFile({ id: cc.conversion.id, filename: base + (cc.conversion.extension || ''), mediaType: cc.conversion.media_type }) } : undefined,
                 isDeleting: deletingId === cc.file.id,
                 isDownloading: downloadingId === cc.conversion.id,

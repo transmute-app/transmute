@@ -1,0 +1,86 @@
+<?xml version="1.0" encoding="UTF-8" standalone="no" ?>
+<COLLADA xmlns="http://www.collada.org/2005/11/COLLADASchema" version="1.4.1">
+  <asset>
+    <contributor>
+      <author>Assimp</author>
+      <authoring_tool>Assimp Exporter</authoring_tool>
+    </contributor>
+    <created>2026-12-13T16:55:34</created>
+    <modified>2026-12-13T16:55:34</modified>
+    <unit name="meter" meter="1" />
+    <up_axis>Y_UP</up_axis>
+  </asset>
+  <library_images>
+  </library_images>
+  <library_effects>
+    <effect id="Teal-fx" name="Teal">
+      <profile_COMMON>
+        <technique sid="standard">
+          <phong>
+            <emission>
+              <color sid="emission">0   0   0   1</color>
+            </emission>
+            <diffuse>
+              <color sid="diffuse">0.100000001   0.699999988   0.600000024   1</color>
+            </diffuse>
+            <specular>
+              <color sid="specular">0.200000003   0.200000003   0.200000003   1</color>
+            </specular>
+            <shininess>
+              <float sid="shininess">8</float>
+            </shininess>
+          </phong>
+        </technique>
+      </profile_COMMON>
+    </effect>
+  </library_effects>
+  <library_materials>
+    <material id="Teal" name="Teal">
+      <instance_effect url="#Teal-fx"/>
+    </material>
+  </library_materials>
+  <library_geometries>
+    <geometry id="Transmute_1" name="Transmute" >
+      <mesh>
+        <source id="Transmute_1-positions" name="Transmute_1-positions">
+          <float_array id="Transmute_1-positions-array" count="54"> -1 0 1 1 0 1 1 0 -1 -1 0 1 1 0 -1 -1 0 -1 -1 0 1 0 1.5 -0 1 0 1 1 0 1 0 1.5 -0 1 0 -1 1 0 -1 0 1.5 -0 -1 0 -1 -1 0 -1 0 1.5 -0 -1 0 1 </float_array>
+          <technique_common>
+            <accessor count="18" offset="0" source="#Transmute_1-positions-array" stride="3">
+              <param name="X" type="float" />
+              <param name="Y" type="float" />
+              <param name="Z" type="float" />
+            </accessor>
+          </technique_common>
+        </source>
+        <vertices id="Transmute_1-vertices">
+          <input semantic="POSITION" source="#Transmute_1-positions" />
+        </vertices>
+        <polylist count="6" material="defaultMaterial">
+          <input offset="0" semantic="VERTEX" source="#Transmute_1-vertices" />
+          <vcount>3 3 3 3 3 3 </vcount>
+          <p>2 1 0 5 4 3 8 7 6 11 10 9 14 13 12 17 16 15 </p>
+        </polylist>
+      </mesh>
+    </geometry>
+  </library_geometries>
+  <library_controllers>
+  </library_controllers>
+  <library_visual_scenes>
+    <visual_scene id="Scene" name="Scene">
+      <node id="Transmute" name="Transmute" type="NODE">
+        <matrix sid="matrix">1 0 0 0 0 1 0 0 0 0 1 0 0 0 0 1</matrix>
+        <instance_geometry url="#Transmute_1">
+          <bind_material>
+            <technique_common>
+              <instance_material symbol="defaultMaterial" target="#Teal">
+              </instance_material>
+            </technique_common>
+          </bind_material>
+        </instance_geometry>
+      </node>
+    </visual_scene>
+  </library_visual_scenes>
+  <scene>
+    <instance_visual_scene url="#Scene" />
+  </scene>
+</COLLADA>

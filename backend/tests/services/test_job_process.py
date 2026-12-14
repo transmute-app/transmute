@@ -84,6 +84,62 @@ def test_interrupted_process_is_reaped_without_publishing(settings, monkeypatch,
     runner.db.close()
 
 
+@pytest.mark.skipif(sys.platform != "linux", reason="Assimp uses local scratch on Linux")
+@pytest.mark.parametrize("reason", ["cancel", "shutdown"])
+def test_assimp_scratch_is_reaped_after_forced_stop(settings, monkeypatch, tmp_path, reason):
+    local = tmp_path / "local"
+    local.mkdir()
+    monkeypatch.setattr("services.job_process._LOCAL_TMP", local)
+    source = settings.upload_dir / f"{uuid4()}.x"
+    source.write_bytes(b"model")
+    runner = claim(ConversionJobDB())
+    runner.shutdown = Event()
+    popen = subprocess.Popen
+    # Run the real converter up to the external command. A killed worker
+    # cannot run its own TemporaryDirectory cleanup.
+    worker = """
+import sys, time
+from pathlib import Path
+from converters import assimp_convert
+from job_worker import prepare
+
+def pause_export(work):
+    (work / 'output.fbx').write_bytes(b'partial')
+    print(work, flush=True)
+    time.sleep(15)
+
+assimp_convert._assimp_command = pause_export
+prepare(Path(sys.argv[1]), Path(sys.argv[2]))
+"""
+
+    def launch(command, **kwargs):
+        child = popen(
+            [sys.executable, "-c", worker, *command[2:]], cwd=Path(__file__).parents[2],
+            stdout=subprocess.PIPE, text=True, **kwargs,
+        )
+        scratch = Path(child.stdout.readline().strip())
+        assert scratch.is_relative_to(local)
+        assert (scratch / "input.x").read_bytes() == b"model"
+        assert (scratch / "output.fbx").read_bytes() == b"partial"
+        if reason == "cancel":
+            assert runner.db.cancel_job("job", "owner")
+        else:
+            runner.shutdown.set()
+        return child
+
+    monkeypatch.setattr(subprocess, "Popen", launch)
+    with pytest.raises(JobCancelled if reason == "cancel" else JobProcessError):
+        runner.run("conversion", "AssimpConverter", {
+            "source_metadata": {"media_type": "x", "storage_path": str(source)},
+            "user_id": "owner", "output_format": "fbx", "quality": None,
+        })
+    assert not list(local.iterdir())
+    assert not list(settings.tmp_dir.iterdir())
+    assert not list(settings.output_dir.iterdir())
+    assert source.read_bytes() == b"model"
+    runner.db.close()
+
+
 def test_kill_group_stops_worker_and_helper():
     # The helper holds the stdout pipe open until it exits, even if the worker dies.
     helper = "import time; print('ready', flush=True); time.sleep(10)"
@@ -129,6 +185,23 @@ def test_startup_removes_only_worker_directories(settings):
         assert sorted(p.name for p in root.iterdir()) == ["other", "published.docx"]
 
 
+def test_startup_only_removes_local_scratch_with_a_matching_job(settings, monkeypatch, tmp_path):
+    local = tmp_path / "local"
+    local.mkdir()
+    monkeypatch.setattr("services.job_process._LOCAL_TMP", local)
+    (settings.tmp_dir / ".transmute-job-local-abandoned").mkdir()
+    abandoned = local / "transmute-job-local-abandoned"
+    abandoned.mkdir()
+    (abandoned / "partial.fbx").write_bytes(b"partial")
+    unrelated = local / "transmute-job-local-other"
+    unrelated.mkdir()
+
+    cleanup_abandoned_jobs(settings)
+
+    assert list(local.iterdir()) == [unrelated]
+    assert not list(settings.tmp_dir.iterdir())
+
+
 def test_windows_cleanup_targets_worker_tree(monkeypatch, tmp_path):
     monkeypatch.setenv("SystemRoot", str(tmp_path))
     run = Mock()
@@ -163,3 +236,29 @@ def test_windows_cleanup_skips_exited_worker(monkeypatch):
     _kill_windows_tree(child)
     run.assert_not_called()
     child.kill.assert_not_called()
+
+
+@pytest.mark.parametrize("target,handler,extension", [
+    ("tgs", "TGSExportConverter", "tgs"),
+    ("telegram-webm", "TelegramWebMConverter", "webm"),
+])
+def test_sticker_job_publishes_real_file_type(settings, target, handler, extension):
+    import converters
+
+    if not getattr(converters, handler).can_register():
+        pytest.skip("Native sticker dependencies are unavailable")
+    path = settings.upload_dir / f"{uuid4()}.png"
+    Image.new("RGB", (128, 64), "blue").save(path)
+    params = {
+        "source_metadata": {"media_type": "png", "storage_path": str(path)},
+        "user_id": "owner", "output_format": target, "quality": None,
+    }
+    runner = claim(ConversionJobDB())
+    try:
+        result = runner.run("conversion", handler, params)
+        assert result["media_type"] == extension
+        assert result["extension"] == f".{extension}"
+        assert Path(result["storage_path"]).suffix == f".{extension}"
+        assert path.exists()
+    finally:
+        runner.db.close()
