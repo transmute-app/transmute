@@ -50,11 +50,17 @@
     "username": "İstifadəçi adı",
     "password": "Şifrə",
     "newPassword": "Yeni şifrə",
+    "currentPassword": "Cari şifrə",
     "email": "E-poçt",
     "fullName": "Tam adı",
     "role": "Rol"
   },
   "account": {
+    "linkSso": "SSO-nu əlaqələndir",
+    "confirmSso": "{{account}} hesabını bu Transmute hesabı ilə əlaqələndirmək üçün yerli parolunuzu təsdiqləyin.",
+    "changeSso": "Başqa hesab seç",
+    "ssoLinked": "{{provider}} ilə daxil ola bilərsiniz.",
+    "linkSsoHint": "Paroldan istifadə edirsiniz? Əvvəlcə yerli hesaba daxil olun, sonra Hesabım bölməsində SSO-nu əlaqələndirin.",
     "title": "Hesabım",
     "signedInAs": "<strong>{{role}}</strong> kimi daxil olmusunuz",
     "signedInAsRole": "Daxil olub:",
@@ -64,6 +70,8 @@
     "updateFailed": "Hesabı yeniləmək mümkün olmadı",
     "passwordHint": "Dəyişdirilirsə, min. 8 simvol.",
     "passwordPlaceholder": "Cari şifrəni saxlamaq üçün boş qoyun",
+    "currentPasswordPlaceholder": "Cari şifrənizi daxil edin",
+    "currentPasswordHint": "Şifrənizi dəyişmək üçün tələb olunur.",
     "role": "Rol:"
   },
   "apiKeys": {
@@ -128,6 +136,12 @@
     "loadFailed": "Faylları yükləmək mümkün olmadı",
     "fetchFailed": "Faylları əldə etmək mümkün olmadı",
     "deleteFailed": "Silmək mümkün olmadı"
+  },
+  "pagination": {
+    "label": "Səhifələmə",
+    "previous": "Əvvəlki",
+    "next": "Növbəti",
+    "pageOf": "Səhifə {{page}} / {{total}}"
   },
   "history": {
     "title": "Tapşırıqlar",
@@ -218,6 +232,7 @@
     "clearUploads": "Yükləmələri təmizlə",
     "clearUploadsDescription": "Bütün yüklənmiş faylları silin",
     "clearFiles": "Faylları təmizlə",
+    "guestDefaultFormats": "Qonaqlar üçün standart formatlar",
     "defaultFormats": "Standart formatlar",
     "defaultFormatsDescription": "Müəyyən giriş fayl növləri üçün standart çıxış formatlarını təyin edin. Bunlar yenə də hər fayl üçün fərdi olaraq dəyişdirilə bilər.",
     "allFormatsConfigured": "Bütün mövcud giriş formatları üçün standart ayarlar quraşdırılıb.",
@@ -333,6 +348,9 @@
     "compressionLevel": "Sıxışdırma səviyyəsi",
     "compressionLevelPlaceholder": "Sıxışdırma səviyyəsi",
     "all": "Hamısı",
+    "tgsDescription": "Eksperimental Telegram stikeri. Maksimum 3 saniyə. Detallar və hərəkət sadələşdirilə bilər.",
+    "telegramWebmDescription": "Telegram video stikeri. Maksimum 3 saniyə, səssiz.",
+    "selectTelegramWebm": "Telegram WebM seç",
     "qualityDescriptions": {
       "low": "Daha kiçik fayl ölçüsü, sürətli çevirmə, aşağı keyfiyyət",
       "medium": "Orta fayl ölçüsü, orta çevirmə sürəti, qənaətbəxş keyfiyyət",
@@ -360,6 +378,9 @@
     "fullscreen": "Tam ekran",
     "unsupported": "Bu fayl növü üçün ön baxış mövcud deyil.",
     "loading": "Yüklənir...",
+    "play": "Oynat",
+    "pause": "Fasilə ver",
+    "failedSticker": "Bu TGS stikerinə ön baxış mümkün olmadı.",
     "failedImage": "Şəkil ön baxışını yükləmək mümkün olmadı.",
     "failedVideo": "Video ön baxışını yükləmək mümkün olmadı.",
     "failedAudio": "Audio ön baxışını yükləmək mümkün olmadı.",

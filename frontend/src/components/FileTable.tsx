@@ -41,6 +41,7 @@ export interface FileTableRow {
   compressionLevels?: string[]
   status?: 'pending' | 'failed'
   statusMessage?: string
+  fallbackFormat?: string
   jobStatus?: JobStatus
   selectable?: boolean
   onFormatChange?: (format: string) => void
@@ -77,10 +78,18 @@ interface FileTableProps {
   onBulkCompressionLevelChange?: (level: string) => void
   /** Overrides the header label of the type/format column (e.g. for compress mode). */
   typeColumnLabel?: string
+  /**
+   * Controlled sorting. When `onSortChange` is given the table does not sort the
+   * rows itself: the parent supplies them already sorted (for example from a
+   * paginated API), and `sortColumn` / `sortDirection` only drive the header icons.
+   */
+  sortColumn?: SortColumn
+  sortDirection?: SortDirection
+  onSortChange?: (column: SortColumn, direction: SortDirection) => void
 }
 
-type SortColumn = 'filename' | 'type' | 'size' | 'date'
-type SortDirection = 'asc' | 'desc'
+export type SortColumn = 'filename' | 'type' | 'size' | 'date'
+export type SortDirection = 'asc' | 'desc'
 
 /** Logical ordering for compression-level presets (weakest → strongest). */
 const COMPRESSION_LEVEL_ORDER: Record<string, number> = { light: 0, balanced: 1, max: 2 }
@@ -119,21 +128,31 @@ function FileTable({
   onBulkQualityChange,
   onBulkCompressionLevelChange,
   typeColumnLabel,
+  sortColumn: controlledSortColumn,
+  sortDirection: controlledSortDirection,
+  onSortChange,
 }: FileTableProps) {
-  const [sortColumn, setSortColumn] = useState<SortColumn>('date')
-  const [sortDirection, setSortDirection] = useState<SortDirection>('desc')
+  const [localSortColumn, setLocalSortColumn] = useState<SortColumn>('date')
+  const [localSortDirection, setLocalSortDirection] = useState<SortDirection>('desc')
   const { t } = useTranslation()
 
+  const isControlledSort = onSortChange !== undefined
+  const sortColumn = isControlledSort ? (controlledSortColumn ?? 'date') : localSortColumn
+  const sortDirection = isControlledSort ? (controlledSortDirection ?? 'desc') : localSortDirection
+
   const handleSort = (column: SortColumn) => {
-    if (sortColumn === column) {
-      setSortDirection(prev => (prev === 'asc' ? 'desc' : 'asc'))
-    } else {
-      setSortColumn(column)
-      setSortDirection(column === 'date' ? 'desc' : 'asc')
+    const nextDirection: SortDirection = sortColumn === column
+      ? (sortDirection === 'asc' ? 'desc' : 'asc')
+      : (column === 'date' ? 'desc' : 'asc')
+    if (onSortChange) {
+      onSortChange(column, nextDirection)
+      return
     }
+    setLocalSortColumn(column)
+    setLocalSortDirection(nextDirection)
   }
 
-  const sortedRows = [...rows].sort((a, b) => {
+  const sortedRows = isControlledSort ? rows : [...rows].sort((a, b) => {
     let cmp = 0
     switch (sortColumn) {
       case 'filename':
@@ -169,7 +188,8 @@ function FileTable({
       : <FaSortDown className="inline ml-1 text-[0.6rem]" />
   }
 
-  const allSelected = rows.length > 0 && selectedIds?.size === rows.length
+  const selectableRows = rows.filter(row => row.selectable !== false)
+  const allSelected = selectableRows.length > 0 && selectableRows.every(row => selectedIds?.has(row.id))
 
   const getDisplayFilename = (row: FileTableRow) => {
     const name = row.file.original_filename || 'download'
@@ -184,6 +204,10 @@ function FileTable({
     : rows.some(r => r.jobType !== 'compression' && r.conversion?.quality)
   const hasAnyStatus = rows.some(r => r.jobStatus)
   const showStatusColumn = showStatus && hasAnyStatus
+  const stickerDescriptions = {
+    tgs: t('table.tgsDescription'),
+    'telegram-webm': t('table.telegramWebmDescription'),
+  }
 
   const buildQualityDescriptions = (qualities: string[] | undefined) => {
     if (!qualities || qualities.length === 0) return undefined
@@ -267,7 +291,9 @@ function FileTable({
                     onChange={onBulkFormatChange}
                     placeholder={t('table.all')}
                     title={t('table.setFormatAll')}
+                    descriptions={stickerDescriptions}
                     disabled={converting}
+                    hasSearch={true}
                   />
                 ) : null}
               </div>
@@ -366,6 +392,9 @@ function FileTable({
                       </div>
                     )
                   })()}
+                  {isPending && row.status === 'pending' && row.selectedFormat === 'tgs' && (
+                    <p className="mt-1 text-xs text-text-muted">{stickerDescriptions.tgs}</p>
+                  )}
                   {row.status === 'failed' && (
                     <div className="mt-1">
                       <span className="inline-block text-[0.65rem] font-semibold uppercase tracking-wide bg-primary/20 px-2 py-0.5 rounded text-primary-light">
@@ -375,6 +404,16 @@ function FileTable({
                         <p className="mt-1 text-xs text-primary-light/90 break-words" title={row.statusMessage}>
                           {row.statusMessage}
                         </p>
+                      )}
+                      {row.selectedFormat === 'tgs' && row.fallbackFormat === 'telegram-webm'
+                        && row.file.compatible_formats?.['telegram-webm'] && row.onFormatChange && (
+                        <button
+                          type="button"
+                          className="mt-1 text-xs text-primary-light underline"
+                          onClick={() => row.onFormatChange?.('telegram-webm')}
+                        >
+                          {t('table.selectTelegramWebm')}
+                        </button>
                       )}
                     </div>
                   )}
@@ -409,8 +448,10 @@ function FileTable({
                       <FormatDropdown
                         value={row.selectedFormat || ''}
                         formats={Object.keys(row.file.compatible_formats!)}
+                        descriptions={stickerDescriptions}
                         onChange={(format) => row.onFormatChange!(format)}
                         title={`${row.file.media_type} → ${row.selectedFormat || ''}`}
+                        hasSearch={true}
                       />
                     ) : (
                       <span

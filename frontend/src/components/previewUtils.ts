@@ -14,10 +14,11 @@ const PREVIEWABLE_TEXT = new Set([
   'rst', 'tex', 'tsv', 'diff', 'patch', 'toon', 'jsonl'
 ])
 
-export type PreviewType = 'image' | 'video' | 'audio' | 'pdf' | 'text' | null
+export type PreviewType = 'image' | 'video' | 'audio' | 'pdf' | 'text' | 'tgs' | null
 
 export function getPreviewType(mediaType: string): PreviewType {
   const mt = mediaType.toLowerCase()
+  if (mt === 'tgs') return 'tgs'
   if (PREVIEWABLE_IMAGE.has(mt)) return 'image'
   if (PREVIEWABLE_VIDEO.has(mt)) return 'video'
   if (PREVIEWABLE_AUDIO.has(mt)) return 'audio'

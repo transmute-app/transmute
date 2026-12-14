@@ -1,7 +1,6 @@
 import os
 import shutil
 import fitz  # PyMuPDF
-import pymupdf4llm
 import markdown
 from io import BytesIO
 from pathlib import Path
@@ -13,6 +12,9 @@ import pillow_avif  # noqa: F401 — registers AVIF plugin on import
 import pillow_jxl   # noqa: F401 — registers JPEG XL plugin on import
 
 from .converter_interface import ConverterInterface
+from core.pdf_layout import load_pymupdf4llm
+
+pymupdf4llm = load_pymupdf4llm()
 
 
 # Raster image output formats supported via PyMuPDF page rendering + Pillow
@@ -418,12 +420,9 @@ class PyMuPDFConverter(ConverterInterface):
                     continue
 
                 try:
-                    pixmap = page.get_pixmap(dpi=dpi, alpha=True)
-                    # Round-trip through Pillow so we get broad format support
-                    # and consistent encoder options.
-                    image = Image.open(BytesIO(pixmap.tobytes("png")))
-                    image = self._prepare_image_for_format(image, self.output_type)
-                    image.save(output_file, format=pillow_format, **save_kwargs)
+                    with self._render_page_image(page, dpi) as page_image:
+                        image = self._prepare_image_for_format(page_image, self.output_type)
+                        image.save(output_file, format=pillow_format, **save_kwargs)
                 except Exception as exc:
                     raise RuntimeError(
                         f"Failed to render PDF page {page_index + 1}: {exc}"
@@ -436,6 +435,15 @@ class PyMuPDFConverter(ConverterInterface):
             doc.close()
 
         return output_paths
+
+    @staticmethod
+    def _render_page_image(page: fitz.Page, dpi: int) -> Image.Image:
+        pixmap = page.get_pixmap(dpi=dpi, colorspace=fitz.csRGB, alpha=True)
+        # MuPDF stores premultiplied colors. Its PAM writer unpremultiplies
+        # just like its PNG writer, but leaves the RGBA rows uncompressed.
+        pam = pixmap.tobytes("pam")
+        pixels = memoryview(pam)[-(pixmap.stride * pixmap.height):]
+        return Image.frombuffer("RGBA", (pixmap.width, pixmap.height), pixels, "raw", "RGBA", 0, 1)
 
     @staticmethod
     def _prepare_image_for_format(image: Image.Image, output_format: str) -> Image.Image:

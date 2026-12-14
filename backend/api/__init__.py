@@ -1,5 +1,5 @@
 from fastapi import APIRouter
-from .routes import health, files, conversions, converters, jobs, docs, settings, default_formats, default_qualities, users, api_keys, oidc, guest, stats, compressions, compression_jobs, compressors, default_compression_levels
+from .routes import health, history, files, conversions, converters, jobs, docs, settings, default_formats, default_qualities, users, api_keys, oidc, guest, stats, compressions, compression_jobs, compressors, default_compression_levels
 
 router = APIRouter()
 
@@ -10,6 +10,7 @@ router.include_router(conversions.router)
 router.include_router(converters.router)
 router.include_router(compressors.router)
 router.include_router(jobs.router)
+router.include_router(history.router)
 router.include_router(compressions.router)
 router.include_router(compression_jobs.router)
 router.include_router(default_compression_levels.router)

@@ -19,6 +19,23 @@ This package contains backend tests and test fixtures.
 - `backend/conftest.py` defines shared fixtures such as temporary directories and in-memory DB state.
 - `backend/pytest.ini` sets `pythonpath = .` so backend modules can be imported directly during test runs.
 
+## Extended conversion and compression tests
+
+`make test-backend` skips the two suites that process real files from `assets/samples/`.
+Run them locally with `make test-conversions` or `make test-compressions`.
+The available cases depend on the tools installed when pytest collects the tests.
+
+The [extended workflow](../../.github/workflows/extended-tests.yml) uses the Docker
+image's backend dependencies and runs both suites in parallel. Each shard
+lists its failed test IDs and short error messages in the run summary.
+Open the job logs for full pytest output. Scheduled failures also open or
+update a GitHub issue with links to the failed jobs and the same failure
+details. Manual runs leave results in Actions.
+
+To reproduce a single job, use its shard number and total. For example,
+`PYTEST_ADDOPTS="--shard 3 8" make test-conversions` runs the third of eight
+shards, taking every eighth case starting with the third.
+
 ## How To Work In This Folder
 
 - Group tests by the backend package they exercise.

@@ -131,6 +131,14 @@ class FFmpegCompressor(CompressorInterface):
     }
     # WebM must use a WebM-compatible codec (VP9 + Opus).
     _vp9_video_formats: set = {'webm'}
+    # MP4/MOV store each video sample's duration as a 32-bit count of track
+    # timescale ticks. FFmpeg derives that timescale from the source frame
+    # rate, which for variable frame rate input (e.g. macOS screen recordings,
+    # which emit no frames while the screen is static) can be a large, odd
+    # value. A long gap between two frames then overflows and muxing fails
+    # with "Not yet implemented in FFmpeg, patches welcome". A fixed 90 kHz
+    # timescale keeps the VFR timing and fits gaps of up to ~6.6 hours.
+    _mov_family_formats: set = {'mp4', 'mov', 'm4v'}
     # MPEG-family containers whose default codecs honor qscale (``-q:v``).
     _qscale_video_formats: set = {
         'flv',
@@ -176,8 +184,8 @@ class FFmpegCompressor(CompressorInterface):
     ffmpeg_path = ffmpeg_paths.get(sys.platform, 'ffmpeg')
     ffprobe_path = ffprobe_paths.get(sys.platform, 'ffprobe')
     min_timeout_seconds = 30
-    timeout_seconds_per_mb = 2
-    max_timeout_seconds = 3600
+    timeout_seconds_per_mb = 20
+    max_timeout_seconds = 86400 # 24h
 
     @classmethod
     def can_register(cls) -> bool:
@@ -280,7 +288,8 @@ class FFmpegCompressor(CompressorInterface):
             return 1.0
 
         baseline_pixels = 1280 * 720
-        return min(max(1.0, math.sqrt(max_pixels / baseline_pixels)), 3.0)
+        pixel_ratio = max_pixels / baseline_pixels
+        return min(max(1.0, pixel_ratio ** 0.85), 12.0)
 
     def get_media_based_timeout_seconds(self) -> int | None:
         """Estimate timeout from media duration and stream characteristics."""
@@ -298,10 +307,10 @@ class FFmpegCompressor(CompressorInterface):
         )
 
         if not has_video_stream:
-            seconds_per_second = 0.4
+            seconds_per_second = 0.8
         else:
             # Re-encoding video is the most expensive case; scale by resolution.
-            seconds_per_second = 1.0 * self.get_video_resolution_factor(probe_data)
+            seconds_per_second = 1.5 * self.get_video_resolution_factor(probe_data)
 
         timeout_seconds = self.min_timeout_seconds + math.ceil(duration_seconds * seconds_per_second)
         return min(timeout_seconds, self.max_timeout_seconds)
@@ -340,18 +349,55 @@ class FFmpegCompressor(CompressorInterface):
             return args
 
         if fmt in self._h264_video_formats:
-            crf = _H264_CRF_BY_LEVEL.get(compression_level, _DEFAULT_H264_CRF)
-            preset = _H264_PRESET_BY_LEVEL.get(compression_level, _DEFAULT_H264_PRESET)
             audio_bitrate = _AUDIO_BITRATE_BY_LEVEL.get(compression_level, _DEFAULT_AUDIO_BITRATE)
-            args.extend([
-                '-c:v', 'libx264',
-                '-crf', str(crf),
-                '-preset', preset,
-                # yuv420p keeps the output broadly playable and strips alpha.
-                '-pix_fmt', 'yuv420p',
-                '-c:a', 'aac',
-                '-b:a', audio_bitrate,
-            ])
+            # ``getattr`` keeps settings stubs without ``ffmpeg_accel`` working.
+            accel_mode = getattr(get_settings(), 'ffmpeg_accel', 'none')
+            # yuv420p's 4:2:0 chroma subsampling needs even dimensions;
+            # libx264 aborts on odd ones ("width not divisible by 2").
+            # Pad up to the next even size, as the converter does, so
+            # every source pixel is kept with at most a 1px border.
+            even_pad = 'pad=ceil(iw/2)*2:ceil(ih/2)*2'
+            # NVIDIA compression is intentionally not implemented here: it is
+            # out of scope for the QSV/VA-API work and tracked separately so it
+            # can be tested on its own.
+            if accel_mode == 'qsv':
+                q = { 'light': '26', 'balanced': '30', 'max': '33' }.get(compression_level, '30')
+                args.extend([
+                    '-c:v', 'h264_qsv', '-global_quality', q,
+                    # h264_qsv's 8-bit input format; yuv420p would be swapped
+                    # for nv12 with an "incompatible pixel format" warning.
+                    '-pix_fmt', 'nv12',
+                    '-vf', even_pad,
+                    '-c:a', 'aac',
+                    '-b:a', audio_bitrate,
+                ])
+            elif accel_mode == 'vaapi':
+                q = { 'light': '26', 'balanced': '30', 'max': '33' }.get(compression_level, '30')
+                args.extend([
+                    '-c:v', 'h264_vaapi', '-qp', q,
+                    # VAAPI only accepts hardware surfaces: pad in software,
+                    # then convert to nv12 and upload. (No -pix_fmt: that
+                    # would ask for software frames.) The device is opened
+                    # in compress().
+                    '-vf', f'{even_pad},format=nv12,hwupload',
+                    '-c:a', 'aac',
+                    '-b:a', audio_bitrate,
+                ])
+            else:
+                crf = _H264_CRF_BY_LEVEL.get(compression_level, _DEFAULT_H264_CRF)
+                preset = _H264_PRESET_BY_LEVEL.get(compression_level, _DEFAULT_H264_PRESET)
+                args.extend([
+                    '-c:v', 'libx264',
+                    '-crf', str(crf),
+                    '-preset', preset,
+                    # yuv420p keeps the output broadly playable and strips alpha.
+                    '-pix_fmt', 'yuv420p',
+                    '-vf', even_pad,
+                    '-c:a', 'aac',
+                    '-b:a', audio_bitrate,
+                ])
+            if fmt in self._mov_family_formats:
+                args.extend(['-video_track_timescale', '90000'])
             return args
 
         if fmt in self._vp9_video_formats:
@@ -448,8 +494,14 @@ class FFmpegCompressor(CompressorInterface):
         cmd = [
             self.ffmpeg_path,
             '-y',  # Always overwrite the pre-created tmp file.
-            '-i', self.input_file,
         ]
+        if (self.media_type in self._h264_video_formats
+                and getattr(get_settings(), 'ffmpeg_accel', 'none') == 'vaapi'):
+            # VAAPI encoders only accept hardware surfaces: open the device
+            # before -i so the hwupload filter in the codec args can use it.
+            cmd.extend(['-vaapi_device', getattr(
+                get_settings(), 'ffmpeg_vaapi_device', '/dev/dri/renderD128')])
+        cmd.extend(['-i', self.input_file])
         cmd.extend(self._build_codec_args(compression_level))
         cmd.append(tmp_output)
 

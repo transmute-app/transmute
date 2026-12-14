@@ -1,6 +1,7 @@
 import json
 from functools import lru_cache
 from pathlib import Path
+from typing import Literal
 from urllib.parse import urlparse
 from pydantic import Field, field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
@@ -53,17 +54,38 @@ class Settings(BaseSettings):
     user_table_name: str = "USERS"
 
     # ===== Conversion queue =====
-    # Number of background worker threads.
+    # Maximum simultaneous conversion processes.
     conversion_worker_concurrency: int = 5
     # If a `running` job exists at startup, it's stale (process restarted mid-job).
     # Such jobs are marked failed during recovery on app boot.
     conversion_job_stale_after_minutes: int = 60
 
     # ===== Compression queue =====
-    # Number of background worker threads for the compression queue.
+    # Maximum simultaneous compression processes.
     compression_worker_concurrency: int = 5
 
+    # ===== FFmpeg conversion =====
+    ffmpeg_accel: Literal["none", "nvidia", "qsv", "vaapi"] = Field(
+        default="none", validation_alias="TRANSMUTE_FFMPEG_ACCEL"
+    )
+    # DRM render node used when ffmpeg_accel is "vaapi". Hosts with more than
+    # one GPU (or a virtual display adapter ahead of a passed-through iGPU)
+    # may expose the encoder on a different node, e.g. /dev/dri/renderD129.
+    ffmpeg_vaapi_device: str = Field(
+        default="/dev/dri/renderD128", validation_alias="TRANSMUTE_FFMPEG_VAAPI_DEVICE"
+    )
+
+    mesh_accel: Literal["none", "nvidia"] = Field(
+        default="none", validation_alias="TRANSMUTE_MESH_ACCEL"
+    )
+
     # ===== PDF conversion =====
+    # Parse a bounded range of PDF pages at a time when producing Word documents.
+    pdf2docx_batch_size: int = Field(default=10, ge=1)
+
+    # Bound page-level parallelism separately from the number of active jobs.
+    ocrmypdf_jobs: int = Field(default=1, ge=1)
+
     # When converting PDF -> PDF/A, digitally signed PDFs cannot be processed
     # without invalidating their signatures. If True, allow ocrmypdf to strip
     # (invalidate) digital signatures so the conversion can proceed.
@@ -95,6 +117,9 @@ class Settings(BaseSettings):
     # Files larger than this are split into chunks. Helpful for avoiding request body size limits
     # imposed by reverse proxies. 0 = unlimited (no chunking).
     max_chunk_size: int = 0
+
+    # ===== Media URL imports =====
+    allow_media_import_without_seccomp: bool = False
 
     # ===== Guest Access =====
     allow_unauthenticated: bool = False

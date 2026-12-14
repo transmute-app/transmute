@@ -1,9 +1,11 @@
 import shutil
+import subprocess
 from pathlib import Path
 
 import pytest
 
 from converters.mesh_render_convert import MeshRenderConverter
+from core.settings import Settings
 
 pytest.importorskip("pyrender")
 pytest.importorskip("trimesh")
@@ -34,6 +36,26 @@ def _stage_input(settings, sample_name: str, ext: str) -> Path:
     input_file = settings.upload_dir / f"{input_name}.{ext}"
     shutil.copyfile(SAMPLES_DIR / sample_name, input_file)
     return input_file
+
+
+@pytest.mark.parametrize("accel", [None, "nvidia"])
+def test_nvidia_opt_in_only_affects_mesh_worker(accel, monkeypatch, safe_path_test_settings):
+    monkeypatch.delenv("TRANSMUTE_MESH_ACCEL", raising=False)
+    if accel:
+        monkeypatch.setenv("TRANSMUTE_MESH_ACCEL", accel)
+    # Video acceleration is independently configurable.
+    monkeypatch.setenv("TRANSMUTE_FFMPEG_ACCEL", "nvidia" if accel is None else "none")
+    settings = Settings(_env_file=None, data_dir=safe_path_test_settings.tmp_dir)
+    monkeypatch.setattr("converters.mesh_render_convert.get_settings", lambda: settings)
+
+    def fake_worker(cmd, **kwargs):
+        assert cmd[6:] == (["512", "--nvidia"] if accel else ["512"])
+        Path(cmd[4]).touch()
+        return subprocess.CompletedProcess(cmd, 0)
+
+    monkeypatch.setattr("converters.mesh_render_convert.subprocess.run", fake_worker)
+    src = _stage_input(safe_path_test_settings, "stl.stl", "stl")
+    MeshRenderConverter(str(src), str(safe_path_test_settings.output_dir), "stl", "png").convert(quality="low")
 
 
 @requires_gl

@@ -50,11 +50,17 @@
     "username": "Benutzername",
     "password": "Passwort",
     "newPassword": "Neues Passwort",
+    "currentPassword": "Aktuelles Passwort",
     "email": "E-Mail",
     "fullName": "Vollständiger Name",
     "role": "Rolle"
   },
   "account": {
+    "linkSso": "SSO verknüpfen",
+    "confirmSso": "Bestätige dein lokales Passwort, um {{account}} mit diesem Transmute-Konto zu verknüpfen.",
+    "changeSso": "Anderes Konto wählen",
+    "ssoLinked": "Du kannst dich mit {{provider}} anmelden.",
+    "linkSsoHint": "Du verwendest bereits ein Passwort? Melde dich zuerst lokal an und verknüpfe SSO unter „Mein Konto“.",
     "title": "Mein Konto",
     "signedInAs": "Angemeldet als: <strong>{{role}}</strong>",
     "signedInAsRole": "Angemeldet als",
@@ -64,6 +70,8 @@
     "updateFailed": "Konto konnte nicht aktualisiert werden",
     "passwordHint": "Mind. 8 Zeichen bei Änderung.",
     "passwordPlaceholder": "Leer lassen, um das aktuelle Passwort beizubehalten",
+    "currentPasswordPlaceholder": "Geben Sie Ihr aktuelles Passwort ein",
+    "currentPasswordHint": "Erforderlich, um Ihr Passwort zu ändern.",
     "role": "Rolle"
   },
   "apiKeys": {
@@ -128,6 +136,12 @@
     "loadFailed": "Dateien konnten nicht geladen werden",
     "fetchFailed": "Dateien konnten nicht abgerufen werden",
     "deleteFailed": "Löschen fehlgeschlagen"
+  },
+  "pagination": {
+    "label": "Seitennavigation",
+    "previous": "Zurück",
+    "next": "Weiter",
+    "pageOf": "Seite {{page}} von {{total}}"
   },
   "history": {
     "title": "Jobs",
@@ -218,6 +232,7 @@
     "clearUploads": "Uploads löschen",
     "clearUploadsDescription": "Alle hochgeladenen Dateien löschen",
     "clearFiles": "Dateien löschen",
+    "guestDefaultFormats": "Standardformate für Gäste",
     "defaultFormats": "Standardformate",
     "defaultFormatsDescription": "Standardausgabeformate für bestimmte Eingabedateitypen festlegen. Diese können pro Datei überschrieben werden.",
     "allFormatsConfigured": "Für alle verfügbaren Eingabeformate sind Standardwerte festgelegt.",
@@ -330,6 +345,9 @@
     "setFormatAll": "Format für alle Dateien festlegen",
     "setQualityAll": "Qualität für alle Dateien festlegen",
     "all": "Alle",
+    "tgsDescription": "Experimenteller Telegram-Sticker. Maximal 3 Sekunden. Details und Bewegungen können vereinfacht werden.",
+    "telegramWebmDescription": "Telegram-Videosticker. Maximal 3 Sekunden, ohne Ton.",
+    "selectTelegramWebm": "Telegram WebM auswählen",
     "qualityDescriptions": {
       "low": "Kleinere Dateigröße, schnelle Konvertierung, geringe Qualität",
       "medium": "Mittlere Dateigröße, mittlere Konvertierungsgeschwindigkeit, ordentliche Qualität",
@@ -360,6 +378,9 @@
     "fullscreen": "Vollbild",
     "unsupported": "Vorschau für diesen Dateityp nicht verfügbar.",
     "loading": "Laden...",
+    "play": "Abspielen",
+    "pause": "Pausieren",
+    "failedSticker": "Dieser TGS-Sticker konnte nicht angezeigt werden.",
     "failedImage": "Bildvorschau konnte nicht geladen werden.",
     "failedVideo": "Videovorschau konnte nicht geladen werden.",
     "failedAudio": "Audiovorschau konnte nicht geladen werden.",

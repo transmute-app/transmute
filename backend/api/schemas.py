@@ -23,6 +23,7 @@ class ConversionJobResponse(BaseModel):
     user_id: str = Field(..., description="Owning user UUID")
     source_file_id: str = Field(..., description="Source file ID being converted")
     output_format: str = Field(..., description="Target output format")
+    fallback_format: Optional[str] = Field(None, description="Alternative format available after a failed conversion")
     quality: Optional[str] = Field(None, description="Quality option used, if any")
     status: ConversionJobStatus = Field(..., description="Current job status")
     progress: Optional[int] = Field(None, description="0-100 progress hint when available")
@@ -115,8 +116,42 @@ class ReadinessResponse(BaseModel):
     checks: ReadinessChecks = Field(..., description="Individual component checks")
 
 
+class PaginationInfo(BaseModel):
+    total_items: int = Field(..., description="Total number of items across all pages", json_schema_extra={"example": 125})
+    total_pages: int = Field(..., description="Total number of pages at the requested page size", json_schema_extra={"example": 7})
+    current_page: int = Field(..., description="The page that was requested (1-based)", json_schema_extra={"example": 1})
+    limit: Optional[int] = Field(None, description="Page size used, or null when all items were returned", json_schema_extra={"example": 20})
+    has_next: bool = Field(..., description="Whether a later page exists", json_schema_extra={"example": True})
+    has_prev: bool = Field(..., description="Whether an earlier page exists", json_schema_extra={"example": False})
+
+
+class HistoryEntry(BaseModel):
+    id: str
+    status: ConversionJobStatus
+    error_message: str | None
+    source_file_id: str | None
+    source_filename: str | None
+    source_media_type: str | None
+    source_extension: str | None
+    source_size_bytes: int
+    original_filename: str | None
+    media_type: str | None
+    extension: str | None
+    size_bytes: int | None
+    created_at: str | None
+    quality: str | None
+    compression_level: str | None
+
+
+class HistoryPage(BaseModel):
+    entries: list[HistoryEntry]
+    pagination: PaginationInfo
+    has_active_jobs: bool = Field(description="Whether this tab has queued or running jobs on any page")
+
+
 class FileListResponse(BaseModel):
-    files: list[FileMetadata] = Field(..., description="List of uploaded files")
+    files: list[FileMetadata] = Field(..., description="List of uploaded files (one page when `limit` is given)")
+    pagination: PaginationInfo = Field(..., description="Paging details for this response")
 
 
 class UrlUploadRequest(BaseModel):
@@ -368,6 +403,7 @@ class UserSelfUpdateRequest(BaseModel):
     email: Optional[str] = Field(None, description="Optional email address", json_schema_extra={"example": "alice@example.com"})
     full_name: Optional[str] = Field(None, description="Optional full name", json_schema_extra={"example": "Alice Example"})
     password: Optional[str] = Field(None, min_length=8, description="New plain-text password (min 8 characters)", json_schema_extra={"example": "new secure password"})
+    current_password: Optional[str] = Field(None, description="Existing password, required when setting a new one", json_schema_extra={"example": "current password"})
 
 
 class ApiKeyCreateRequest(BaseModel):

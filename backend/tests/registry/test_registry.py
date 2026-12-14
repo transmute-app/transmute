@@ -229,6 +229,35 @@ def test_compatible_formats_unknown_input(stub_registry):
     assert stub_registry.get_compatible_formats_and_qualities("xyz123") == {}
 
 
+def test_compatible_formats_passes_file_path_when_supported(empty_registry):
+    seen = []
+
+    class _FileAwareVideoConverter(ConverterInterface):
+        supported_input_formats = {"3gp"}
+        supported_output_formats = {"3gp", "mp4", "aac"}
+
+        @classmethod
+        def can_register(cls) -> bool:
+            return True
+
+        @classmethod
+        def get_formats_compatible_with(cls, format_type: str, file_path=None) -> set:
+            seen.append(file_path)
+            if file_path is not None:
+                return {"mp4"}
+            return {"mp4", "aac"}
+
+    empty_registry.register_converter(_ImageConverter)
+    empty_registry.register_converter(_FileAwareVideoConverter)
+
+    # Without file_path, format-level targets apply.
+    assert "aac" in empty_registry.get_compatible_formats_and_qualities("3gp")
+    # With file_path, file-aware converter filters targets while legacy 1-arg converters keep working.
+    assert empty_registry.get_compatible_formats_and_qualities("3gp", file_path="/tmp/silent.3gp") == {"mp4": set()}
+    assert seen == [None, "/tmp/silent.3gp"]
+    assert "jpeg" in empty_registry.get_compatible_formats_and_qualities("png", file_path="/tmp/ignored.png")
+
+
 # ── get_format_compatibility_matrix ──────────────────────────────────
 
 def test_format_compatibility_matrix_keys(stub_registry):

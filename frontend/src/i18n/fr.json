@@ -50,11 +50,17 @@
     "username": "Nom d'utilisateur",
     "password": "Mot de passe",
     "newPassword": "Nouveau mot de passe",
+    "currentPassword": "Mot de passe actuel",
     "email": "Email",
     "fullName": "Nom complet",
     "role": "Rôle"
   },
   "account": {
+    "linkSso": "Associer le SSO",
+    "confirmSso": "Confirmez votre mot de passe local pour associer {{account}} à ce compte Transmute.",
+    "changeSso": "Choisir un autre compte",
+    "ssoLinked": "Vous pouvez vous connecter avec {{provider}}.",
+    "linkSsoHint": "Vous utilisez déjà un mot de passe ? Connectez-vous avec votre compte local, puis associez le SSO depuis Mon compte.",
     "title": "Mon compte",
     "signedInAs": "Connecté en tant que <strong>{{role}}</strong>",
     "signedInAsRole": "Connecté en tant que",
@@ -64,6 +70,8 @@
     "updateFailed": "La mise à jour du compte a échoué",
     "passwordHint": "Minimum 8 caractères.",
     "passwordPlaceholder": "Laisser vide pour conserver le mot de passe actuel",
+    "currentPasswordPlaceholder": "Saisissez votre mot de passe actuel",
+    "currentPasswordHint": "Requis pour modifier votre mot de passe.",
     "role": "Rôle:"
   },
   "apiKeys": {
@@ -128,6 +136,12 @@
     "loadFailed": "Le chargement des fichiers a échoué",
     "fetchFailed": "La récupération des fichiers a échoué",
     "deleteFailed": "La suppression a échoué"
+  },
+  "pagination": {
+    "label": "Pagination",
+    "previous": "Précédent",
+    "next": "Suivant",
+    "pageOf": "Page {{page}} sur {{total}}"
   },
   "history": {
     "title": "Tâches",
@@ -218,6 +232,7 @@
     "clearUploads": "Supprimer les uploads",
     "clearUploadsDescription": "Supprimer tous les fichiers uploadés",
     "clearFiles": "Supprimer les fichiers",
+    "guestDefaultFormats": "Formats par défaut pour les invités",
     "defaultFormats": "Formats par défaut",
     "defaultFormatsDescription": "Définir le format par défaut pour un type de fichier spécifique. Cela peut quand même être outrepassé par fichier.",
     "allFormatsConfigured": "Tous les formats disponibles ont une configuration par défaut.",
@@ -330,6 +345,9 @@
     "setFormatAll": "Définir le format pour tous les fichiers",
     "setQualityAll": "Définir la qualité pour tous les fichiers",
     "all": "Tout",
+    "tgsDescription": "Autocollant Telegram expérimental. 3 secondes maximum. Les détails et le mouvement peuvent être simplifiés.",
+    "telegramWebmDescription": "Autocollant vidéo Telegram. 3 secondes maximum, sans son.",
+    "selectTelegramWebm": "Choisir Telegram WebM",
     "qualityDescriptions": {
       "low": "Taille de fichier plus petite, vitesse de conversion rapide, qualité médiocre",
       "medium": "Taille de fichier moyenne, vitesse de conversion moyenne, qualité correcte",
@@ -360,6 +378,9 @@
     "fullscreen": "Plein écran",
     "unsupported": "Aperçu non disponible pour ce type de fichier.",
     "loading": "Chargement...",
+    "play": "Lire",
+    "pause": "Mettre en pause",
+    "failedSticker": "Impossible d’afficher l’aperçu de cet autocollant TGS.",
     "failedImage": "Le chargement de l'aperçu d'image a échoué.",
     "failedVideo": "Le chargement de l'aperçu vidéo a échoué.",
     "failedAudio": "Le chargement de l'aperçu audio a échoué.",

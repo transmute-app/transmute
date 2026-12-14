@@ -17,6 +17,7 @@ from services import CompressionFailedError
 def _job(**overrides):
     base = {
         "id": "job-1",
+        "attempt_id": "attempt-1",
         "user_id": "user-a",
         "source_file_id": "file-1",
         "compression_level": None,
@@ -59,7 +60,7 @@ def test_process_job_marks_completed_on_success(mock_registry, mock_run):
         job_db=job_db,
     )
 
-    job_db.mark_completed.assert_called_once_with("job-1", output_file_id="out-1")
+    job_db.mark_completed.assert_called_once_with("job-1", output_file_id="out-1", attempt_id="attempt-1")
     job_db.mark_failed.assert_not_called()
 
 
@@ -149,7 +150,7 @@ def test_process_job_marks_failed_on_compression_error(mock_registry, mock_run):
         job_db=job_db,
     )
 
-    job_db.mark_failed.assert_called_once_with("job-1", "boom")
+    job_db.mark_failed.assert_called_once_with("job-1", "boom", attempt_id="attempt-1")
     job_db.mark_completed.assert_not_called()
 
 
@@ -179,13 +180,13 @@ def test_process_job_marks_failed_on_unexpected_error(mock_registry, mock_run):
 # ── recover_compression_jobs ────────────────────────────────────────
 
 @patch("background.compression_queue.CompressionJobDB")
-def test_recover_compression_jobs_calls_requeue_running(mock_cls):
-    mock_cls.return_value.requeue_running_jobs.return_value = 3
+def test_recover_compression_jobs_fails_interrupted_jobs(mock_cls):
+    mock_cls.return_value.fail_running_jobs.return_value = 3
 
     affected = recover_compression_jobs()
 
     assert affected == 3
-    mock_cls.return_value.requeue_running_jobs.assert_called_once_with()
+    mock_cls.return_value.fail_running_jobs.assert_called_once()
 
 
 # ── compression_worker_task ─────────────────────────────────────────
@@ -239,7 +240,7 @@ def test_worker_loop_recovers_when_process_raises(
 
     def claim_side_effect():
         if mock_job_db.claim_next_queued_job.call_count == 1:
-            return {"id": "job-x"}
+            return {"id": "job-x", "attempt_id": "attempt-x"}
         stop_event.set()
         return None
 
@@ -247,7 +248,7 @@ def test_worker_loop_recovers_when_process_raises(
 
     compression_worker_task(stop_event=stop_event)
 
-    mock_job_db.mark_failed.assert_called_once_with("job-x", "Internal worker error")
+    mock_job_db.mark_failed.assert_called_once_with("job-x", "Internal worker error", attempt_id="attempt-x")
 
 
 @patch("background.compression_queue.get_compression_worker_thread")

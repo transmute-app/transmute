@@ -50,11 +50,17 @@
     "username": "Nazwa użytkownika",
     "password": "Hasło",
     "newPassword": "Nowe hasło",
+    "currentPassword": "Obecne hasło",
     "email": "Adres e-mail",
     "fullName": "Imię i nazwisko",
     "role": "Rola"
   },
   "account": {
+    "linkSso": "Połącz z SSO",
+    "confirmSso": "Potwierdź lokalne hasło, aby połączyć {{account}} z tym kontem Transmute.",
+    "changeSso": "Wybierz inne konto",
+    "ssoLinked": "Możesz się zalogować przez {{provider}}.",
+    "linkSsoHint": "Używasz już hasła? Najpierw zaloguj się lokalnie, a następnie połącz SSO w sekcji Moje konto.",
     "title": "Moje konto",
     "signedInAs": "Zalogowano jako <strong>{{role}}</strong>",
     "signedInAsRole": "Zalogowane jako",
@@ -64,6 +70,8 @@
     "updateFailed": "Nie udało się zaktualizować konta",
     "passwordHint": "Minimum 8 znaków, jeśli zmieniasz.",
     "passwordPlaceholder": "Pozostaw puste, aby zachować obecne hasło",
+    "currentPasswordPlaceholder": "Wprowadź swoje obecne hasło",
+    "currentPasswordHint": "Wymagane do zmiany hasła.",
     "role": "Rola:"
   },
   "apiKeys": {
@@ -128,6 +136,12 @@
     "loadFailed": "Niepowodzenie ładowania plików",
     "fetchFailed": "Niepowodzenie pobierania plików",
     "deleteFailed": "Niepowodzenie usuwania"
+  },
+  "pagination": {
+    "label": "Stronicowanie",
+    "previous": "Poprzednia",
+    "next": "Następna",
+    "pageOf": "Strona {{page}} z {{total}}"
   },
   "history": {
     "title": "Zadania",
@@ -218,6 +232,7 @@
     "clearUploads": "Oczyść przesłane",
     "clearUploadsDescription": "Usuń wszystkie przesłane pliki",
     "clearFiles": "Oczyść pliki",
+    "guestDefaultFormats": "Domyślne formaty dla gości",
     "defaultFormats": "Domyślne formaty",
     "defaultFormatsDescription": "Ustaw domyślne formaty wyjściowe dla konkretnych typów plików wejściowych. Mogą one być nadal nadpisywane dla poszczególnych plików.",
     "allFormatsConfigured": "Wszystkie dostępne formaty wejściowe mają skonfigurowane domyślne wartości.",
@@ -330,6 +345,9 @@
     "setFormatAll": "Ustaw format dla wszystkich plików",
     "setQualityAll": "Ustaw jakość dla wszystkich plików",
     "all": "Wszystko",
+    "tgsDescription": "Eksperymentalna naklejka Telegram. Maksymalnie 3 sekundy. Szczegóły i ruch mogą zostać uproszczone.",
+    "telegramWebmDescription": "Naklejka wideo Telegram. Maksymalnie 3 sekundy, bez dźwięku.",
+    "selectTelegramWebm": "Wybierz Telegram WebM",
     "qualityDescriptions": {
       "low": "Mniejszy rozmiar pliku, szybka konwersja, niska jakość",
       "medium": "Średni rozmiar pliku, średnia szybkość konwersji, przyzwoita jakość",
@@ -360,6 +378,9 @@
     "fullscreen": "Pełny ekran",
     "unsupported": "Podgląd nie jest dostępny dla tego typu pliku.",
     "loading": "Ładowanie...",
+    "play": "Odtwórz",
+    "pause": "Wstrzymaj",
+    "failedSticker": "Nie udało się wyświetlić podglądu tej naklejki TGS.",
     "failedImage": "Niepowodzenie ładowania podglądu obrazu.",
     "failedVideo": "Niepowodzenie ładowania podglądu wideo.",
     "failedAudio": "Niepowodzenie ładowania podglądu audio.",

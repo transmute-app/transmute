@@ -50,11 +50,17 @@
     "username": "Uporabniško ime",
     "password": "Geslo",
     "newPassword": "Novo geslo",
+    "currentPassword": "Trenutno geslo",
     "email": "E-pošta",
     "fullName": "Polno ime",
     "role": "Vloga"
   },
   "account": {
+    "linkSso": "Poveži SSO",
+    "confirmSso": "Potrdite lokalno geslo, da povežete {{account}} s tem računom Transmute.",
+    "changeSso": "Izberite drug račun",
+    "ssoLinked": "Prijavite se lahko prek {{provider}}.",
+    "linkSsoHint": "Že uporabljate geslo? Najprej se prijavite lokalno in nato povežite SSO v razdelku Moj račun.",
     "title": "Moj račun",
     "signedInAs": "Prijavljen kot <strong>{{role}}</strong>",
     "signedInAsRole": "Prijavljen kot",
@@ -64,6 +70,8 @@
     "updateFailed": "Posodobitev računa ni uspela",
     "passwordHint": "Minimum 8 znakov ob spremembi.",
     "passwordPlaceholder": "Pustite prazno, da obdržite trenutno geslo",
+    "currentPasswordPlaceholder": "Vnesite svoje trenutno geslo",
+    "currentPasswordHint": "Obvezno za spremembo gesla.",
     "role": "Vloga:"
   },
   "apiKeys": {
@@ -145,6 +153,12 @@
     "loadFailed": "Nalaganje datotek ni uspelo",
     "fetchFailed": "Pridobivanje datotek ni uspelo",
     "deleteFailed": "Brisanje ni uspelo"
+  },
+  "pagination": {
+    "label": "Številčenje strani",
+    "previous": "Prejšnja",
+    "next": "Naslednja",
+    "pageOf": "Stran {{page}} od {{total}}"
   },
   "history": {
     "title": "Opravila",
@@ -239,6 +253,7 @@
     "clearUploads": "Pobriši naložene datoteke",
     "clearUploadsDescription": "Izbriši vse naložene datoteke",
     "clearFiles": "Pobriši datoteke",
+    "guestDefaultFormats": "Privzete oblike za goste",
     "defaultFormats": "Privzeti formati",
     "defaultFormatsDescription": "Nastavite privzete izhodne formate za določene vrste vhodnih datotek. Te je še vedno mogoče preglasiti za posamezno datoteko.",
     "allFormatsConfigured": "Vsi razpoložljivi vhodni formati imajo nastavljene privzete vrednosti.",
@@ -356,6 +371,9 @@
     "compressionLevel": "Raven stiskanja",
     "compressionLevelPlaceholder": "Raven stiskanja",
     "all": "Vse",
+    "tgsDescription": "Poskusna nalepka za Telegram. Največ 3 sekunde. Podrobnosti in gibanje se lahko poenostavijo.",
+    "telegramWebmDescription": "Videonalepka za Telegram. Največ 3 sekunde, brez zvoka.",
+    "selectTelegramWebm": "Izberi Telegram WebM",
     "qualityDescriptions": {
       "low": "Manjša velikost datoteke, hitra pretvorba, nizka kakovost",
       "medium": "Srednja velikost datoteke, srednja hitrost pretvorbe, srednja kakovost",
@@ -383,6 +401,9 @@
     "fullscreen": "Celozaslonski prikaz",
     "unsupported": "Predogled ni na voljo za to vrsto datoteke.",
     "loading": "Nalaganje...",
+    "play": "Predvajaj",
+    "pause": "Premor",
+    "failedSticker": "Predogleda te nalepke TGS ni bilo mogoče prikazati.",
     "failedImage": "Nalaganje predogleda slike ni uspelo.",
     "failedVideo": "Nalaganje predogleda videa ni uspelo.",
     "failedAudio": "Nalaganje predogleda zvoka ni uspelo.",

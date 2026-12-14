@@ -43,10 +43,10 @@ help: ## Show this help message
 install: install-backend install-frontend ## Install all dependencies
 
 install-backend: venv ## Install Python backend dependencies
-	$(VENV_PY) -m pip install -r requirements.txt
+	$(VENV_PY) -m pip install -r requirements.txt -r requirements-dev.txt
 
 install-frontend: ## Install Node.js frontend dependencies
-	cd frontend && npm ci 
+	cd frontend && npm ci
 
 # ----------------------------------------------------------------------------
 # Development
@@ -106,12 +106,10 @@ test-backend: venv ## Run Python backend tests with pytest
 test-frontend: ## Run frontend tests with Vitest. Still working on develop tests
 	cd frontend && npm run test
 
-# Skips pdf->cbz since the pdfs in samples/ will fail with PDF contains no extractable images: No valid images found in PDF file
-# Can re-enable once we have a better test PDF
-test-conversions: venv ## Run all conversion tests (currently skipped in CI)
-	$(VENV_PY) -m pytest backend/tests/converters/test_all_conversions.py -k "not pdf->cbz"
+test-conversions: venv ## Run the extended conversion suite
+	$(VENV_PY) -m pytest backend/tests/converters/test_all_conversions.py
 
-test-compressions: venv ## Run all compression tests (currently skipped in CI)
+test-compressions: venv ## Run the extended compression suite
 	$(VENV_PY) -m pytest backend/tests/compressors/test_all_compressions.py
 
 # ----------------------------------------------------------------------------

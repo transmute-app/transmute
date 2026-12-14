@@ -1,5 +1,7 @@
 import os
+import subprocess  # nosec B404
 import sys
+import tempfile
 from pathlib import Path
 from typing import Optional
 from io import BytesIO
@@ -10,13 +12,6 @@ import pillow_jxl   # noqa: F401 — registers JPEG XL plugin on import
 from .converter_interface import ConverterInterface
 
 try:
-    if sys.platform == 'darwin':
-        # Homebrew installs Cairo to paths not searched by default.
-        # Setting DYLD_LIBRARY_PATH before the first ctypes load is enough.
-        _brew_lib = '/opt/homebrew/lib' if os.path.exists('/opt/homebrew') else '/usr/local/lib'
-        os.environ.setdefault('DYLD_LIBRARY_PATH', '')
-        if _brew_lib not in os.environ['DYLD_LIBRARY_PATH']:
-            os.environ['DYLD_LIBRARY_PATH'] = f"{_brew_lib}:{os.environ['DYLD_LIBRARY_PATH']}"
     import cairosvg
     _CAIROSVG_AVAILABLE = True
 except (ImportError, OSError):
@@ -24,6 +19,10 @@ except (ImportError, OSError):
 
 import shutil
 _GHOSTSCRIPT_AVAILABLE = shutil.which('gs') is not None or shutil.which('gswin32c') is not None
+
+
+# Output formats that can store 16-bit grayscale samples.
+_SIXTEEN_BIT_GRAYSCALE_FORMATS = {'png', 'apng', 'tiff', 'jp2', 'heic', 'heif', 'ico', 'pbm', 'pgm', 'pnm', 'ppm', 'pfm'}
 
 
 class PillowConverter(ConverterInterface):
@@ -220,7 +219,20 @@ class PillowConverter(ConverterInterface):
                         "Ghostscript is required for EPS conversion but could not be found. "
                         "Install Ghostscript (e.g. `brew install ghostscript` or `apt-get install ghostscript`)."
                     )
-                img = Image.open(self.input_file)
+                # WeasyPrint disables Pillow's Ghostscript backend process-wide.
+                # Decode explicit EPS inputs in a fresh interpreter.
+                with tempfile.TemporaryDirectory() as tmp_dir:
+                    raster_path = Path(tmp_dir) / "raster.pnm"
+                    worker = Path(__file__).with_name("_render_eps.py")
+                    result = subprocess.run(  # nosec B603
+                        [sys.executable, worker, os.path.abspath(self.input_file), raster_path],
+                        stdout=subprocess.DEVNULL, stderr=subprocess.PIPE, text=True,
+                        errors="replace",
+                    )
+                    if result.returncode:
+                        raise RuntimeError(result.stderr.strip() or "EPS rendering failed")
+                    with Image.open(raster_path, formats=["PPM"]) as raster:
+                        img = raster.copy()
             else:
                 # Open the image
                 img = Image.open(self.input_file)
@@ -236,6 +248,28 @@ class PillowConverter(ConverterInterface):
             # Normalize mode 1 (binary) — most encoders need at least L
             if img.mode == '1' and output_fmt not in ('pbm', 'msp', 'xbm'):
                 img = img.convert('L')
+
+            # Other encoders cannot write 16-bit grayscale (such as 16-bit PNG)
+            # or clip it to white. Scale the samples to 8-bit L (or RGBA when a
+            # 16-bit tRNS key is present so the exact transparency mask survives).
+            if img.mode.startswith('I;16') and output_fmt not in _SIXTEEN_BIT_GRAYSCALE_FORMATS:
+                transparency = img.info.get('transparency')
+                img_i = img.convert('I')
+                scaled = img_i.point(lambda value: value / 256).convert('L')
+                scaled.info.pop('transparency', None)
+                if isinstance(transparency, int) and not isinstance(transparency, bool):
+                    # get_flattened_data creates a Python integer per pixel.
+                    # Limit that temporary tuple to one strip at a time.
+                    alpha = Image.new('L', img.size)
+                    strip_height = 64
+                    for top in range(0, img.height, strip_height):
+                        bottom = min(top + strip_height, img.height)
+                        strip = img_i.crop((0, top, img.width, bottom))
+                        mask = bytes(0 if v == transparency else 255 for v in strip.get_flattened_data())
+                        alpha.paste(Image.frombytes('L', strip.size, mask), (0, top))
+                    img = Image.merge('LA', (scaled, alpha)).convert('RGBA')
+                else:
+                    img = scaled
 
             # BLP is a game texture format — its encoder is extremely slow on
             # large images.  Cap at 512×512 (typical max texture size) and
@@ -295,6 +329,10 @@ class PillowConverter(ConverterInterface):
                     save_kwargs['quality_layers'] = [30]
                 else:
                     save_kwargs['quality_layers'] = [80]
+
+            # Preserve Pillow's previous clipping of 32-bit integer samples to 16-bit PNG.
+            if output_fmt in ('png', 'apng') and img.mode == 'I':
+                img = img.convert('I;16')
 
             # For PNG, handle optimization
             if output_fmt == 'png':

@@ -25,7 +25,7 @@ function Auth() {
   const [submitting, setSubmitting] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [oidcConfig, setOidcConfig] = useState<OidcConfig | null>(null)
-  const [showLocalLogin, setShowLocalLogin] = useState(false)
+  const [showLocalLogin, setShowLocalLogin] = useState(() => new URLSearchParams(location.search).get('local') === '1')
 
   const requiresSetup = bootstrapStatus?.requires_setup ?? false
 
@@ -44,17 +44,17 @@ function Auth() {
   })
 
   useEffect(() => {
-    if (oidcConfig?.auto_launch && oidcConfig.enabled && !requiresSetup && !suppressAutoLaunch) {
+    if (oidcConfig?.auto_launch && oidcConfig.enabled && !requiresSetup && !suppressAutoLaunch && !showLocalLogin) {
       window.location.href = api.url('/api/oidc/login')
     }
-  }, [oidcConfig, requiresSetup, suppressAutoLaunch])
+  }, [oidcConfig, requiresSetup, suppressAutoLaunch, showLocalLogin])
 
   const returnTo = typeof location.state === 'object' && location.state && 'from' in location.state
     ? String(location.state.from)
     : '/'
 
   // While config is loading or auto-launch redirect is pending, show nothing
-  const autoLaunching = oidcConfig?.auto_launch && oidcConfig.enabled && !requiresSetup && !suppressAutoLaunch
+  const autoLaunching = oidcConfig?.auto_launch && oidcConfig.enabled && !requiresSetup && !suppressAutoLaunch && !showLocalLogin
   if (oidcConfig === null || autoLaunching) {
     return <div className="min-h-screen bg-[radial-gradient(circle_at_top,_rgba(var(--color-primary),0.35),_transparent_38%),linear-gradient(135deg,_rgb(var(--color-surface-dark)),_rgb(var(--color-surface-light))_55%,_rgb(var(--color-surface-dark)))]" />
   }
@@ -124,6 +124,8 @@ function Auth() {
                 <FaArrowUpRightFromSquare size={14} />
                 {t('auth.signInWith', { provider: oidcConfig.display_name })}
               </a>
+
+              <p className="mt-3 text-sm text-text-muted">{t('account.linkSsoHint')}</p>
 
               {/* Secondary options */}
               <div className="mt-6 flex items-center gap-3">

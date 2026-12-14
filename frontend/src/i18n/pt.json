@@ -50,11 +50,17 @@
     "username": "Nome de usuário",
     "password": "Senha",
     "newPassword": "Nova senha",
+    "currentPassword": "Senha atual",
     "email": "E-mail",
     "fullName": "Nome completo",
     "role": "Função"
   },
   "account": {
+    "linkSso": "Vincular SSO",
+    "confirmSso": "Confirme sua senha local para vincular {{account}} a esta conta do Transmute.",
+    "changeSso": "Escolher outra conta",
+    "ssoLinked": "Você pode entrar com {{provider}}.",
+    "linkSsoHint": "Já usa uma senha? Entre primeiro com sua conta local e vincule o SSO em Minha conta.",
     "title": "Minha Conta",
     "signedInAs": "Conectado como <strong>{{role}}</strong>",
     "signedInAsRole": "Conectado como",
@@ -64,6 +70,8 @@
     "updateFailed": "Falha ao atualizar conta",
     "passwordHint": "Mínimo de 8 caracteres ao alterar.",
     "passwordPlaceholder": "Deixe em branco para manter a senha atual",
+    "currentPasswordPlaceholder": "Digite sua senha atual",
+    "currentPasswordHint": "Obrigatório para alterar sua senha.",
     "role": "Função:"
   },
   "apiKeys": {
@@ -128,6 +136,12 @@
     "loadFailed": "Falha ao carregar arquivos",
     "fetchFailed": "Falha ao buscar arquivos",
     "deleteFailed": "Falha ao excluir"
+  },
+  "pagination": {
+    "label": "Paginação",
+    "previous": "Anterior",
+    "next": "Próxima",
+    "pageOf": "Página {{page}} de {{total}}"
   },
   "history": {
     "title": "Tarefas",
@@ -218,6 +232,7 @@
     "clearUploads": "Limpar Uploads",
     "clearUploadsDescription": "Excluir todos os arquivos enviados",
     "clearFiles": "Limpar Arquivos",
+    "guestDefaultFormats": "Formatos padrão para convidados",
     "defaultFormats": "Formatos Padrão",
     "defaultFormatsDescription": "Definir formatos de saída padrão para tipos de arquivo de entrada específicos. Estes ainda podem ser substituídos por arquivo.",
     "allFormatsConfigured": "Todos os formatos de entrada disponíveis têm padrões configurados.",
@@ -333,6 +348,9 @@
     "compressionLevel": "Nível de Compressão",
     "compressionLevelPlaceholder": "Nível de Compressão",
     "all": "Todos",
+    "tgsDescription": "Sticker experimental do Telegram. Até 3 segundos. Os detalhes e o movimento podem ser simplificados.",
+    "telegramWebmDescription": "Sticker de vídeo do Telegram. Até 3 segundos, sem áudio.",
+    "selectTelegramWebm": "Selecionar Telegram WebM",
     "qualityDescriptions": {
       "low": "Tamanho de arquivo menor, velocidade de conversão rápida, qualidade baixa",
       "medium": "Tamanho de arquivo médio, velocidade de conversão média, qualidade razoável",
@@ -360,6 +378,9 @@
     "fullscreen": "Tela cheia",
     "unsupported": "Pré-visualização não disponível para este tipo de arquivo.",
     "loading": "Carregando...",
+    "play": "Reproduzir",
+    "pause": "Pausar",
+    "failedSticker": "Não foi possível pré-visualizar este sticker TGS.",
     "failedImage": "Falha ao carregar pré-visualização de imagem.",
     "failedVideo": "Falha ao carregar pré-visualização de vídeo.",
     "failedAudio": "Falha ao carregar pré-visualização de áudio.",

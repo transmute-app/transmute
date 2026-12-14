@@ -6,11 +6,11 @@ on:
   workflow_dispatch:
 
 permissions:
-  contents: read
-  issues: write
+  contents: write
+  pull-requests: write
 
 concurrency:
-  group: ${{ github.workflow }}-${{ github.ref }}
+  group: ${{ github.workflow }}
   cancel-in-progress: false
 
 jobs:
@@ -20,6 +20,7 @@ jobs:
       - name: Checkout Repository
         uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd  # v6.0.2
         with:
+          ref: ${{ github.event.repository.default_branch }}
           persist-credentials: false
 
       - name: Set up Python
@@ -27,9 +28,19 @@ jobs:
         with:
           python-version: '3.13'
 
-      - name: Check pinned upstream releases
+      - name: Update pinned upstream releases
         env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          GITHUB_REPOSITORY: ${{ github.repository }}
-        run: |
-          python3 .github/scripts/check_dockerfile_github_releases.py --dockerfile docker/Dockerfile
+          GITHUB_TOKEN: ${{ github.token }}
+        run: python3 scripts/update_docker_release_pins.py --dockerfile docker/Dockerfile
+
+      - name: Open or update release pin pull request
+        uses: peter-evans/create-pull-request@3ffccacd46053766916f087ce41d627c0b8cf2d1  # v8.1.3
+        with:
+          token: ${{ github.token }}
+          base: ${{ github.event.repository.default_branch }}
+          branch: automation/docker-release-pins
+          add-paths: docker/Dockerfile
+          commit-message: 'chore(deps): update Dockerfile release pins'
+          title: 'chore(deps): update Dockerfile release pins'
+          body: Refresh the upstream release versions and SHA-256 checksums for the amd64 and arm64 Docker builds.
+          delete-branch: true

@@ -26,19 +26,14 @@ Full documentation on [our website](https://transmute.sh/docs/)!
 
 Want to support us or follow along? Give us a star or jump in and contribute!
 
-> [!NOTE]
-> **This project is human-led and maintainer-reviewed.**
->
-> AI tools assist during development (autocomplete, some boilerplate, help with tests) but all code is intentionally written, reviewed, and validated by a human who understands and takes responsibility for the result. This is not an autonomously generated project, and fully AI-generated or agent-submitted contributions are not accepted. See the [contributing guide](https://github.com/transmute-app/transmute?tab=contributing-ov-file#no-autonomous-agents-or-unreviewed-ai-contributions) for more details
-
 ## Demo
 Want to see a video demo? Check out our [YouTube](https://www.youtube.com/watch?v=wCa7I_UfpUs).
 
 ## Features
 
 - **Privacy first**: Files are processed on your own server and never sent to third parties
-- **OiDC / SSO support**: Login and account creation via OIDC providers such as Authentik, see the [docs](https://transmute.sh/docs/oidc/)
-- **No file size limits**: Convert files as large as your storage allows
+- **OiDC / SSO support**: Login and account creation via OIDC providers such as Authentik, see the [docs](https://transmute.sh/docs/oidc/). Existing password users can link their provider under **My Account → Link SSO** before their first SSO sign-in. Use `/auth?local=1` to reach password sign-in when automatic SSO launch is enabled. Set `OIDC_ISSUER_URL` to the exact `issuer` in the provider’s discovery document, including any trailing slash.
+- **Large files** can be uploaded without an application size limit. Processing depends on available memory and disk space.
 - **100+ formats supported**: Images, video, audio, documents, spreadsheets, subtitles, and fonts
 - **Built-in authentication**: User accounts, role-based access, and API key support out of the box
 - **Docker ready**: Deploy with a single command, no complex setup required
@@ -56,6 +51,16 @@ wget "https://raw.githubusercontent.com/transmute-app/transmute/refs/heads/main/
 Then visit [localhost:3313](http://localhost:3313)
 
 Full "Getting Started" guide: https://transmute.sh/docs/getting-started/
+
+### Managing large jobs
+
+Open **Jobs** and choose **Cancel** to stop a queued or running conversion or compression. If the server restarts, interrupted jobs appear as failed. Choose **Retry** to start one again while the original file is available. Jobs still waiting in the queue start normally.
+
+Each queued job runs in a separate process. The processes share the container's memory limit. For large PDFs on a memory-constrained host, start with `CONVERSION_WORKER_CONCURRENCY=1` and `COMPRESSION_WORKER_CONCURRENCY=1`. Each queue defaults to five concurrent jobs. These settings control how many files run at once. A single file may still use one CPU core. For PDF/A conversion, `OCRMYPDF_JOBS` controls how many pages OCRmyPDF processes at once and defaults to one.
+
+PDF-to-Word conversion processes 10 pages at a time by default and produces one editable DOCX. Set `PDF2DOCX_BATCH_SIZE` to a smaller positive number to reduce the memory needed for each batch. Smaller batches can take longer. For documents larger than one batch, allow temporary disk space for extracted images and the DOCX. Image-heavy files can require several times the size of the original PDF.
+
+API clients can submit jobs to `POST /api/jobs` or `POST /api/compression-jobs` and cancel them with `POST /api/jobs/{id}/cancel` or `POST /api/compression-jobs/{id}/cancel`. The synchronous conversion and compression endpoints run inline.
 
 ## What Does Transmute Replace?
 *For the record, I love all of these services and use them all frequently. Transmute is not up to par with any of them yet. But it will be!*
@@ -86,7 +91,7 @@ When the app is running the API docs are available at http://TRANSMUTE_IP:3313/a
 
 ## Contributing
 
-Contributions are welcome! See the [contributing guide](https://github.com/transmute-app/transmute?tab=contributing-ov-file) for details.
+Transmute is human-led and maintainer-reviewed. See the [contributing guide](https://github.com/transmute-app/transmute?tab=contributing-ov-file) for how to get involved.
 
 ### Our Awesome Contributors
 

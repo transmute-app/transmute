@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { FaCopy, FaKey, FaPlus, FaTrash } from 'react-icons/fa6'
 import { useTranslation } from 'react-i18next'
 import { useAuth } from '../AuthContext'
+import SsoLink from '../components/SsoLink'
 import PasswordField from '../components/PasswordField'
 import { apiJson } from '../utils/api'
 import { formatUtcTimestamp } from '../utils/datetime'
@@ -24,6 +25,7 @@ function Account() {
   const [email, setEmail] = useState('')
   const [fullName, setFullName] = useState('')
   const [password, setPassword] = useState('')
+  const [currentPassword, setCurrentPassword] = useState('')
   const [saving, setSaving] = useState(false)
   const [message, setMessage] = useState<string | null>(null)
   const [error, setError] = useState<string | null>(null)
@@ -109,11 +111,12 @@ function Account() {
           username,
           email: email || null,
           full_name: fullName || null,
-          ...(password ? { password } : {}),
+          ...(password ? { password, current_password: currentPassword } : {}),
         }),
       })
       replaceUser(updatedUser)
       setPassword('')
+      setCurrentPassword('')
       setMessage(t('account.updated'))
     } catch (err) {
       setError(err instanceof Error ? err.message : t('account.updateFailed'))
@@ -159,6 +162,13 @@ function Account() {
               <p className="mt-1 text-xs text-text-muted">{t('account.passwordHint')}</p>
             </label>
             )}
+            {user.has_usable_password && password && (
+            <label className="block md:col-span-2">
+              <span className="mb-2 block text-sm font-medium text-text">{t('fields.currentPassword')}</span>
+              <PasswordField value={currentPassword} onChange={event => setCurrentPassword(event.target.value)} inputClassName="rounded-lg border border-surface-light bg-surface-dark px-4 py-3 text-sm text-text outline-none focus:ring-2 focus:ring-primary/20" toggleButtonClassName="rounded-lg border border-surface-light bg-surface-dark px-4 text-text-muted transition hover:bg-primary/20 hover:text-primary-light focus:outline-none focus:ring-2 focus:ring-primary/20" placeholder={t('account.currentPasswordPlaceholder')} required autoComplete="current-password" />
+              <p className="mt-1 text-xs text-text-muted">{t('account.currentPasswordHint')}</p>
+            </label>
+            )}
           </div>
 
           <div className="mt-6 flex items-center justify-between gap-4">
@@ -168,6 +178,8 @@ function Account() {
             </button>
           </div>
         </form>
+
+        {user.has_usable_password && <SsoLink key={user.uuid} />}
 
         {/* API Keys Section */}
         <div className="mt-8 bg-surface-light rounded-xl p-6">

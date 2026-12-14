@@ -30,6 +30,28 @@ function sortCompressionLevels(levels: string[]): string[] {
   return [...levels].sort((a, b) => (COMPRESSION_LEVEL_ORDER[a] ?? 99) - (COMPRESSION_LEVEL_ORDER[b] ?? 99))
 }
 
+interface FormatPreferences {
+  defaults: Record<string, string>
+  aliases: Record<string, string>
+}
+
+const emptyFormatPreferences: FormatPreferences = { defaults: {}, aliases: {} }
+
+async function loadFormatPreferences(): Promise<FormatPreferences> {
+  try {
+    const data = await apiJson<{
+      defaults: { input_format: string; output_format: string }[]
+      aliases: Record<string, string>
+    }>('/api/default-formats')
+    return {
+      defaults: Object.fromEntries(data.defaults.map(d => [d.input_format, d.output_format])),
+      aliases: data.aliases || {},
+    }
+  } catch {
+    return emptyFormatPreferences
+  }
+}
+
 interface PendingFile {
   file: FileInfo
   mode: ConversionMode
@@ -38,6 +60,7 @@ interface PendingFile {
   selectedCompressionLevel?: string
   status: 'pending' | 'queued' | 'running' | 'failed'
   errorMessage?: string
+  fallbackFormat?: string
 }
 
 interface CompletedConversion {
@@ -100,6 +123,26 @@ function ModeToggle({
           </button>
         )
       })}
+    </div>
+  )
+}
+
+function UploadProgressBar({ percent }: { percent: number }) {
+  return (
+    <div className="flex items-center gap-2">
+      <div
+        role="progressbar"
+        aria-valuemin={0}
+        aria-valuemax={100}
+        aria-valuenow={percent}
+        className="h-1.5 w-40 overflow-hidden rounded-full bg-text-muted/30"
+      >
+        <div
+          className="h-full rounded-full bg-gradient-to-r from-primary via-primary-light to-primary bg-[length:200%_100%] animate-shimmer motion-reduce:animate-none transition-[width] duration-500"
+          style={{ width: `${Math.max(percent, 3)}%` }}
+        />
+      </div>
+      <span className="text-xs tabular-nums">{percent}%</span>
     </div>
   )
 }
@@ -170,6 +213,8 @@ function Converter() {
   const [mode, setMode] = useState<ConversionMode>('convert')
   const [uploading, setUploading] = useState(false)
   const [uploadCount, setUploadCount] = useState(0)
+  const [uploadPercent, setUploadPercent] = useState<number | null>(null)
+  const uploadProgressRef = useRef({ pending: 0, totalBytes: 0, sentBytes: 0 })
   const [ignoredUploadCount, setIgnoredUploadCount] = useState(0)
   const [error, setError] = useState<string | null>(null)
   const [submittingJobs, setSubmittingJobs] = useState(false)
@@ -179,8 +224,9 @@ function Converter() {
   const [autoDownload, setAutoDownload] = useState(false)
   const [dragOver, setDragOver] = useState(false)
   const [urlInput, setUrlInput] = useState('')
-  const [defaultFormats, setDefaultFormats] = useState<Record<string, string>>({})
-  const [formatAliases, setFormatAliases] = useState<Record<string, string>>({})
+  const [formatPreferences, setFormatPreferences] = useState<FormatPreferences | null>(null)
+  const preferencesRequest = useRef<Promise<FormatPreferences> | null>(null)
+  const formatAliases = formatPreferences?.aliases ?? emptyFormatPreferences.aliases
   const [defaultQualities, setDefaultQualities] = useState<Record<string, string>>({})
   const [defaultCompressionLevels, setDefaultCompressionLevels] = useState<Record<string, string>>({})
   const [compressionLevelsByFormat, setCompressionLevelsByFormat] = useState<Record<string, string[]>>({})
@@ -205,15 +251,8 @@ function Converter() {
       .then(r => r.ok ? r.json() : Promise.reject())
       .then(data => setAutoDownload(!!data.auto_download))
       .catch(() => {})
-    fetch('/api/default-formats')
-      .then(r => r.ok ? r.json() : Promise.reject())
-      .then((data: { defaults: { input_format: string; output_format: string }[]; aliases: Record<string, string> }) => {
-        const map: Record<string, string> = {}
-        for (const d of data.defaults) map[d.input_format] = d.output_format
-        setDefaultFormats(map)
-        setFormatAliases(data.aliases || {})
-      })
-      .catch(() => {})
+    preferencesRequest.current ??= loadFormatPreferences()
+    preferencesRequest.current.then(setFormatPreferences)
     fetch('/api/default-qualities')
       .then(r => r.ok ? r.json() : Promise.reject())
       .then((data: { defaults: { output_format: string; quality: string }[] }) => {
@@ -271,19 +310,21 @@ function Converter() {
     return !!aliased && compressibleFormats.has(aliased)
   }, [compressibleFormats, formatAliases])
 
-  const computeConvertSelection = useCallback((file: FileInfo) => {
+  const computeConvertSelection = useCallback((file: FileInfo, preferences: FormatPreferences) => {
     const sortedFormats = file.compatible_formats ? Object.keys(file.compatible_formats).sort() : []
     const inputExt = file.extension?.replace(/^\./, '') || file.media_type || ''
-    const normalizedExt = formatAliases[inputExt] || inputExt
-    const userDefault = defaultFormats[normalizedExt] || defaultFormats[inputExt]
-    const selectedFormat = (userDefault && sortedFormats.includes(userDefault)) ? userDefault : sortedFormats[0] || ''
+    const normalizedExt = preferences.aliases[inputExt] || inputExt
+    const extensionDefault = preferences.defaults[normalizedExt] || preferences.defaults[inputExt]
+    const webVideoDefault = file.media_type === 'webvideo' ? preferences.defaults.webvideo : undefined
+    const selectedFormat = [webVideoDefault, extensionDefault]
+      .find(format => format && sortedFormats.includes(format)) || sortedFormats[0] || ''
     const qualities = (selectedFormat && file.compatible_formats?.[selectedFormat]) || []
     const dq = defaultQualities[selectedFormat]
     const selectedQuality = qualities.length > 0
       ? (dq && qualities.includes(dq) ? dq : (qualities.includes('medium') ? 'medium' : undefined))
       : undefined
     return { selectedFormat, selectedQuality }
-  }, [defaultFormats, formatAliases, defaultQualities])
+  }, [defaultQualities])
 
   const computeCompressSelection = useCallback((file: FileInfo) => {
     const levels = compressionLevelsForFile(file)
@@ -298,14 +339,14 @@ function Converter() {
     return { selectedCompressionLevel }
   }, [compressionLevelsForFile, defaultCompressionLevels, formatAliases])
 
-  const makePendingFile = useCallback((file: FileInfo, forMode: ConversionMode): PendingFile => {
+  const makePendingFile = useCallback((file: FileInfo, forMode: ConversionMode, preferences = formatPreferences): PendingFile => {
     if (forMode === 'compress') {
       const { selectedCompressionLevel } = computeCompressSelection(file)
       return { file, mode: 'compress', selectedFormat: '', selectedCompressionLevel, status: 'pending' }
     }
-    const { selectedFormat, selectedQuality } = computeConvertSelection(file)
+    const { selectedFormat, selectedQuality } = computeConvertSelection(file, preferences ?? emptyFormatPreferences)
     return { file, mode: 'convert', selectedFormat, selectedQuality, status: 'pending' }
-  }, [computeCompressSelection, computeConvertSelection])
+  }, [computeCompressSelection, computeConvertSelection, formatPreferences])
 
   const handleModeChange = useCallback((nextMode: ConversionMode) => {
     setMode(nextMode)
@@ -322,15 +363,14 @@ function Converter() {
 
   // Handle files passed from Files page
   useEffect(() => {
-    if (location.state?.files) {
+    if (location.state?.files && formatPreferences) {
       const incomingFiles = location.state.files as FileInfo[]
       const newPendingFiles: PendingFile[] = incomingFiles.map(file => makePendingFile(file, mode))
       setPendingFiles(prev => [...newPendingFiles, ...prev])
       // Clear the location state to prevent re-adding on refresh
       navigate(location.pathname, { replace: true })
     }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [location.state, location.pathname, navigate])
+  }, [location.state, location.pathname, navigate, mode, makePendingFile, formatPreferences])
 
   const processFiles = async (files: File[]) => {
     if (files.length === 0) return
@@ -338,15 +378,31 @@ function Converter() {
     setUploading(true)
     setError(null)
     setIgnoredUploadCount(0)
-    setUploadCount(files.length)
+    // Pasted files can start another batch before the current one finishes.
+    // Keep completed bytes until every overlapping batch has settled.
+    const progress = uploadProgressRef.current
+    progress.pending += files.length
+    progress.totalBytes += files.reduce((sum, file) => sum + file.size, 0)
+    setUploadCount(progress.pending)
+    const reportProgress = () => {
+      setUploadPercent(progress.totalBytes > 0 ? Math.round((progress.sentBytes / progress.totalBytes) * 100) : 100)
+    }
+    reportProgress()
 
-    const promises = files.map(async (file) => {
+    const sentBytes = new Array<number>(files.length).fill(0)
+    const reportSent = (index: number, bytes: number) => {
+      progress.sentBytes += bytes - sentBytes[index]
+      sentBytes[index] = bytes
+      reportProgress()
+    }
+
+    const promises = files.map(async (file, index) => {
       try {
         let data: { metadata: FileInfo }
 
         if (chunkSize > 0 && file.size > chunkSize) {
           try {
-            data = await chunkedUpload(file, chunkSize) as { metadata: FileInfo }
+            data = await chunkedUpload(file, chunkSize, (p) => reportSent(index, p.bytesUploaded)) as { metadata: FileInfo }
           } catch (err) {
             if (err instanceof ApiError && err.status === 422) {
               setIgnoredUploadCount((prev) => prev + 1)
@@ -373,6 +429,7 @@ function Converter() {
           }
 
           data = await response.json()
+          reportSent(index, file.size)
         }
         const fileInfo: FileInfo = {
           id: data.metadata.id,
@@ -391,12 +448,14 @@ function Converter() {
           return null
         }
 
-        const pending: PendingFile = makePendingFile(fileInfo, mode)
+        const preferences = mode === 'convert' ? await preferencesRequest.current : formatPreferences
+        const pending = makePendingFile(fileInfo, mode, preferences)
 
         // Add to pending list immediately as each upload completes
         setPendingFiles((prev) => [...prev, pending])
       } finally {
-        setUploadCount((prev) => Math.max(prev - 1, 0))
+        progress.pending -= 1
+        setUploadCount(progress.pending)
       }
     })
 
@@ -410,8 +469,11 @@ function Converter() {
       setError(errors.join('; '))
     }
 
-    setUploading(false)
-    setUploadCount(0)
+    if (progress.pending === 0) {
+      uploadProgressRef.current = { pending: 0, totalBytes: 0, sentBytes: 0 }
+      setUploading(false)
+      setUploadPercent(null)
+    }
   }
 
   const processUrlUpload = async () => {
@@ -432,12 +494,11 @@ function Converter() {
 
       if (!response.ok) {
         const detail = await getResponseDetail(response)
-        if (response.status === 422) {
+        if (response.status === 422 && detail === 'File has no supported conversions for the detected media type') {
           setIgnoredUploadCount(1)
-        } else {
-          throw new Error(detail)
+          return
         }
-        return
+        throw new Error(detail)
       }
 
       const data = await response.json()
@@ -475,7 +536,8 @@ function Converter() {
 
       setUploadCount(compressibleFiles.length)
 
-      const pendings: PendingFile[] = compressibleFiles.map((fileInfo) => makePendingFile(fileInfo, mode))
+      const preferences = mode === 'convert' ? await preferencesRequest.current : formatPreferences
+      const pendings = compressibleFiles.map(file => makePendingFile(file, mode, preferences))
 
       setPendingFiles((prev) => [...prev, ...pendings])
       setUrlInput('')
@@ -546,7 +608,7 @@ function Converter() {
         const selectedQuality = qualities.length > 0
           ? (dq && qualities.includes(dq) ? dq : (qualities.includes('medium') ? 'medium' : undefined))
           : undefined
-        return { ...pf, selectedFormat: format, selectedQuality, status: 'pending', errorMessage: undefined }
+        return { ...pf, selectedFormat: format, selectedQuality, status: 'pending', errorMessage: undefined, fallbackFormat: undefined }
       })
     )
   }
@@ -567,10 +629,20 @@ function Converter() {
     )
   }
 
-  const handleDelete = async (fileId: string, isPending: boolean) => {
+  const handleDelete = async (
+    fileId: string,
+    isPending: boolean,
+    completed?: { outputId: string; mode: ConversionMode },
+  ) => {
     setDeletingId(fileId)
     try {
-      const response = await fetch(`/api/files/${fileId}`, { method: 'DELETE' })
+      // A completed result's trash icon deletes its output, not the original
+      // upload: /api/files/{id} removes the upload, which stays available
+      // (and reusable) for the Keep Original Files setting.
+      const url = isPending
+        ? `/api/files/${fileId}`
+        : `/api/${completed!.mode === 'compress' ? 'compressions' : 'conversions'}/${completed!.outputId}`
+      const response = await fetch(url, { method: 'DELETE' })
       if (!response.ok) throw new Error(t('converter.deleteFailed'))
 
       if (isPending) {
@@ -605,7 +677,7 @@ function Converter() {
     setPendingFiles((prev) =>
       prev.map((pf) =>
         fileIdsToProcess.has(pf.file.id)
-          ? { ...pf, status: 'pending', errorMessage: undefined }
+          ? { ...pf, status: 'pending', errorMessage: undefined, fallbackFormat: undefined }
           : pf
       )
     )
@@ -786,11 +858,12 @@ function Converter() {
             throw new Error('not found')
           }
         } catch {
-          const ext = convJob.output_format.startsWith('.') ? convJob.output_format : `.${convJob.output_format}`
+          const format = convJob.output_format === 'telegram-webm' ? 'webm' : convJob.output_format
+          const ext = format.startsWith('.') ? format : `.${format}`
           conversion = {
             id: convJob.output_file_id!,
             original_filename: sourceFile.original_filename,
-            media_type: convJob.output_format,
+            media_type: format,
             extension: ext,
             size_bytes: 0,
             created_at: convJob.completed_at || new Date().toISOString(),
@@ -809,9 +882,10 @@ function Converter() {
     }
 
     if (job.status === 'failed') {
+      const fallbackFormat = 'fallback_format' in job ? job.fallback_format ?? undefined : undefined
       setPendingFiles(prev => prev.map(p =>
         p.file.id === sourceId
-          ? { ...p, status: 'failed', errorMessage: job.error_message || t('table.statusLabel.failed') }
+          ? { ...p, status: 'failed', fallbackFormat, errorMessage: job.error_message || t('table.statusLabel.failed') }
           : p
       ))
       return
@@ -965,7 +1039,7 @@ function Converter() {
         const selectedQuality = qualities.length > 0
           ? (dq && qualities.includes(dq) ? dq : (qualities.includes('medium') ? 'medium' : undefined))
           : undefined
-        return { ...pf, selectedFormat: format, selectedQuality, status: 'pending', errorMessage: undefined }
+        return { ...pf, selectedFormat: format, selectedQuality, status: 'pending', errorMessage: undefined, fallbackFormat: undefined }
       })
     )
   }
@@ -1082,7 +1156,7 @@ function Converter() {
           </h3>
 
           <div className="flex justify-center mb-6">
-            <ModeToggle mode={mode} onChange={handleModeChange} disabled={uploading} />
+            <ModeToggle mode={mode} onChange={handleModeChange} disabled={uploading || (!formatPreferences && pendingFiles.length > 0)} />
           </div>
 
           <div className="space-y-4">
@@ -1103,6 +1177,7 @@ function Converter() {
                 <span className="text-sm font-medium">
                   {uploading ? t('converter.uploading', { count: uploadCount }) : t('converter.dropFiles')}
                 </span>
+                {uploading && uploadPercent !== null && <UploadProgressBar percent={uploadPercent} />}
                 <span className="text-xs opacity-60">{t('converter.clickToBrowse')}</span>
                 <HotkeyHint label={hotkeyLabels.open} />
               </div>
@@ -1146,7 +1221,7 @@ function Converter() {
       <div className="max-w-4xl mx-auto">
         <div className="flex flex-wrap items-center justify-between gap-3 mb-6">
           <h1 className="text-3xl font-bold text-primary">{t('app.name')}</h1>
-          <ModeToggle mode={mode} onChange={handleModeChange} disabled={uploading} />
+          <ModeToggle mode={mode} onChange={handleModeChange} disabled={uploading || (!formatPreferences && pendingFiles.length > 0)} />
         </div>
 
         {/* File input */}
@@ -1172,6 +1247,7 @@ function Converter() {
                       ? t('converter.uploading', { count: uploadCount })
                       : t('converter.dropOrClick')}
                   </span>
+                  {uploading && uploadPercent !== null && <UploadProgressBar percent={uploadPercent} />}
                   <HotkeyHint label={hotkeyLabels.open} />
                 </div>
               </div>
@@ -1274,6 +1350,7 @@ function Converter() {
                   compressionLevels: pf.mode === 'compress' ? compressionLevelsForFile(pf.file) : undefined,
                   status: pf.status === 'failed' ? 'failed' : 'pending',
                   statusMessage: pf.errorMessage,
+                  fallbackFormat: pf.fallbackFormat,
                   jobStatus: isSubmittedPendingFile(pf.status) ? pf.status : undefined,
                   onFormatChange: pf.mode === 'convert' && isReadyPendingFile(pf.status) ? (format: string) => handleFormatChange(pf.file.id, format) : undefined,
                   onQualityChange: pf.mode === 'convert' && isReadyPendingFile(pf.status) ? (quality: string) => handleQualityChange(pf.file.id, quality) : undefined,
@@ -1338,7 +1415,7 @@ function Converter() {
                 conversion: cc.conversion,
                 jobType: cc.mode === 'compress' ? 'compression' : 'conversion',
                 onDownload: () => handleDownload(cc.conversion),
-                onDelete: () => handleDelete(cc.file.id, false),
+                onDelete: () => handleDelete(cc.file.id, false, { outputId: cc.conversion.id, mode: cc.mode }),
                 onPreview: isPreviewable(cc.conversion.media_type) ? () => { const name = cc.file.original_filename || 'download'; const base = stripExtension(name); setPreviewFile({ id: cc.conversion.id, filename: base + (cc.conversion.extension || ''), mediaType: cc.conversion.media_type }) } : undefined,
                 isDeleting: deletingId === cc.file.id,
                 isDownloading: downloadingId === cc.conversion.id,

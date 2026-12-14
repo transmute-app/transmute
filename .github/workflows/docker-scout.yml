@@ -1,0 +1,40 @@
+name: Weekly Docker Scout Scan
+
+on:
+  schedule:
+    - cron: '23 8 * * 1'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  scan:
+    name: Scan latest release (${{ matrix.platform }})
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        platform: [linux/amd64, linux/arm64]
+    steps:
+      - name: Check out VEX statements
+        uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd  # v6.0.2
+        with:
+          sparse-checkout: docs/other
+          persist-credentials: false
+
+      - name: Report fixable high and critical vulnerabilities
+        uses: docker/scout-action@f8c776824083494ab0d56b8105ba2ca85c86e4de  # v1.18.2
+        with:
+          command: cves
+          image: registry://ghcr.io/${{ github.repository }}:latest
+          platform: ${{ matrix.platform }}
+          dockerhub-user: ${{ secrets.DOCKER_USERNAME }}
+          dockerhub-password: ${{ secrets.DOCKER_PUBLIC_RW_TOKEN }}
+          only-severities: critical,high
+          only-fixed: true
+          vex-location: docs/other/vex.json
+          vex-author: transmute-app
+          only-vex-affected: true
+          summary: true
+          write-comment: false

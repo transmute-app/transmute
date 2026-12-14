@@ -18,6 +18,7 @@ from api.schemas import (
     ErrorResponse,
 )
 from core import sanitize_extension, validate_safe_path
+from converters.tgs_export_convert import WEBM_HINT
 from db import ConversionJobDB, FileDB
 from registry import registry
 
@@ -36,13 +37,19 @@ def _serialize_job(job: dict) -> dict:
         "status": job["status"],
         "progress": job.get("progress"),
         "error_message": job.get("error_message"),
-        "output_file_id": job.get("output_file_id"),
+        "output_file_id": job.get("output_file_id") if job["status"] == "completed" else None,
         "converter_name": job.get("converter_name"),
         "source_filename": job.get("source_filename"),
         "source_media_type": job.get("source_media_type"),
         "source_extension": job.get("source_extension"),
         "source_size_bytes": job.get("source_size_bytes"),
     }
+    # Workers persist plain error text. Expose the suggested action separately
+    # so clients never have to interpret it or retry an overlong sticker.
+    if (job["status"] == "failed" and job["output_format"] == "tgs"
+            and (job.get("error_message") or "").endswith(WEBM_HINT)):
+        serialized["fallback_format"] = "telegram-webm"
+        serialized["error_message"] = job["error_message"].removesuffix(WEBM_HINT)
     for ts_field in ("created_at", "started_at", "completed_at", "updated_at"):
         value = job.get(ts_field)
         serialized[ts_field] = str(value) if value is not None else None
@@ -145,7 +152,7 @@ def get_job(
 
 @router.post(
     "/{job_id}/cancel",
-    summary="Cancel a queued conversion job",
+    summary="Cancel a queued or running conversion job",
     responses={
         200: {"model": ConversionJobResponse, "description": "Job cancelled"},
         404: {"model": ErrorResponse, "description": "Job not found"},
@@ -157,23 +164,11 @@ def cancel_job(
     job_db: ConversionJobDB = Depends(get_conversion_job_db),
     current_user: dict = Depends(get_current_active_user),
 ):
-    """Cancel a job that has not yet started running.
-
-    Only ``queued -> cancelled`` is supported in this version. Cancelling a
-    running job is intentionally deferred; callers must wait for it to
-    complete or fail.
-    """
+    """Cancel an owned job before it starts publishing its output."""
     job = job_db.get_job(job_id, user_id=current_user["uuid"])
     if job is None:
         raise HTTPException(status_code=404, detail="Job not found")
-    if job["status"] != "queued":
-        raise HTTPException(
-            status_code=409,
-            detail=f"Cannot cancel job with status '{job['status']}'",
-        )
-    if not job_db.cancel_queued_job(job_id, current_user["uuid"]):
-        # The worker raced us and claimed the job between the read and the
-        # write; report the same conflict the user would otherwise have seen.
+    if not job_db.cancel_job(job_id, current_user["uuid"]):
         raise HTTPException(status_code=409, detail="Job is no longer cancellable")
     updated = job_db.get_job(job_id, user_id=current_user["uuid"])
     return _serialize_job(updated)

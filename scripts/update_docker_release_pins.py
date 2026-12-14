@@ -6,6 +6,8 @@ import argparse
 import contextlib
 import hashlib
 import json
+import os
+import re
 import sys
 import tempfile
 from collections.abc import Iterator
@@ -31,6 +33,13 @@ class ToolRelease:
     sha_amd64: str
     sha_arm64: str
 
+    def dockerfile_args(self) -> dict[str, str]:
+        return {
+            f"{self.arg_prefix}_VERSION": self.version,
+            f"{self.arg_prefix}_SHA_AMD64": self.sha_amd64,
+            f"{self.arg_prefix}_SHA_ARM64": self.sha_arm64,
+        }
+
 
 def fetch_json(url: str) -> dict:
     status(f"Fetching metadata: {url}")
@@ -41,6 +50,8 @@ def fetch_json(url: str) -> dict:
             "User-Agent": USER_AGENT,
         },
     )
+    if token := os.environ.get("GITHUB_TOKEN"):
+        request.add_unredirected_header("Authorization", f"Bearer {token}")
     with urlopen(request) as response:
         return json.load(response)
 
@@ -72,7 +83,10 @@ def find_asset_url(release: dict, expected_name: str) -> str:
 
 
 def normalize_github_version(tag_name: str) -> str:
-    return tag_name[1:] if tag_name.startswith("v") else tag_name
+    version = tag_name.removeprefix("v")
+    if not re.fullmatch(r"[0-9][A-Za-z0-9._+-]*", version):
+        raise RuntimeError(f"Unexpected release tag: {tag_name!r}")
+    return version
 
 
 def build_pandoc_release(download_dir: Path) -> ToolRelease:
@@ -154,15 +168,35 @@ def format_output(releases: list[ToolRelease]) -> str:
     lines: list[str] = []
     for release in releases:
         lines.append(f"# {release.release_url}")
-        lines.append(f'ARG {release.arg_prefix}_VERSION="{release.version}"')
-        lines.append(f'ARG {release.arg_prefix}_SHA_AMD64="{release.sha_amd64}"')
-        lines.append(f'ARG {release.arg_prefix}_SHA_ARM64="{release.sha_arm64}"')
+        lines.extend(f'ARG {name}="{value}"' for name, value in release.dockerfile_args().items())
     return "\n".join(lines)
+
+
+def update_dockerfile(path: Path, releases: list[ToolRelease]) -> None:
+    original = path.read_bytes().decode("utf-8")
+    updated = original
+    for release in releases:
+        for name, value in release.dockerfile_args().items():
+            pattern = rf'^([ \t]*ARG[ \t]+{name}=)(?:"[^"\r\n]*"|[^ \t\r\n"]+)(?=[ \t]*\r?$)'
+            updated, count = re.subn(pattern, rf'\g<1>"{value}"', updated, flags=re.MULTILINE)
+            if count != 1:
+                raise RuntimeError(f"Expected one ARG {name} in {path}, found {count}")
+
+    if updated != original:
+        path.write_bytes(updated.encode("utf-8"))
+        status(f"Updated release pins in {path}")
+    else:
+        status(f"Release pins in {path} are current")
 
 
 def parse_args() -> argparse.Namespace:
     parser = argparse.ArgumentParser(
         description="Fetch latest Dockerfile release versions and checksums for Calibre, Pandoc, and Draw.io.",
+    )
+    parser.add_argument(
+        "--dockerfile",
+        type=Path,
+        help="Update release ARGs in this Dockerfile. By default, print the pins to stdout.",
     )
     parser.add_argument(
         "--download-dir",
@@ -197,7 +231,10 @@ def main() -> int:
                 build_drawio_release(download_dir),
             ]
             status("Finished computing release pins")
-            print(format_output(releases))
+            if args.dockerfile is None:
+                print(format_output(releases))
+            else:
+                update_dockerfile(args.dockerfile, releases)
         return 0
     except (HTTPError, URLError, OSError, RuntimeError, KeyError, json.JSONDecodeError) as exc:
         print(f"error: {exc}", file=sys.stderr)

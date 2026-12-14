@@ -50,11 +50,17 @@
     "username": "Username",
     "password": "Password",
     "newPassword": "New password",
+    "currentPassword": "Current password",
     "email": "Email",
     "fullName": "Full name",
     "role": "Role"
   },
   "account": {
+    "linkSso": "Link SSO",
+    "confirmSso": "Confirm your local password to link {{account}} to this Transmute account.",
+    "changeSso": "Choose another account",
+    "ssoLinked": "You can sign in with {{provider}}.",
+    "linkSsoHint": "Already use a password? Sign in locally first, then link SSO from My Account.",
     "title": "My Account",
     "signedInAs": "Signed in as <strong>{{role}}</strong>",
     "signedInAsRole": "Signed in as",
@@ -64,6 +70,8 @@
     "updateFailed": "Failed to update account",
     "passwordHint": "Min 8 characters if changing.",
     "passwordPlaceholder": "Leave blank to keep the current password",
+    "currentPasswordPlaceholder": "Enter your current password",
+    "currentPasswordHint": "Required to change your password.",
     "role": "Role:"
   },
   "apiKeys": {
@@ -128,6 +136,12 @@
     "loadFailed": "Failed to load files",
     "fetchFailed": "Failed to fetch files",
     "deleteFailed": "Delete failed"
+  },
+  "pagination": {
+    "label": "Pagination",
+    "previous": "Previous",
+    "next": "Next",
+    "pageOf": "Page {{page}} of {{total}}"
   },
   "history": {
     "title": "Jobs",
@@ -218,6 +232,7 @@
     "clearUploads": "Clear Uploads",
     "clearUploadsDescription": "Delete all uploaded files",
     "clearFiles": "Clear Files",
+    "guestDefaultFormats": "Guest Default Formats",
     "defaultFormats": "Default Formats",
     "defaultFormatsDescription": "Set default output formats for specific input file types. These can still be overridden per file.",
     "allFormatsConfigured": "All available input formats have defaults configured.",
@@ -333,6 +348,9 @@
     "compressionLevel": "Compression Level",
     "compressionLevelPlaceholder": "Compression Level",
     "all": "All",
+    "tgsDescription": "Experimental Telegram sticker. Clips up to 3 seconds. Detail and motion may be simplified.",
+    "telegramWebmDescription": "Telegram video sticker. Up to 3 seconds, no audio.",
+    "selectTelegramWebm": "Select Telegram WebM",
     "qualityDescriptions": {
       "low": "Smaller file size, fast conversion speed, poor quality",
       "medium": "Medium file size, medium conversion speed, decent quality",
@@ -360,6 +378,9 @@
     "fullscreen": "Fullscreen",
     "unsupported": "Preview not available for this file type.",
     "loading": "Loading...",
+    "play": "Play",
+    "pause": "Pause",
+    "failedSticker": "Could not preview this TGS sticker.",
     "failedImage": "Failed to load image preview.",
     "failedVideo": "Failed to load video preview.",
     "failedAudio": "Failed to load audio preview.",

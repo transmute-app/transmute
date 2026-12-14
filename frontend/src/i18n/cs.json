@@ -50,11 +50,17 @@
     "username": "Uživatelské jméno",
     "password": "Heslo",
     "newPassword": "Nové heslo",
+    "currentPassword": "Současné heslo",
     "email": "E-mail",
     "fullName": "Celé jméno",
     "role": "Role"
   },
   "account": {
+    "linkSso": "Propojit SSO",
+    "confirmSso": "Pro propojení účtu {{account}} s tímto účtem Transmute potvrďte své místní heslo.",
+    "changeSso": "Vybrat jiný účet",
+    "ssoLinked": "Můžete se přihlásit přes {{provider}}.",
+    "linkSsoHint": "Používáte heslo? Nejprve se přihlaste místně a pak propojte SSO v části Můj účet.",
     "title": "Můj účet",
     "signedInAs": "Přihlášen jako <strong>{{role}}</strong>",
     "signedInAsRole": "Přihlášen jako",
@@ -64,6 +70,8 @@
     "updateFailed": "Aktualizace účtu se nezdařila",
     "passwordHint": "Min. 8 znaků při změně hesla.",
     "passwordPlaceholder": "Ponechte prázdné pro zachování stávajícího hesla",
+    "currentPasswordPlaceholder": "Zadejte své současné heslo",
+    "currentPasswordHint": "Vyžadováno pro změnu hesla.",
     "role": "Role:"
   },
   "apiKeys": {
@@ -128,6 +136,12 @@
     "loadFailed": "Načtení souborů se nezdařilo",
     "fetchFailed": "Získání souborů se nezdařilo",
     "deleteFailed": "Smazání se nezdařilo"
+  },
+  "pagination": {
+    "label": "Stránkování",
+    "previous": "Předchozí",
+    "next": "Další",
+    "pageOf": "Stránka {{page}} z {{total}}"
   },
   "history": {
     "title": "Úlohy",
@@ -218,6 +232,7 @@
     "clearUploads": "Vymazat nahrávky",
     "clearUploadsDescription": "Smazat všechny nahrané soubory",
     "clearFiles": "Vymazat soubory",
+    "guestDefaultFormats": "Výchozí formáty pro hosty",
     "defaultFormats": "Výchozí formáty",
     "defaultFormatsDescription": "Nastavte výchozí výstupní formáty pro konkrétní typy souborů. U každého souboru lze přepsat.",
     "allFormatsConfigured": "Všechny dostupné vstupní formáty mají nakonfigurované výchozí hodnoty.",
@@ -330,6 +345,9 @@
     "setFormatAll": "Nastavit formát pro všechny soubory",
     "setQualityAll": "Nastavit kvalitu pro všechny soubory",
     "all": "Vše",
+    "tgsDescription": "Experimentální nálepka pro Telegram. Nejvýše 3 sekundy. Detaily a pohyb se mohou zjednodušit.",
+    "telegramWebmDescription": "Videonálepka pro Telegram. Nejvýše 3 sekundy, bez zvuku.",
+    "selectTelegramWebm": "Vybrat Telegram WebM",
     "qualityDescriptions": {
       "low": "Menší velikost souboru, rychlá konverze, nízká kvalita",
       "medium": "Střední velikost souboru, střední rychlost konverze, dobrá kvalita",
@@ -360,6 +378,9 @@
     "fullscreen": "Celá obrazovka",
     "unsupported": "Náhled pro tento typ souboru není dostupný.",
     "loading": "Načítám...",
+    "play": "Přehrát",
+    "pause": "Pozastavit",
+    "failedSticker": "Náhled této nálepky TGS se nezdařil.",
     "failedImage": "Načtení náhledu obrázku se nezdařilo.",
     "failedVideo": "Načtení náhledu videa se nezdařilo.",
     "failedAudio": "Načtení náhledu zvuku se nezdařilo.",

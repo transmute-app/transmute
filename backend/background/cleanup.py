@@ -5,8 +5,14 @@ import time
 import shutil
 import os
 
+from contextlib import closing
 from pathlib import Path
-from db import FileDB, ConversionDB, ConversionRelationsDB, SettingsDB, DefaultFormatsDB, UserDB, ApiKeyDB
+from db import (
+    FileDB, ConversionDB, ConversionRelationsDB, SettingsDB, DefaultFormatsDB, UserDB, ApiKeyDB,
+    ConversionJobDB, CompressionJobDB,
+)
+# Conversion and compression jobs share the same status vocabulary.
+from db.conversion_job_db import TERMINAL_STATUSES
 from core import delete_file_and_metadata, get_settings
 
 
@@ -20,8 +26,8 @@ def file_cleanup_logic(file_db: FileDB, conversion_relations_db: ConversionRelat
     system maintenance task.
     """
     now = time.time()
-    settings_db = SettingsDB()
-    admin_settings = settings_db.get_admin_cleanup_settings()
+    with closing(SettingsDB()) as settings_db:
+        admin_settings = settings_db.get_admin_cleanup_settings()
     cleanup_enabled = admin_settings["cleanup_enabled"]
     ttl_minutes = admin_settings["cleanup_ttl_minutes"]
 
@@ -40,32 +46,68 @@ def file_cleanup_logic(file_db: FileDB, conversion_relations_db: ConversionRelat
                     # Additional cleanup logic for conversion relations
                     conversion_relations_db.delete_relation_by_converted(file['id'])
 
-def guest_cleanup_logic() -> None:
-    """Delete expired guest users and all their associated data."""
-    user_db = UserDB()
-    expired_guests = user_db.list_expired_guests()
-    if not expired_guests:
+
+def job_cleanup_logic(job_db) -> None:
+    """Delete finished jobs that have exceeded the configured cleanup TTL.
+
+    Job rows outlive the files they produce. A failed or cancelled job never
+    writes an output file, so ``file_cleanup_logic`` has nothing to delete for
+    it and its row would stay on the Jobs page forever; a completed job's row
+    is left orphaned once its converted file expires. Queued and running jobs
+    are owned by the worker and are never touched here.
+
+    Args:
+        job_db: A ``ConversionJobDB`` or ``CompressionJobDB`` instance.
+    """
+    now = time.time()
+    with closing(SettingsDB()) as settings_db:
+        admin_settings = settings_db.get_admin_cleanup_settings()
+    cleanup_enabled = admin_settings["cleanup_enabled"]
+    ttl_minutes = admin_settings["cleanup_ttl_minutes"]
+
+    if not cleanup_enabled:
         return
 
-    file_db = FileDB()
-    conversion_db = ConversionDB()
-    conversion_relations_db = ConversionRelationsDB()
-    settings_db = SettingsDB()
-    default_formats_db = DefaultFormatsDB()
-    api_key_db = ApiKeyDB()
+    for job in job_db.list_jobs():
+        if job.get("status") not in TERMINAL_STATUSES:
+            continue
+        # Age the job from when it finished, not when it was created, so a job
+        # that waited in the queue still gets the full TTL to be read. Rows
+        # written before completed_at existed fall back to created_at.
+        finished_timestamp = job.get("completed_at") or job.get("created_at")
+        if finished_timestamp:
+            finished_at = calendar.timegm(time.strptime(finished_timestamp, "%Y-%m-%d %H:%M:%S"))
+            if now - finished_at > ttl_minutes * 60:
+                job_db.delete_job(job["id"])
 
-    for guest in expired_guests:
-        guest_uuid = guest["uuid"]
-        api_key_db.delete_all_keys_for_user(guest_uuid)
-        for f in file_db.list_files(user_id=guest_uuid):
-            delete_file_and_metadata(f["id"], file_db, raise_if_not_found=False)
-        for c in conversion_db.list_files(user_id=guest_uuid):
-            delete_file_and_metadata(c["id"], conversion_db, raise_if_not_found=False)
-            conversion_relations_db.delete_relation_by_converted(c["id"])
-        settings_db.delete_settings(guest_uuid)
-        default_formats_db.delete_all(guest_uuid)
-        user_db.delete_user(guest_uuid)
-        logger.info("Deleted expired guest user %s", guest_uuid)
+
+def guest_cleanup_logic() -> None:
+    """Delete expired guest users and all their associated data."""
+    with closing(UserDB()) as user_db:
+        expired_guests = user_db.list_expired_guests()
+        if not expired_guests:
+            return
+
+        with (
+            closing(FileDB()) as file_db,
+            closing(ConversionDB()) as conversion_db,
+            closing(ConversionRelationsDB()) as conversion_relations_db,
+            closing(SettingsDB()) as settings_db,
+            closing(DefaultFormatsDB()) as default_formats_db,
+            closing(ApiKeyDB()) as api_key_db,
+        ):
+            for guest in expired_guests:
+                guest_uuid = guest["uuid"]
+                api_key_db.delete_all_keys_for_user(guest_uuid)
+                for f in file_db.list_files(user_id=guest_uuid):
+                    delete_file_and_metadata(f["id"], file_db, raise_if_not_found=False)
+                for c in conversion_db.list_files(user_id=guest_uuid):
+                    delete_file_and_metadata(c["id"], conversion_db, raise_if_not_found=False)
+                    conversion_relations_db.delete_relation_by_converted(c["id"])
+                settings_db.delete_settings(guest_uuid)
+                default_formats_db.delete_all(guest_uuid)
+                user_db.delete_user(guest_uuid)
+                logger.info("Deleted expired guest user %s", guest_uuid)
 
 
 def chunk_cleanup_logic() -> None:
@@ -87,24 +129,28 @@ def chunk_cleanup_logic() -> None:
             logger.exception("Failed to clean up chunk session %s", entry.name)
 
 
-def file_cleanup_task() -> None:
-    """Periodically run cleanup logic for uploaded and converted files.
-
-    Runs in an infinite loop, invoking file_cleanup_logic for both uploaded
-    files (FileDB) and converted files (ConversionDB / ConversionRelationsDB)
-    on each iteration, then sleeps for 60 seconds before repeating.
-    """
-    while True:
+def file_cleanup_task(stop_event: threading.Event | None = None) -> None:
+    """Clean expired files, jobs and sessions once a minute until shutdown."""
+    stop_event = stop_event or threading.Event()
+    while not stop_event.is_set():
         try:
-            file_cleanup_logic(FileDB())
-            file_cleanup_logic(ConversionDB(), ConversionRelationsDB())
+            with closing(FileDB()) as files:
+                file_cleanup_logic(files)
+            with closing(ConversionDB()) as outputs, closing(ConversionRelationsDB()) as relations:
+                file_cleanup_logic(outputs, relations)
+            with closing(ConversionJobDB()) as jobs:
+                job_cleanup_logic(jobs)
+            with closing(CompressionJobDB()) as jobs:
+                job_cleanup_logic(jobs)
             guest_cleanup_logic()
             chunk_cleanup_logic()
         except Exception:
             logger.exception("Cleanup error")
-        time.sleep(60) # Sleep for 1 minute
+        if stop_event.wait(60):
+            return
 
-def get_upload_cleanup_thread() -> threading.Thread:
+
+def get_upload_cleanup_thread(stop_event: threading.Event | None = None) -> threading.Thread:
     """Create and return a daemon thread that runs the file cleanup task.
 
     The returned thread is configured as a daemon so it will not prevent the
@@ -114,6 +160,4 @@ def get_upload_cleanup_thread() -> threading.Thread:
     Returns:
         A daemon Thread targeting file_cleanup_task, ready to be started.
     """
-    thread = threading.Thread(target=file_cleanup_task)
-    thread.daemon = True # Allows the main program to exit even if the thread is running
-    return thread
+    return threading.Thread(target=file_cleanup_task, args=(stop_event,), daemon=True)

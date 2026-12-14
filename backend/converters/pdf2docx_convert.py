@@ -3,6 +3,7 @@ import os
 from pathlib import Path
 from typing import Optional
 
+from core import get_settings
 from .converter_interface import ConverterInterface
 
 
@@ -94,7 +95,13 @@ class PDF2DOCXConverter(ConverterInterface):
 
         try:
             converter = converter_class(self.input_file)
-            self._run_quietly(converter.convert, output_file)
+            batch_size = get_settings().pdf2docx_batch_size
+            if len(converter.fitz_doc) <= batch_size:
+                self._run_quietly(converter.convert, output_file, raw_exceptions=True)
+            else:
+                from .docx_batches import convert_batches
+
+                self._run_quietly(convert_batches, converter, Path(output_file), batch_size)
         except (ValueError, RuntimeError, FileNotFoundError):
             raise
         except Exception as exc:

@@ -8,32 +8,37 @@ RUN npm ci
 COPY frontend/ .
 RUN npm run build
 
-# Stage 2: Backend base (all system/python deps, shared by prod and dev)
-FROM python:3.13-slim AS backend-base
+# Stage 2: Build the TGS encoder natively for both amd64 and arm64.
+FROM rust:1.92.0-slim-bookworm AS sticker-builder
+ADD --checksum=sha256:93c0a2cb9da6fd0a3356bfbad65c324deff9ba64cbaa1eb97af820dacf0abaa5 https://static.crates.io/crates/svg2lottie/svg2lottie-0.1.2.crate /tmp/svg2lottie.crate
+RUN tar -xzf /tmp/svg2lottie.crate && cd svg2lottie-0.1.2 && \
+    cargo build --release --locked && cp target/release/svg2lottie /usr/local/bin/
 
-ARG BUILD_VERSION="dev"
+# Stage 3: Shared by the runtime and extended backend tests
+FROM python:3.13-slim AS backend-deps
 
 # https://github.com/kovidgoyal/calibre/releases
-ARG CALIBRE_VERSION="9.14.0"
-ARG CALIBRE_SHA_AMD64="7f53a0863ed6d32407bc72053b966e39d5b64813f2592bd9c741504c01c0e7f3"
-ARG CALIBRE_SHA_ARM64="453d3032464aa11d5b9374f0c798f97610e5a02a824e7c6c58bf4662bfe3ce02"
+ARG CALIBRE_VERSION="9.20.0"
+ARG CALIBRE_SHA_AMD64="7627722d7357a35fa5bf5524ea5f9ae2f11a08b46a9ec58d3120aa6412fa700e"
+ARG CALIBRE_SHA_ARM64="6c4edc6946a2582281a8759e40b156ae22cf53de357acfc5d8c989205a98661b"
 # https://github.com/jgm/pandoc/releases
-ARG PANDOC_VERSION="3.11"
-ARG PANDOC_SHA_AMD64="37edb3bbcf722f921a009941bf5874e2e0c09263226c9b4a2d980788cb062ab6"
-ARG PANDOC_SHA_ARM64="56ed5566ec41d22ec9ee0704e6ac0b98ba102e92384efd5306173a22d314c79a"
+ARG PANDOC_VERSION="3.14"
+ARG PANDOC_SHA_AMD64="c5f4720cdefb3f7bdc5d07202ef579feef0d1370773c873804dd8fdaa8c4f1b8"
+ARG PANDOC_SHA_ARM64="c692f3d78a415741bbbac4cdbbbe26fa7edca1f43d2301b982fbf4009cc8cf7f"
 # https://github.com/jgraph/drawio-desktop/releases
-ARG DRAWIO_VERSION="31.4.5"
-ARG DRAWIO_SHA_AMD64="296729ee18f781dc82deb757de2b3399fbe04fe0ddad3093909013e707ee2ae4"
-ARG DRAWIO_SHA_ARM64="b75aee5a4a24252acae14d62122ff4ab15f27199619a5a701bcbc01acd2b8127"
+ARG DRAWIO_VERSION="32.8.0"
+ARG DRAWIO_SHA_AMD64="4c1b6a9a6c9faf6659c856aec830685e7ee0c95ebe2ed22896babe49c1ca468e"
+ARG DRAWIO_SHA_ARM64="e2392604c1db7094036efa172c966a51b9e60854ea614454c69613051b77786a"
 
 # Set working directory
 WORKDIR /app
 
-ENV APP_VERSION=$BUILD_VERSION
 ENV LANG=C.UTF-8
 ENV LC_ALL=C.UTF-8
 # Headless OpenGL: pyrender renders meshes offscreen via OSMesa (software Mesa).
 ENV PYOPENGL_PLATFORM=osmesa
+# onnxruntime>=1.30 (via pymupdf4llm -> pymupdf-layout) phones home to mobile.events.data.microsoft.com on Linux.
+ENV ORT_DISABLE_TELEMETRY=1
 
 # Install python dependencies
 COPY requirements.txt .
@@ -47,6 +52,7 @@ RUN pip install --no-cache-dir --no-deps --force-reinstall "PyOpenGL==3.1.7"
 # Install additional system dependencies
 RUN apt-get update && \
     apt-get install -y --no-install-recommends \
+    assimp-utils \
     ffmpeg \
     ghostscript \
     inkscape \
@@ -54,7 +60,9 @@ RUN apt-get update && \
     libsm6 \
     libxext6 \
     libopengl0 \
+    libegl1 \
     libosmesa6 \
+    libseccomp2 \
     libmagic1 \
     wget \
     xvfb \
@@ -83,6 +91,28 @@ RUN printf '%s\n' \
     'echo "${expected_sha}  ${artifact_path}" | sha256sum -c -' \
     > /usr/local/bin/verify-sha256 && \
     chmod +x /usr/local/bin/verify-sha256
+
+# Intel GPU video encoding for TRANSMUTE_FFMPEG_ACCEL=qsv / vaapi (amd64 only;
+# Intel media drivers are not built for arm64). Debian's ffmpeg already ships
+# h264_qsv and h264_vaapi, but without a VA driver and the oneVPL GPU runtime
+# neither can open the GPU.
+# - intel-media-va-driver-non-free: iHD VA-API driver. The non-free build is
+#   needed because the free one only exposes the low-power (VDEnc) H.264
+#   entrypoint, on which QSV's ICQ rate control (-global_quality) fails.
+# - libmfx-gen1.2: oneVPL GPU runtime used by h264_qsv.
+# non-free is enabled only for this step: the original APT sources are
+# restored afterwards so later installs can't pull in non-free packages.
+RUN ARCH="${TARGETARCH:-$(dpkg --print-architecture)}" && \
+    if [ "$ARCH" = "amd64" ]; then \
+        cp /etc/apt/sources.list.d/debian.sources /tmp/debian.sources.orig && \
+        sed -i 's/^Components: main$/Components: main non-free/' /etc/apt/sources.list.d/debian.sources && \
+        apt-get update && \
+        apt-get install -y --no-install-recommends \
+            intel-media-va-driver-non-free \
+            libmfx-gen1.2 && \
+        mv /tmp/debian.sources.orig /etc/apt/sources.list.d/debian.sources && \
+        rm -rf /var/lib/apt/lists/*; \
+    fi
 
 # Inkscape's EPS import extension (ps_input.py) requires numpy and lxml
 RUN apt-get update && \
@@ -153,10 +183,16 @@ RUN apt-get update && \
     libmagickwand-7.q16-10 \
     && rm -rf /var/lib/apt/lists/*
 
-# Stage 3: Build dev backend (allows for hot-reload)
-FROM backend-base AS backend-dev
+COPY --from=sticker-builder /usr/local/bin/svg2lottie /usr/local/bin/
 
-# Reuses the same Xvfb setup as production's entrypoint.sh, but wraps
+# Development backend (selected explicitly by dev Compose)
+FROM backend-deps AS backend-dev
+
+COPY requirements-dev.txt .
+RUN pip install --no-cache-dir -r requirements-dev.txt
+ENV XDG_CACHE_HOME=/tmp/transmute-cache
+
+# Mirrors the production Xvfb setup, but wraps
 # `python backend/main.py` so the whole process restarts on code changes
 COPY --chmod=755 docker/entrypoint.dev.sh /app/entrypoint.dev.sh
 
@@ -166,8 +202,11 @@ EXPOSE 3313
 # Start the application in dev mode
 ENTRYPOINT ["/bin/bash", "/app/entrypoint.dev.sh"]
 
-# Stage 4: Runtime (production build with code snapshot baked in)
-FROM backend-base AS runtime
+# Stage 4: Runtime
+FROM backend-deps AS runtime
+
+ARG BUILD_VERSION="dev"
+ENV APP_VERSION=$BUILD_VERSION
 
 # Copy backend code
 COPY backend/ ./backend/
@@ -183,6 +222,7 @@ COPY --chmod=755 docker/entrypoint.sh /app/entrypoint.sh
 
 # Ensure copied application files are always traversable/readable regardless of host umask.
 RUN chmod -R a+rX /app/backend /app/frontend
+ENV XDG_CACHE_HOME=/tmp/transmute-cache
 
 # Expose port
 EXPOSE 3313

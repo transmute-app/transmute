@@ -11,17 +11,11 @@ This project is intended to be a reliable, self-hosted tool, and contributions o
 
 Want to instead contribute to our [website](https://transmute.sh)? Check out [transmute-app/transmute-app.github.io](https://github.com/transmute-app/transmute-app.github.io).
 
-> [!CAUTION]
->
-> ## No Autonomous Agents or Unreviewed AI Contributions
->
-> This repository does not accept contributions submitted by autonomous agents or AI systems without direct human authorship, review, and accountability.
->
-> All pull requests must come from a human contributor who understands, validates, and takes responsibility for the proposed changes.
->
-> AI-assisted development is allowed, but blindly accepted or fully agent-generated contributions are not. If you use AI tooling, you are expected to verify correctness, understand the implementation, and stand behind the final submission.
->
-> Maintainers may reject contributions without review if they appear to be primarily autonomous, low-effort AI output, or otherwise lack clear human ownership. (25k line PRs, etc.)
+## AI-assisted contributions
+
+You may use AI tools, including coding agents, to draft a patch. Submit the pull request yourself and take responsibility for the whole change. Explain why it belongs in Transmute, what you tested, and what you observed. Be ready to answer questions and revise the patch.
+
+Maintainers may close unattended submissions or patches too broad to review meaningfully.
 
 ---
 
@@ -97,9 +91,9 @@ Examples:
 ### Docker Container (Recommended)
 
 > [!NOTE]
-> 
+>
 > Hot-reload is enabled, so any changes to files under backend/ or frontend/ trigger a reload of those files, so you can see the effects of your changes almost immediately, without restarting the docker container.
-> 
+>
 > Saving changes to any file under backend/ will log you out, and it will take a few seconds for the reload to complete and allow you to log back in.
 >
 > Saving changes to any file under frontend/ will apply changes that will be immediately visible in your browser.
@@ -114,15 +108,24 @@ make docker-down
 
 ### Alternatively, the dev environment can be built and run directly.
 
+Install the system dependencies for the conversions you want to test:
+
+- ffmpeg: For video / audio conversions
+- Experimental Telegram stickers use `svg2lottie` on PATH for TGS export (`cargo install --locked --version 0.1.2 svg2lottie`). Docker builds it automatically. Video input and the separate Telegram WebM preset need FFmpeg and ffprobe with libvpx support. SVG to Telegram WebM also uses `rsvg-convert`.
+- libmagic1: For filetype detection when there are no extensions
+- cairo: SVG interpreting / conversions
+- Drawio Desktop App: To render `.drawio` files
+- pandoc: For document conversions (markdown, docx, html, etc.)
+- pango: Required by weasyprint for PDF generation
 
 > [!WARNING]
-> 
+>
 > The docker method above does not share the same data as this alternative method. So db, uploads, cache, accounts, etc are independent from one method to the other.
-> 
+>
 > This method stores its data under data/ in the root folder of the app
 
 > [!NOTE]
-> 
+>
 > Hot-reload is enabled here too, for both backend/ and frontend/ files.
 
 
@@ -136,7 +139,7 @@ make dev
 # To close the app, CTRL+C in the terminal where `make dev` was run.
 ```
 
-The app frontend runs on http://localhost:5173 (same for both docker and direct method). 
+The app frontend runs on http://localhost:5173 (same for both docker and direct method).
 If you get `ERR_EMPTY_RESPONSE`, wait a bit and refresh. The backend needs time to load.
 
 Feel free to reach out via issue if you hit any snags.
@@ -168,7 +171,7 @@ A `Makefile` is included to simplify common development tasks. Run `make help` t
 make install
 
 # Or install individually
-make install-backend    # creates .venv/ if needed, then pip installs requirements.txt
+make install-backend    # creates .venv/ and installs backend and dev dependencies
 make install-frontend   # npm ci in frontend/
 
 # Create the virtual environment without installing anything
@@ -226,9 +229,9 @@ make test
 make test-backend    # pytest on backend/, excluding the slow all-conversions/all-compressions suites
 make test-frontend   # Vitest (frontend tests are still being developed)
 
-# Slow, exhaustive suites (currently skipped in CI)
-make test-conversions   # all conversions, except pdf->cbz (sample PDFs contain no extractable images)
-make test-compressions  # all compressions
+# Extended suites (run separately from the default checks)
+make test-conversions
+make test-compressions
 ```
 
 ### Docker
@@ -269,7 +272,7 @@ make clean-all
 ```
 
 > [!Note]
-> 
+>
 > The `PYTHON` variable controls which binary is used to *create* `.venv/` (it defaults to `python3`). If your system uses a different binary, override it once when installing: `make PYTHON=python install`.
 
 
@@ -341,6 +344,8 @@ PRs should explain:
 * How it was tested
 
 Small PRs are preferred over large ones.
+
+Your PR may receive automated review comments from tools such as GitHub Copilot or Codex. Use your judgment when considering their suggestions. Maintainers make the final decision on what needs to change before a merge.
 
 ---
 

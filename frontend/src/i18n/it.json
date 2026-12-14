@@ -50,11 +50,17 @@
     "username": "Username",
     "password": "Password",
     "newPassword": "Nuova password",
+    "currentPassword": "Password attuale",
     "email": "Email",
     "fullName": "Nome e cognome",
     "role": "Ruolo"
   },
   "account": {
+    "linkSso": "Collega SSO",
+    "confirmSso": "Conferma la password locale per collegare {{account}} a questo account Transmute.",
+    "changeSso": "Scegli un altro account",
+    "ssoLinked": "Puoi accedere con {{provider}}.",
+    "linkSsoHint": "Usi già una password? Accedi prima con il tuo account locale, poi collega SSO da Il mio account.",
     "title": "Il mio Account",
     "signedInAs": "Connesso come <strong>{{role}}</strong>",
     "signedInAsRole": "Connesso come",
@@ -64,6 +70,8 @@
     "updateFailed": "Impossibile aggiornare l'account",
     "passwordHint": "Minimo 8 caratteri.",
     "passwordPlaceholder": "Lascia vuoto per mantenere la password corrente",
+    "currentPasswordPlaceholder": "Inserisci la tua password attuale",
+    "currentPasswordHint": "Richiesta per modificare la password.",
     "role": "Ruolo:"
   },
   "apiKeys": {
@@ -128,6 +136,12 @@
     "loadFailed": "Impossibile caricare i file",
     "fetchFailed": "Impossibile recuperare i file",
     "deleteFailed": "Cancellazione fallita"
+  },
+  "pagination": {
+    "label": "Paginazione",
+    "previous": "Precedente",
+    "next": "Successiva",
+    "pageOf": "Pagina {{page}} di {{total}}"
   },
   "history": {
     "title": "Cronologia",
@@ -218,6 +232,7 @@
     "clearUploads": "Cancella i Caricamenti",
     "clearUploadsDescription": "Cancella tutti i file caricati",
     "clearFiles": "Cancella i file",
+    "guestDefaultFormats": "Formati predefiniti per gli ospiti",
     "defaultFormats": "Formati predefiniti",
     "defaultFormatsDescription": "Imposta i formati di output predefiniti per tipi di file specifici. Questi possono comunque essere sovrascritti per ogni file.",
     "allFormatsConfigured": "Tutti i formati disponibili hanno le impostazioni predefinite configurate.",
@@ -330,6 +345,9 @@
     "setFormatAll": "Imposta il formato per tutti i file",
     "setQualityAll": "Imposta la qualità per tutti i file",
     "all": "Tutti",
+    "tgsDescription": "Sticker sperimentale per Telegram. Massimo 3 secondi. Dettagli e movimenti possono essere semplificati.",
+    "telegramWebmDescription": "Sticker video per Telegram. Massimo 3 secondi, senza audio.",
+    "selectTelegramWebm": "Seleziona Telegram WebM",
     "qualityDescriptions": {
       "low": "Dimensione file più piccola, velocità di conversione rapida, qualità bassa",
       "medium": "Dimensione file media, velocità di conversione media, qualità discreta",
@@ -360,6 +378,9 @@
     "fullscreen": "Tutto schermo",
     "unsupported": "Anteprima non disponibile per questo tipo di file.",
     "loading": "Caricamento in corso...",
+    "play": "Riproduci",
+    "pause": "Pausa",
+    "failedSticker": "Impossibile mostrare l’anteprima di questo sticker TGS.",
     "failedImage": "Impossibile caricare l'anteprima dell'immagine.",
     "failedVideo": "Impossibile caricare l'anteprima del video.",
     "failedAudio": "Impossibile caricare l'anteprima dell'audio.",

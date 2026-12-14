@@ -1,0 +1,143 @@
+name: Extended Conversion and Compression Tests
+
+on:
+  schedule:
+    - cron: '37 8 * * 0'  # Sundays at 08:37 UTC
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  conversions:
+    name: Conversions (${{ matrix.shard }}/${{ strategy.job-total }})
+    runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3, 4, 5, 6, 7, 8]
+    env:
+      TEST_FILE: backend/tests/converters/test_all_conversions.py
+    steps: &run-suite
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd  # v6.0.2
+        with:
+          persist-credentials: false
+
+      - uses: docker/setup-buildx-action@8d2750c68a42422c14e847fe6c8ac0403b4cbd6f  # v3.12.0
+
+      - name: Load backend dependencies using the Docker publish cache
+        uses: docker/build-push-action@10e90e3645eae34f1e60eeb005ba3a3d33f178e8  # v6.19.2
+        env:
+          DOCKER_BUILD_RECORD_UPLOAD: false
+        with:
+          context: .
+          file: docker/Dockerfile
+          target: backend-deps
+          cache-from: type=gha,scope=linux/amd64
+          tags: transmute-tests:local
+          load: true
+
+      # Draw.io needs a display at collection time and more than Docker's
+      # default 64 MB of shared memory to render PNG and JPEG exports.
+      - name: Run test shard
+        env:
+          SHARD: ${{ matrix.shard }}
+          TOTAL: ${{ strategy.job-total }}
+        run: |
+          mkdir -p "$RUNNER_TEMP/extended-tests"
+          # Calibre's PDF renderer refuses to run as root. Match the runner's
+          # user so pytest can write reports, with writable storage under /tmp.
+          docker run --rm --shm-size=1g \
+            --user "$(id -u):$(id -g)" -e HOME=/tmp/home -e DATA_DIR=/tmp/data \
+            -v "$RUNNER_TEMP/extended-tests:/reports" \
+            -v "$GITHUB_WORKSPACE/backend:/app/backend:ro" \
+            -v "$GITHUB_WORKSPACE/assets/samples:/app/assets/samples:ro" \
+            transmute-tests:local bash -ec '
+              mkdir -m 700 "$HOME"
+              read -r -t 15 display < <(exec Xvfb -displayfd 1 -nolisten tcp -screen 0 1024x768x24)
+              export DISPLAY=":$display"
+              exec python -m pytest -v --tb=short -p no:cacheprovider --junitxml=/reports/results.xml \
+                -o tmp_path_retention_policy=failed -o empty_parameter_set_mark=fail_at_collect "$@"
+            ' bash "$TEST_FILE" --shard "$SHARD" "$TOTAL"
+
+      - name: Summarize test results
+        if: ${{ !cancelled() }}
+        env:
+          SHARD: ${{ matrix.shard }}
+          TOTAL: ${{ strategy.job-total }}
+        run: python3 .github/scripts/extended_test_summary.py
+
+      - name: Save failures for the weekly issue
+        if: github.event_name == 'schedule' && failure() && !cancelled()
+        uses: actions/upload-artifact@bbbca2ddaa5d8feaa63e36b76fdaad77386f024f  # v7.0.0
+        with:
+          name: extended-failure-${{ github.run_attempt }}-${{ github.job }}-${{ matrix.shard }}
+          path: ${{ runner.temp }}/extended-tests/summary.md
+          retention-days: 1
+
+  compressions:
+    name: Compressions (${{ matrix.shard }}/${{ strategy.job-total }})
+    runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2]
+    env:
+      TEST_FILE: backend/tests/compressors/test_all_compressions.py
+    steps: *run-suite
+
+  report-failure:
+    name: Report weekly failures
+    needs: [conversions, compressions]
+    if: github.event_name == 'schedule' && failure() && !cancelled()
+    runs-on: ubuntu-latest
+    permissions:
+      actions: read  # Link to the individual failed jobs.
+      issues: write  # Only this scheduled failure job can open or comment on issues.
+    steps:
+      - name: Collect failed shard summaries
+        uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c  # v8.0.1
+        continue-on-error: true  # Still report failures before artifact upload.
+        with:
+          pattern: extended-failure-${{ github.run_attempt }}-*
+          path: reports
+
+      - name: Open an issue or update the existing report
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          CONVERSIONS: ${{ needs.conversions.result }}
+          COMPRESSIONS: ${{ needs.compressions.result }}
+        shell: bash
+        run: |
+          title="Weekly conversion or compression tests failed"
+          run_url="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/attempts/$GITHUB_RUN_ATTEMPT"
+          {
+            echo "[Weekly run #$GITHUB_RUN_NUMBER]($run_url) failed on $GITHUB_SHA."
+            echo
+            echo "Conversions: $CONVERSIONS · Compressions: $COMPRESSIONS"
+            echo
+            gh api "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/attempts/$GITHUB_RUN_ATTEMPT/jobs?per_page=100" \
+              --jq '.jobs[] | select(.conclusion == "failure" or .conclusion == "timed_out") | "- [\(.name)](\(.html_url))"' \
+              || echo "See the run for individual job logs."
+            echo
+
+            shopt -s nullglob
+            reports=(reports/*.md reports/*/summary.md)
+            if (( ${#reports[@]} )); then
+              # Leave room for the header under GitHub's issue/comment size limit.
+              awk 'FNR == 1 { print "" }
+                   (size += length($0) + 1) > 60000 { print "\nSee the run summary for remaining failures."; exit }
+                   { print }' "${reports[@]}"
+            else
+              echo "No shard reports were available. Check the failed job logs."
+            fi
+          } > issue.md
+
+          issue=$(gh issue list --state open --search "\"$title\" in:title" --json number,title |
+            jq -r --arg title "$title" 'map(select(.title == $title))[0].number // empty')
+          if [[ -n "$issue" ]]; then
+            gh issue comment "$issue" --body-file issue.md
+          else
+            gh issue create --title "$title" --body-file issue.md
+          fi

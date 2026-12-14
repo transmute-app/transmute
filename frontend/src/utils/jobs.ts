@@ -13,6 +13,7 @@ export interface ConversionJob {
   user_id: string
   source_file_id: string
   output_format: string
+  fallback_format?: string | null
   quality: string | null
   status: ConversionJobStatus
   progress: number | null

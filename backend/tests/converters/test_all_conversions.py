@@ -5,8 +5,7 @@ using real sample files from assets/samples/.
 For each sample file whose extension is recognized by the registry,
 this module parametrizes a test case for every compatible output format.
 The test copies the sample into a temporary directory, instantiates
-the appropriate converter, runs the conversion, and asserts that at
-least one non-empty output file is produced.
+the appropriate converter, runs the conversion, and checks the output files.
 """
 
 import shutil
@@ -64,6 +63,11 @@ CONVERSION_CASES = _collect_conversion_cases()
 )
 def test_conversion(sample_name, input_fmt, output_fmt, converter_name, safe_path_test_settings):
     """Convert a sample file to every compatible output format."""
+    if output_fmt == "cbz" and sample_name in {
+        "pdf.pdf", "pdfa.pdf", "pdfe.pdf", "pdfua.pdf", "pdfvt.pdf", "pdfx.pdf",
+    }:
+        pytest.skip("This PDF has no extractable images for CBZ")
+
     src = SAMPLES_DIR / sample_name
 
     # Place the file inside the uploads dir with a hex filename so that
@@ -91,11 +95,24 @@ def test_conversion(sample_name, input_fmt, output_fmt, converter_name, safe_pat
         f"{converter_cls.__name__} reports it cannot convert {input_fmt} -> {output_fmt}"
     )
 
-    # Run at low quality to speed up tests, since we're just checking for non-empty output files.
+    # These full-length samples exceed the sticker formats' three-second limit.
+    # Short video success cases live in test_sticker_export.py.
+    if output_fmt in {"tgs", "telegram-webm"} and sample_name in {"gif.gif", "mp4.mp4", "webm.webm"}:
+        with pytest.raises(ValueError, match="3 seconds or less"):
+            converter.convert()
+        assert not list(output_dir.iterdir())
+        return
+
+    # Run at low quality to speed up the suite.
     output_files = converter.convert(quality="low")
 
     assert output_files, "convert() returned an empty list"
     for fpath in output_files:
         p = Path(fpath)
-        assert p.exists(), f"Output file does not exist: {fpath}"
-        assert p.stat().st_size > 0, f"Output file is empty: {fpath}"
+        assert p.is_file(), f"Output file does not exist: {fpath}"
+        if sample_name == "pdf-imgheavy.pdf" and output_fmt in {"txt", "md"}:
+            # This fixture contains only images. Text extraction does not run OCR.
+            assert p.suffix == f".{output_fmt}"
+            assert p.read_bytes() == b""
+        else:
+            assert p.stat().st_size > 0, f"Output file is empty: {fpath}"

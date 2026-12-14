@@ -50,11 +50,17 @@
     "username": "Kullanıcı adı",
     "password": "Şifre",
     "newPassword": "Yeni şifre",
+    "currentPassword": "Mevcut şifre",
     "email": "E-posta",
     "fullName": "Tam ad",
     "role": "Rol"
   },
   "account": {
+    "linkSso": "SSO bağla",
+    "confirmSso": "{{account}} hesabını bu Transmute hesabına bağlamak için yerel parolanızı doğrulayın.",
+    "changeSso": "Başka bir hesap seç",
+    "ssoLinked": "{{provider}} ile oturum açabilirsiniz.",
+    "linkSsoHint": "Zaten parola kullanıyor musunuz? Önce yerel hesabınızla giriş yapın, ardından Hesabım bölümünden SSO bağlayın.",
     "title": "Hesabım",
     "signedInAs": "<strong>{{role}}</strong> olarak oturum açtınız",
     "signedInAsRole": "Oturum açan:",
@@ -64,6 +70,8 @@
     "updateFailed": "Hesap güncellenemedi",
     "passwordHint": "Değiştirilecekse en az 8 karakter.",
     "passwordPlaceholder": "Mevcut şifreyi korumak için boş bırakın",
+    "currentPasswordPlaceholder": "Mevcut şifrenizi girin",
+    "currentPasswordHint": "Şifrenizi değiştirmek için gereklidir.",
     "role": "Rol:"
   },
   "apiKeys": {
@@ -128,6 +136,12 @@
     "loadFailed": "Dosyalar yüklenemedi",
     "fetchFailed": "Dosyalar alınamadı",
     "deleteFailed": "Silme başarısız oldu"
+  },
+  "pagination": {
+    "label": "Sayfalama",
+    "previous": "Önceki",
+    "next": "Sonraki",
+    "pageOf": "Sayfa {{page}} / {{total}}"
   },
   "history": {
     "title": "İşler",
@@ -218,6 +232,7 @@
     "clearUploads": "Yüklemeleri Temizle",
     "clearUploadsDescription": "Yüklenen tüm dosyaları sil",
     "clearFiles": "Dosyaları Temizle",
+    "guestDefaultFormats": "Misafirler için varsayılan biçimler",
     "defaultFormats": "Varsayılan Formatlar",
     "defaultFormatsDescription": "Belirli girdi dosya türleri için varsayılan çıktı formatlarını ayarlayın. Bunlar hala dosya başına geçersiz kılınabilir.",
     "allFormatsConfigured": "Mevcut tüm girdi formatları için varsayılanlar yapılandırıldı.",
@@ -333,6 +348,9 @@
     "compressionLevel": "Sıkıştırma Düzeyi",
     "compressionLevelPlaceholder": "Sıkıştırma Düzeyi",
     "all": "Hepsi",
+    "tgsDescription": "Deneysel Telegram çıkartması. En fazla 3 saniye. Ayrıntılar ve hareket sadeleştirilebilir.",
+    "telegramWebmDescription": "Telegram video çıkartması. En fazla 3 saniye, sessiz.",
+    "selectTelegramWebm": "Telegram WebM seç",
     "qualityDescriptions": {
       "low": "Daha küçük dosya boyutu, hızlı dönüşüm hızı, düşük kalite",
       "medium": "Orta dosya boyutu, orta dönüşüm hızı, iyi kalite",
@@ -360,6 +378,9 @@
     "fullscreen": "Tam ekran",
     "unsupported": "Bu dosya türü için önizleme mevcut değil.",
     "loading": "Yükleniyor...",
+    "play": "Oynat",
+    "pause": "Duraklat",
+    "failedSticker": "Bu TGS çıkartması önizlenemedi.",
     "failedImage": "Resim önizlemesi yüklenemedi.",
     "failedVideo": "Video önizlemesi yüklenemedi.",
     "failedAudio": "Ses önizlemesi yüklenemedi.",

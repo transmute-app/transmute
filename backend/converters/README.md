@@ -29,6 +29,28 @@ This package contains the concrete file conversion implementations used by Trans
 - Avoid importing the registry from converter modules to prevent circular dependencies.
 - If a converter has unusual limitations, encode them in `can_convert()` or `get_formats_compatible_with()`.
 
+## 3D models
+
+`AssimpConverter` converts between DirectX (`.x`), FBX, COLLADA (`.dae`), 3DS
+and glTF 2.0. It also converts these formats to and from OBJ, STL, PLY and GLB,
+and accepts OFF and 3MF as inputs. `TrimeshConverter` continues to handle
+conversions between the existing mesh formats.
+
+Upload a single model with its geometry embedded. For glTF, use a data URI
+for the buffer or upload a GLB. The converter embeds the buffer in glTF
+downloads. Separate texture files are not bundled.
+
+DirectX to FBX conversion produces binary FBX. Check the model's position
+and animation playback in the target application. Assimp can drop offsets
+from the root node, shorten animation clips or fail to export some rigs.
+
+The Docker image includes Assimp. For local development, install
+`assimp-utils` on Debian or run `brew install assimp` on macOS. The converter
+requires `setpriv` with Landlock support on Linux or `sandbox-exec` on macOS.
+
+Run `python3 -m pytest backend/tests/converters/test_all_conversions.py -k AssimpConverter`
+with Assimp installed to exercise the sample files.
+
 ## Typical Workflow
 
 1. Create a new `*_convert.py` module with a `ConverterInterface` subclass.
@@ -36,3 +58,17 @@ This package contains the concrete file conversion implementations used by Trans
 3. Implement `can_convert()` and `convert()`.
 4. Implement `can_register()` if external binaries or optional libraries are required.
 5. Add tests for the new format mapping or conversion behavior where feasible.
+
+## Experimental Telegram sticker exports
+
+Choose `tgs` or `telegram-webm` for simple static SVG, PNG, GIF, WebP, MP4 or WebM.
+Clips longer than three seconds are rejected. Static inputs hold for one second.
+TGS converts SVG directly and traces raster drawings on a 512 × 512, 60 fps timeline.
+Detailed clips may lose colors, shapes or frames to meet the 64 KiB compressed limit.
+The exporter rejects substantial partial transparency and unsupported SVG effects.
+Local validation does not guarantee acceptance by Telegram.
+
+For eligible TGS failures, the job response includes `fallback_format` so the user
+can select `telegram-webm` and submit a new job with the original file. This preset
+writes a silent VP9 `.webm` at up to 30 fps and 256 KiB. Ordinary `webm` conversion
+and existing TGS input conversions remain independent.

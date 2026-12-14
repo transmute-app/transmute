@@ -79,10 +79,26 @@ def test_detect_media_type_normalizes_kepub_compound_extension(tmp_path):
     assert detect_media_type(file) == "kepub"
 
 
+@pytest.mark.parametrize("filename", [".env", "settings.env", ".ENV"])
+def test_detect_media_type_detects_bare_dotfile_env(tmp_path, filename):
+    file = tmp_path / filename
+    file.write_text("APP_ENV=development\nDEBUG=true\nPORT=8080\n")
+    assert detect_media_type(file) == "env"
+
+
 def test_detect_pdf_type_distinguishes_pdf_and_pdfa(pytestconfig):
     samples_dir = pytestconfig.rootpath.parent / "assets" / "samples"
     assert detect_pdf_type(samples_dir / "pdf.pdf") == "pdf"
     assert detect_pdf_type(samples_dir / "pdfa.pdf") == "pdf/a"
+
+
+def test_detect_pdf_type_recognizes_ocrmypdf_attributes():
+    xmp = """
+    <rdf:Description xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#"
+        xmlns:pdfaid="http://www.aiim.org/pdfa/ns/id/" pdfaid:part="2" pdfaid:conformance="B"/>
+    """
+    assert _detect_pdf_subtype_from_xmp(xmp) == "pdf/a"
+    assert _detect_pdf_subtype_from_xmp(xmp.replace('"B"', '""')) == "pdf"
 
 
 def test_detect_pdf_type_ignores_incidental_pdfa_namespace_markers():
@@ -273,6 +289,10 @@ def test_compute_sha256_checksum_accepts_string_path(tmp_path):
     ("PHOTO.PNG", "png"),
     ("noext", ""),
     ("file.MP4", "mp4"),
+    (".env", "env"),
+    ("settings.env", "env"),
+    (".ENV", "env"),
+    (".gitignore", ""),
 ])
 def test_get_file_extension(filename, expected):
     assert get_file_extension(filename) == expected
