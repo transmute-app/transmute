@@ -65,8 +65,14 @@ class Settings(BaseSettings):
     compression_worker_concurrency: int = 5
 
     # ===== FFmpeg conversion =====
-    ffmpeg_accel: Literal["none", "nvidia"] = Field(
+    ffmpeg_accel: Literal["none", "nvidia", "qsv", "vaapi"] = Field(
         default="none", validation_alias="TRANSMUTE_FFMPEG_ACCEL"
+    )
+    # DRM render node used when ffmpeg_accel is "vaapi". Hosts with more than
+    # one GPU (or a virtual display adapter ahead of a passed-through iGPU)
+    # may expose the encoder on a different node, e.g. /dev/dri/renderD129.
+    ffmpeg_vaapi_device: str = Field(
+        default="/dev/dri/renderD128", validation_alias="TRANSMUTE_FFMPEG_VAAPI_DEVICE"
     )
 
     mesh_accel: Literal["none", "nvidia"] = Field(

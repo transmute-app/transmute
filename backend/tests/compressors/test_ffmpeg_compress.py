@@ -6,6 +6,7 @@ test runs the real binary and is skipped when FFmpeg is not installed.
 
 import subprocess  # nosec B404
 from pathlib import Path
+from types import SimpleNamespace
 
 import pytest
 
@@ -72,6 +73,79 @@ def test_non_mp4_family_output_keeps_default_timescale(tmp_path, media_type):
     args = _make_compressor(tmp_path, media_type)._build_codec_args('balanced')
 
     assert '-video_track_timescale' not in args
+
+
+@pytest.mark.parametrize(("accel", "encoder", "quality_flag"), [
+    ("qsv", "h264_qsv", "-global_quality"),
+    ("vaapi", "h264_vaapi", "-qp"),
+])
+def test_hardware_encoder_args(tmp_path, monkeypatch, accel, encoder, quality_flag):
+    settings = SimpleNamespace(ffmpeg_accel=accel, tmp_dir=tmp_path)
+    monkeypatch.setattr('compressors.ffmpeg_compress.get_settings', lambda: settings)
+
+    args = _make_compressor(tmp_path, "mp4")._build_codec_args('balanced')
+
+    assert args[args.index('-c:v') + 1] == encoder
+    assert args[args.index(quality_flag) + 1] == '30'
+    assert '-crf' not in args
+    assert '-preset' not in args
+    if accel == 'vaapi':
+        # VAAPI only accepts hardware surfaces: pad to even dimensions in
+        # software, then upload nv12 frames; no software -pix_fmt.
+        assert '-pix_fmt' not in args
+        assert args[args.index('-vf') + 1] == 'pad=ceil(iw/2)*2:ceil(ih/2)*2,format=nv12,hwupload'
+    else:
+        # Keep 8-bit 4:2:0 normalization so FFmpeg cannot negotiate 10-bit
+        # p010le; nv12 is the 8-bit format h264_qsv accepts.
+        assert args[args.index('-pix_fmt') + 1] == 'nv12'
+        assert args[args.index('-vf') + 1] == 'pad=ceil(iw/2)*2:ceil(ih/2)*2'
+
+
+def test_nvidia_accel_keeps_software_compression(tmp_path, monkeypatch):
+    # NVIDIA compression is out of scope for #382 and handled in a separate
+    # PR; enabling nvidia accel must not change the compressor's encoder.
+    settings = SimpleNamespace(ffmpeg_accel='nvidia', tmp_dir=tmp_path)
+    monkeypatch.setattr('compressors.ffmpeg_compress.get_settings', lambda: settings)
+
+    args = _make_compressor(tmp_path, "mp4")._build_codec_args('balanced')
+
+    assert args[args.index('-c:v') + 1] == 'libx264'
+    assert 'h264_nvenc' not in args
+    assert '-crf' in args
+
+
+@pytest.mark.parametrize(("configured", "expected"), [
+    (None, "/dev/dri/renderD128"),
+    ("/dev/dri/renderD129", "/dev/dri/renderD129"),
+])
+def test_vaapi_compress_initializes_device_before_input(tmp_path, monkeypatch, configured, expected):
+    settings = SimpleNamespace(ffmpeg_accel='vaapi', tmp_dir=tmp_path)
+    if configured:
+        settings.ffmpeg_vaapi_device = configured
+    monkeypatch.setattr('compressors.ffmpeg_compress.get_settings', lambda: settings)
+    monkeypatch.setattr('compressors.ffmpeg_compress.validate_safe_path', lambda path: None)
+
+    input_file = tmp_path / "in.mp4"
+    input_file.write_bytes(b'\x00' * 16)
+    calls = []
+
+    def fake_run(cmd, *args, **kwargs):
+        calls.append(cmd)
+
+        class Result:
+            stdout = ""
+            stderr = ""
+
+        return Result()
+
+    monkeypatch.setattr('compressors.ffmpeg_compress.subprocess.run', fake_run)
+    compressor = _make_compressor(tmp_path, "mp4")
+    compressor.compress(compression_level='balanced')
+
+    cmd = calls[-1]
+    assert cmd.index('-vaapi_device') < cmd.index('-i')
+    assert cmd[cmd.index('-vaapi_device') + 1] == expected
+    assert cmd[cmd.index('-vf') + 1] == 'pad=ceil(iw/2)*2:ceil(ih/2)*2,format=nv12,hwupload'
 
 
 @requires_ffmpeg
