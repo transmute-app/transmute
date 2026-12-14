@@ -6,7 +6,6 @@ import math
 from pathlib import Path
 import shutil
 import subprocess  # nosec B404
-from xml.etree.ElementTree import ParseError
 
 from defusedxml import ElementTree
 from PIL import Image, ImageOps
@@ -42,7 +41,7 @@ def read_svg(path: Path) -> tuple[bytes, str | None]:
     data = path.read_bytes()
     try:
         root = ElementTree.fromstring(data, forbid_dtd=True)
-    except (ParseError, ValueError) as exc:
+    except (ElementTree.ParseError, ValueError) as exc:
         raise ValueError("Invalid SVG or disallowed XML declaration.") from exc
     if root.tag.split("}")[-1] != "svg":
         raise ValueError("Expected an SVG document.")

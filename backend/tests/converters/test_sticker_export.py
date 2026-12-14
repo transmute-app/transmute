@@ -90,9 +90,13 @@ def test_svg_rejects_external_or_active_content(tmp_path, body):
         read_svg(svg)
 
 
-def test_svg_rejects_doctype(tmp_path):
+@pytest.mark.parametrize("source", [
+    '<svg><path></svg>',
+    '<!DOCTYPE svg [<!ENTITY a "hello">]><svg>&a;</svg>',
+])
+def test_svg_rejects_malformed_xml_and_doctype(tmp_path, source):
     path = tmp_path / "input.svg"
-    path.write_text('<!DOCTYPE svg [<!ENTITY a "hello">]><svg>&a;</svg>')
+    path.write_text(source)
     with pytest.raises(ValueError, match="Invalid SVG"):
         read_svg(path)
 
