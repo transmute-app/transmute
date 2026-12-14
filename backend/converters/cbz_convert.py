@@ -35,6 +35,7 @@ class CBZConverter(ConverterInterface):
 
     supported_input_formats: set = {
         'cbz',
+        'zip',
         'cbr',
         'cb7',
         'pdf',
@@ -60,6 +61,8 @@ class CBZConverter(ConverterInterface):
             return False
         if output_fmt not in self.supported_output_formats:
             return False
+        if input_fmt == 'zip' and output_fmt != 'pdf':
+            return False
         # PDF→PDF and CBZ→CBZ are identity conversions.
         if input_fmt.startswith('pdf') and output_fmt == 'pdf':
             return False
@@ -73,6 +76,8 @@ class CBZConverter(ConverterInterface):
         fmt = format_type.lower()
         if fmt not in cls.supported_input_formats:
             return set()
+        if fmt == 'zip':
+            return {'pdf'}
         compatible = cls.supported_output_formats.copy()
         # Exclude identity conversions.
         if fmt.startswith('pdf'):
@@ -173,12 +178,13 @@ class CBZConverter(ConverterInterface):
         return output_file
 
     def _load_images_from_cbz(self) -> list[Image.Image]:
-        """Extract images from a CBZ (ZIP) archive."""
+        """Extract images from a CBZ or ZIP archive."""
         images: list[Image.Image] = []
         with zipfile.ZipFile(self.input_file, 'r') as zf:
             names = sorted(
                 n for n in zf.namelist()
-                if Path(n).suffix.lower() in _IMAGE_EXTENSIONS
+                if not n.endswith('/')
+                and Path(n).suffix.lower() in _IMAGE_EXTENSIONS
                 and not Path(n).name.startswith('.')
             )
             for name in names:
@@ -221,7 +227,7 @@ class CBZConverter(ConverterInterface):
         """Convert any supported comic archive to a multi-page PDF."""
         input_fmt = self.input_type.lower()
 
-        if input_fmt == 'cbz':
+        if input_fmt in {'cbz', 'zip'}:
             images = self._load_images_from_cbz()
         elif input_fmt == 'cbr':
             images = self._load_images_from_cbr()
