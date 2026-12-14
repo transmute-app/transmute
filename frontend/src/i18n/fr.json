@@ -345,6 +345,9 @@
     "setFormatAll": "Définir le format pour tous les fichiers",
     "setQualityAll": "Définir la qualité pour tous les fichiers",
     "all": "Tout",
+    "tgsDescription": "Autocollant Telegram expérimental. 3 secondes maximum. Les détails et le mouvement peuvent être simplifiés.",
+    "telegramWebmDescription": "Autocollant vidéo Telegram. 3 secondes maximum, sans son.",
+    "selectTelegramWebm": "Choisir Telegram WebM",
     "qualityDescriptions": {
       "low": "Taille de fichier plus petite, vitesse de conversion rapide, qualité médiocre",
       "medium": "Taille de fichier moyenne, vitesse de conversion moyenne, qualité correcte",

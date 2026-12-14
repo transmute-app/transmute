@@ -68,6 +68,28 @@ describe('FileTable', () => {
     expect(screen.getByText('docx')).toBeInTheDocument()
   })
 
+  it('offers the WebM preset only for eligible TGS failures and waits for selection', () => {
+    const onFormatChange = vi.fn()
+    const row: FileTableRow = {
+      ...rows[0],
+      file: { ...rows[0].file, media_type: 'gif', compatible_formats: { tgs: [], 'telegram-webm': [] } },
+      selectedFormat: 'tgs',
+      status: 'pending',
+      onFormatChange,
+    }
+    const { rerender } = render(<FileTable isPending rows={[row]} />)
+    expect(screen.getByText(/Experimental Telegram sticker/)).toBeInTheDocument()
+    rerender(<FileTable isPending rows={[{ ...row, status: 'failed', statusMessage: 'Too long' }]} />)
+    expect(screen.queryByText('Select Telegram WebM')).not.toBeInTheDocument()
+    rerender(<FileTable isPending rows={[{
+      ...row, status: 'failed', statusMessage: 'Too complex', fallbackFormat: 'telegram-webm',
+    }]} />)
+    expect(screen.getByText('Too complex')).toBeInTheDocument()
+    expect(onFormatChange).not.toHaveBeenCalled()
+    fireEvent.click(screen.getByRole('button', { name: 'Select Telegram WebM' }))
+    expect(onFormatChange).toHaveBeenCalledWith('telegram-webm')
+  })
+
   it('renders quality descriptions only inside the open dropdown', () => {
     render(
       <FileTable

@@ -8,7 +8,13 @@ RUN npm ci
 COPY frontend/ .
 RUN npm run build
 
-# Stage 2: Shared by the runtime and extended backend tests
+# Stage 2: Build the TGS encoder natively for both amd64 and arm64.
+FROM rust:1.92.0-slim-bookworm AS sticker-builder
+ADD --checksum=sha256:93c0a2cb9da6fd0a3356bfbad65c324deff9ba64cbaa1eb97af820dacf0abaa5 https://static.crates.io/crates/svg2lottie/svg2lottie-0.1.2.crate /tmp/svg2lottie.crate
+RUN tar -xzf /tmp/svg2lottie.crate && cd svg2lottie-0.1.2 && \
+    cargo build --release --locked && cp target/release/svg2lottie /usr/local/bin/
+
+# Stage 3: Shared by the runtime and extended backend tests
 FROM python:3.13-slim AS backend-deps
 
 # https://github.com/kovidgoyal/calibre/releases
@@ -177,7 +183,9 @@ RUN apt-get update && \
     libmagickwand-7.q16-10 \
     && rm -rf /var/lib/apt/lists/*
 
-# Stage 3: Runtime
+COPY --from=sticker-builder /usr/local/bin/svg2lottie /usr/local/bin/
+
+# Stage 4: Runtime
 FROM backend-deps AS runtime
 
 ARG BUILD_VERSION="dev"

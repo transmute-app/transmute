@@ -348,6 +348,9 @@
     "compressionLevel": "Sıxışdırma səviyyəsi",
     "compressionLevelPlaceholder": "Sıxışdırma səviyyəsi",
     "all": "Hamısı",
+    "tgsDescription": "Eksperimental Telegram stikeri. Maksimum 3 saniyə. Detallar və hərəkət sadələşdirilə bilər.",
+    "telegramWebmDescription": "Telegram video stikeri. Maksimum 3 saniyə, səssiz.",
+    "selectTelegramWebm": "Telegram WebM seç",
     "qualityDescriptions": {
       "low": "Daha kiçik fayl ölçüsü, sürətli çevirmə, aşağı keyfiyyət",
       "medium": "Orta fayl ölçüsü, orta çevirmə sürəti, qənaətbəxş keyfiyyət",

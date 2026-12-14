@@ -60,6 +60,7 @@ interface PendingFile {
   selectedCompressionLevel?: string
   status: 'pending' | 'queued' | 'running' | 'failed'
   errorMessage?: string
+  fallbackFormat?: string
 }
 
 interface CompletedConversion {
@@ -607,7 +608,7 @@ function Converter() {
         const selectedQuality = qualities.length > 0
           ? (dq && qualities.includes(dq) ? dq : (qualities.includes('medium') ? 'medium' : undefined))
           : undefined
-        return { ...pf, selectedFormat: format, selectedQuality, status: 'pending', errorMessage: undefined }
+        return { ...pf, selectedFormat: format, selectedQuality, status: 'pending', errorMessage: undefined, fallbackFormat: undefined }
       })
     )
   }
@@ -676,7 +677,7 @@ function Converter() {
     setPendingFiles((prev) =>
       prev.map((pf) =>
         fileIdsToProcess.has(pf.file.id)
-          ? { ...pf, status: 'pending', errorMessage: undefined }
+          ? { ...pf, status: 'pending', errorMessage: undefined, fallbackFormat: undefined }
           : pf
       )
     )
@@ -857,11 +858,12 @@ function Converter() {
             throw new Error('not found')
           }
         } catch {
-          const ext = convJob.output_format.startsWith('.') ? convJob.output_format : `.${convJob.output_format}`
+          const format = convJob.output_format === 'telegram-webm' ? 'webm' : convJob.output_format
+          const ext = format.startsWith('.') ? format : `.${format}`
           conversion = {
             id: convJob.output_file_id!,
             original_filename: sourceFile.original_filename,
-            media_type: convJob.output_format,
+            media_type: format,
             extension: ext,
             size_bytes: 0,
             created_at: convJob.completed_at || new Date().toISOString(),
@@ -880,9 +882,10 @@ function Converter() {
     }
 
     if (job.status === 'failed') {
+      const fallbackFormat = 'fallback_format' in job ? job.fallback_format ?? undefined : undefined
       setPendingFiles(prev => prev.map(p =>
         p.file.id === sourceId
-          ? { ...p, status: 'failed', errorMessage: job.error_message || t('table.statusLabel.failed') }
+          ? { ...p, status: 'failed', fallbackFormat, errorMessage: job.error_message || t('table.statusLabel.failed') }
           : p
       ))
       return
@@ -1036,7 +1039,7 @@ function Converter() {
         const selectedQuality = qualities.length > 0
           ? (dq && qualities.includes(dq) ? dq : (qualities.includes('medium') ? 'medium' : undefined))
           : undefined
-        return { ...pf, selectedFormat: format, selectedQuality, status: 'pending', errorMessage: undefined }
+        return { ...pf, selectedFormat: format, selectedQuality, status: 'pending', errorMessage: undefined, fallbackFormat: undefined }
       })
     )
   }
@@ -1347,6 +1350,7 @@ function Converter() {
                   compressionLevels: pf.mode === 'compress' ? compressionLevelsForFile(pf.file) : undefined,
                   status: pf.status === 'failed' ? 'failed' : 'pending',
                   statusMessage: pf.errorMessage,
+                  fallbackFormat: pf.fallbackFormat,
                   jobStatus: isSubmittedPendingFile(pf.status) ? pf.status : undefined,
                   onFormatChange: pf.mode === 'convert' && isReadyPendingFile(pf.status) ? (format: string) => handleFormatChange(pf.file.id, format) : undefined,
                   onQualityChange: pf.mode === 'convert' && isReadyPendingFile(pf.status) ? (quality: string) => handleQualityChange(pf.file.id, quality) : undefined,

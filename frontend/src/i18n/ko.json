@@ -348,6 +348,9 @@
     "compressionLevel": "압축 수준",
     "compressionLevelPlaceholder": "압축 수준 선택",
     "all": "전체",
+    "tgsDescription": "실험적 Telegram 스티커입니다. 최대 3초까지 지원하며 세부 묘사와 움직임이 단순화될 수 있습니다.",
+    "telegramWebmDescription": "Telegram 동영상 스티커입니다. 최대 3초까지 지원하며 소리는 제외됩니다.",
+    "selectTelegramWebm": "Telegram WebM 선택",
     "qualityDescriptions": {
       "low": "파일 크기는 작고 변환은 빠르지만 품질이 낮습니다.",
       "medium": "파일 크기, 변환 속도, 품질의 균형을 맞춥니다.",

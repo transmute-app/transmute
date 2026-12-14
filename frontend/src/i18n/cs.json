@@ -345,6 +345,9 @@
     "setFormatAll": "Nastavit formát pro všechny soubory",
     "setQualityAll": "Nastavit kvalitu pro všechny soubory",
     "all": "Vše",
+    "tgsDescription": "Experimentální nálepka pro Telegram. Nejvýše 3 sekundy. Detaily a pohyb se mohou zjednodušit.",
+    "telegramWebmDescription": "Videonálepka pro Telegram. Nejvýše 3 sekundy, bez zvuku.",
+    "selectTelegramWebm": "Vybrat Telegram WebM",
     "qualityDescriptions": {
       "low": "Menší velikost souboru, rychlá konverze, nízká kvalita",
       "medium": "Střední velikost souboru, střední rychlost konverze, dobrá kvalita",

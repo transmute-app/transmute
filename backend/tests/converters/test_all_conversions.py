@@ -95,6 +95,14 @@ def test_conversion(sample_name, input_fmt, output_fmt, converter_name, safe_pat
         f"{converter_cls.__name__} reports it cannot convert {input_fmt} -> {output_fmt}"
     )
 
+    # These full-length samples exceed the sticker formats' three-second limit.
+    # Short video success cases live in test_sticker_export.py.
+    if output_fmt in {"tgs", "telegram-webm"} and sample_name in {"gif.gif", "mp4.mp4", "webm.webm"}:
+        with pytest.raises(ValueError, match="3 seconds or less"):
+            converter.convert()
+        assert not list(output_dir.iterdir())
+        return
+
     # Run at low quality to speed up the suite.
     output_files = converter.convert(quality="low")
 

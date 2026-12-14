@@ -413,6 +413,9 @@
     "compressionLevel": "مستوى الضغط",
     "compressionLevelPlaceholder": "مستوى الضغط",
     "all": "الكل",
+    "tgsDescription": "ملصق تيليجرام تجريبي. مدة المقطع 3 ثوانٍ كحد أقصى. قد تُبسَّط التفاصيل والحركة.",
+    "telegramWebmDescription": "ملصق فيديو تيليجرام. حتى 3 ثوانٍ، بلا صوت.",
+    "selectTelegramWebm": "اختيار Telegram WebM",
     "qualityDescriptions": {
       "low": "حجم ملف أصغر، وتحويل سريع، وجودة منخفضة",
       "medium": "حجم ملف متوسط، وسرعة تحويل متوسطة، وجودة مقبولة",

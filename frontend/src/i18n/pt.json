@@ -348,6 +348,9 @@
     "compressionLevel": "Nível de Compressão",
     "compressionLevelPlaceholder": "Nível de Compressão",
     "all": "Todos",
+    "tgsDescription": "Sticker experimental do Telegram. Até 3 segundos. Os detalhes e o movimento podem ser simplificados.",
+    "telegramWebmDescription": "Sticker de vídeo do Telegram. Até 3 segundos, sem áudio.",
+    "selectTelegramWebm": "Selecionar Telegram WebM",
     "qualityDescriptions": {
       "low": "Tamanho de arquivo menor, velocidade de conversão rápida, qualidade baixa",
       "medium": "Tamanho de arquivo médio, velocidade de conversão média, qualidade razoável",

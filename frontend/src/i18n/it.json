@@ -345,6 +345,9 @@
     "setFormatAll": "Imposta il formato per tutti i file",
     "setQualityAll": "Imposta la qualità per tutti i file",
     "all": "Tutti",
+    "tgsDescription": "Sticker sperimentale per Telegram. Massimo 3 secondi. Dettagli e movimenti possono essere semplificati.",
+    "telegramWebmDescription": "Sticker video per Telegram. Massimo 3 secondi, senza audio.",
+    "selectTelegramWebm": "Seleziona Telegram WebM",
     "qualityDescriptions": {
       "low": "Dimensione file più piccola, velocità di conversione rapida, qualità bassa",
       "medium": "Dimensione file media, velocità di conversione media, qualità discreta",
