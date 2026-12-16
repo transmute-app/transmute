@@ -169,6 +169,9 @@
     "languageDescription": "Vælg applikationens sprog",
     "theme": "Tema",
     "themeDescription": "Vælg applikationens farvetema",
+    "followSystemTheme": "Følg systemets udseende",
+    "lightTheme": "Lys tilstand",
+    "darkTheme": "Mørk tilstand",
     "customThemes": "Brugerdefinerede temaer",
     "customThemesDescription": "Administratorstyrede delte temaer, som er tilgængelige for alle brugere",
     "customThemesEmpty": "Der er endnu ingen brugerdefinerede temaer. Klik på \"Opret tema\" for at tilføje et.",
@@ -184,7 +187,7 @@
     "themeNamePlaceholder": "f.eks. Midnatskov",
     "themeNameRequired": "Temanavn er påkrævet",
     "deleteCustomThemeTitle": "Slet brugerdefineret tema?",
-    "deleteCustomThemeMessage": "Slet \"{{name}}\"? Alle brugere, der i øjeblikket bruger dette tema, nulstilles til Rubedo.",
+    "deleteCustomThemeMessage": "Slet »{{name}}«? Alle indstillinger, der bruger dette tema, nulstilles til deres standardværdier.",
     "deleteCustomThemeConfirm": "Slet tema",
     "themeToken": {
       "primary": "Primær",

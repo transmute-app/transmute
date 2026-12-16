@@ -169,6 +169,9 @@
     "languageDescription": "Choisissez la langue de l'application",
     "theme": "Thème",
     "themeDescription": "Choisir le thème de l'application",
+    "followSystemTheme": "Suivre l’apparence du système",
+    "lightTheme": "Mode clair",
+    "darkTheme": "Mode sombre",
     "customThemes": "Thèmes personnalisés",
     "customThemesDescription": "Thèmes partagés gérés par l'administrateur et disponibles pour tous les utilisateurs",
     "customThemesEmpty": "Aucun thème personnalisé pour le moment. Cliquez sur \"Créer un thème\" pour en ajouter un.",
@@ -184,7 +187,7 @@
     "themeNamePlaceholder": "ex. Forêt de Minuit",
     "themeNameRequired": "Le nom du thème est obligatoire",
     "deleteCustomThemeTitle": "Supprimer le thème personnalisé ?",
-    "deleteCustomThemeMessage": "Supprimer \"{{name}}\" ? Tout utilisateur utilisant actuellement ce thème sera réinitialisé à Rubedo.",
+    "deleteCustomThemeMessage": "Supprimer « {{name}} » ? Chaque réglage utilisant ce thème reprendra sa valeur par défaut.",
     "deleteCustomThemeConfirm": "Supprimer le thème",
     "themeToken": {
       "primary": "Principal",

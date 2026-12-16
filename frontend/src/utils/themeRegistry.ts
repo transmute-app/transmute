@@ -71,8 +71,41 @@ export const BUILTIN_THEME_KEYS: ReadonlySet<string> = new Set(
 
 export const STYLE_ELEMENT_ID = 'transmute-custom-themes'
 export const REGISTRY_CACHE_KEY = 'transmute-theme-registry'
-export const THEME_STORAGE_KEY = 'transmute-theme'
-export const FALLBACK_THEME = 'rubedo'
+export const THEME_STORAGE_KEY = 'transmute-theme-preferences'
+
+export interface ThemePreferences {
+  theme: string
+  follow_system_theme: boolean
+  light_theme: string
+  dark_theme: string
+}
+
+export const DEFAULT_THEMES: ThemePreferences = {
+  theme: 'rubedo',
+  follow_system_theme: false,
+  light_theme: 'albedo',
+  dark_theme: 'rubedo',
+}
+
+/** Pick only theme settings from the API response. Older servers return just theme. */
+export function themePreferencesFrom(settings: Partial<ThemePreferences>): ThemePreferences {
+  return {
+    theme: settings.theme ?? DEFAULT_THEMES.theme,
+    follow_system_theme: settings.follow_system_theme === true,
+    light_theme: settings.light_theme ?? DEFAULT_THEMES.light_theme,
+    dark_theme: settings.dark_theme ?? DEFAULT_THEMES.dark_theme,
+  }
+}
+
+/** Discard stale selections when a custom theme disappears from the registry. */
+export function validateThemes(prefs: ThemePreferences, themes: CustomTheme[]): ThemePreferences {
+  return {
+    ...prefs,
+    theme: isKnownTheme(prefs.theme, themes) ? prefs.theme : DEFAULT_THEMES.theme,
+    light_theme: isKnownTheme(prefs.light_theme, themes) ? prefs.light_theme : DEFAULT_THEMES.light_theme,
+    dark_theme: isKnownTheme(prefs.dark_theme, themes) ? prefs.dark_theme : DEFAULT_THEMES.dark_theme,
+  }
+}
 
 /** Convert "#rrggbb" (or "#rgb") to "r g b" decimal channel string. */
 export function hexToRgbChannels(hex: string): string {

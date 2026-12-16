@@ -169,6 +169,9 @@
     "languageDescription": "Wählen Sie die Sprache der Anwendung",
     "theme": "Farbschema",
     "themeDescription": "Wählen Sie das Farbschema der Anwendung aus",
+    "followSystemTheme": "Systemdarstellung übernehmen",
+    "lightTheme": "Heller Modus",
+    "darkTheme": "Dunkler Modus",
     "customThemes": "Benutzerdefinierte Farbschemata",
     "customThemesDescription": "Vom Administrator verwaltete gemeinsame Farbschemata, die allen Benutzern zur Verfügung stehen",
     "customThemesEmpty": "Noch keine benutzerdefinierten Farbschemata. Klicken Sie auf \"Farbschema erstellen\", um eines hinzuzufügen.",
@@ -184,7 +187,7 @@
     "themeNamePlaceholder": "z. B. Mitternachtswald",
     "themeNameRequired": "Der Name des Farbschemas ist erforderlich",
     "deleteCustomThemeTitle": "Benutzerdefiniertes Farbschema löschen?",
-    "deleteCustomThemeMessage": "„{{name}}“ löschen? Alle Benutzer, die dieses Farbschema derzeit verwenden, werden auf Rubedo zurückgesetzt.",
+    "deleteCustomThemeMessage": "„{{name}}“ löschen? Alle Einstellungen, die dieses Farbschema verwenden, werden auf ihre Standardwerte zurückgesetzt.",
     "deleteCustomThemeConfirm": "Farbschema löschen",
     "themeToken": {
       "primary": "Primär",

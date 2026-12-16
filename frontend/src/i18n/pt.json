@@ -169,6 +169,9 @@
     "languageDescription": "Escolha o idioma do aplicativo",
     "theme": "Tema",
     "themeDescription": "Escolha o tema de cores do aplicativo",
+    "followSystemTheme": "Usar a aparência do sistema",
+    "lightTheme": "Modo claro",
+    "darkTheme": "Modo escuro",
     "customThemes": "Temas Personalizados",
     "customThemesDescription": "Temas compartilhados gerenciados pelo administrador disponíveis para todos os usuários",
     "customThemesEmpty": "Nenhum tema personalizado ainda. Clique em \"Criar tema\" para adicionar um.",
@@ -184,7 +187,7 @@
     "themeNamePlaceholder": "ex.: Floresta da Meia-noite",
     "themeNameRequired": "O nome do tema é obrigatório",
     "deleteCustomThemeTitle": "Excluir tema personalizado?",
-    "deleteCustomThemeMessage": "Excluir \"{{name}}\"? Qualquer usuário que estiver usando este tema será redefinido para Rubedo.",
+    "deleteCustomThemeMessage": "Excluir “{{name}}”? Cada configuração que usa este tema voltará ao valor padrão.",
     "deleteCustomThemeConfirm": "Excluir tema",
     "themeToken": {
       "primary": "Primário",

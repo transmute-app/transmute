@@ -169,6 +169,9 @@
     "languageDescription": "Scegli la lingua dell'applicazione",
     "theme": "Tema",
     "themeDescription": "Scegli il tema dell'applicazione",
+    "followSystemTheme": "Segui l’aspetto del sistema",
+    "lightTheme": "Modalità chiara",
+    "darkTheme": "Modalità scura",
     "customThemes": "Temi personalizzati",
     "customThemesDescription": "Temi condivisi gestiti dall'amministratore e disponibili per tutti gli utenti",
     "customThemesEmpty": "Non ci sono ancora temi personalizzati. Fai clic su \"Crea tema\" per aggiungerne uno.",
@@ -184,7 +187,7 @@
     "themeNamePlaceholder": "es. Foresta di Mezzanotte",
     "themeNameRequired": "Il nome del tema è obbligatorio",
     "deleteCustomThemeTitle": "Eliminare il tema personalizzato?",
-    "deleteCustomThemeMessage": "Eliminare \"{{name}}\"? Tutti gli utenti che stanno usando questo tema verranno reimpostati su Rubedo.",
+    "deleteCustomThemeMessage": "Eliminare “{{name}}”? Ogni impostazione che usa questo tema tornerà al valore predefinito.",
     "deleteCustomThemeConfirm": "Elimina tema",
     "themeToken": {
       "primary": "Primario",

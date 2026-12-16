@@ -229,6 +229,9 @@
     "languageDescription": "اختر لغة التطبيق",
     "theme": "السمة",
     "themeDescription": "اختر سمة ألوان التطبيق",
+    "followSystemTheme": "اتباع مظهر النظام",
+    "lightTheme": "الوضع الفاتح",
+    "darkTheme": "الوضع الداكن",
     "customThemes": "السمات المخصصة",
     "customThemesDescription": "سمات مشتركة يديرها المسؤول ومتاحة لكل المستخدمين",
     "customThemesEmpty": "لا توجد سمات مخصصة بعد. انقر \"إنشاء سمة\" لإضافة واحدة.",
@@ -244,7 +247,7 @@
     "themeNamePlaceholder": "مثال: غابة منتصف الليل",
     "themeNameRequired": "اسم السمة مطلوب",
     "deleteCustomThemeTitle": "حذف السمة المخصصة؟",
-    "deleteCustomThemeMessage": "حذف \"{{name}}\"؟ سيعود أي مستخدم يستخدم هذه السمة حاليًا إلى سمة Rubedo.",
+    "deleteCustomThemeMessage": "حذف «{{name}}»؟ سيعود كل إعداد يستخدم هذه السمة إلى قيمته الافتراضية.",
     "deleteCustomThemeConfirm": "حذف السمة",
     "themeToken": {
       "primary": "الأساسي",

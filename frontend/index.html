@@ -17,7 +17,8 @@
     <!--
       Blocking theme script — runs synchronously before the browser paints
       anything, eliminating the flash of the default color scheme on refresh.
-      `transmute-theme` stores the active theme key; `transmute-theme-registry`
+      `transmute-theme-preferences` stores the manual and system choices.
+      `transmute-theme-registry`
       caches the full custom-theme list so we can synthesize their CSS
       rules before React mounts (otherwise a custom theme would flash the
       default colors until ThemeContext loads).
@@ -61,10 +62,16 @@
         }
         try {
           var customKeys = injectCachedThemes();
-          var t = localStorage.getItem('transmute-theme');
-          if (t && (BUILTINS.indexOf(t) !== -1 || customKeys.indexOf(t) !== -1)) {
-            document.documentElement.setAttribute('data-theme', t);
+          var prefs = JSON.parse(localStorage.getItem('transmute-theme-preferences') || 'null');
+          var t = prefs ? prefs.theme : localStorage.getItem('transmute-theme');
+          var fallback = 'rubedo';
+          if (prefs && prefs.follow_system_theme === true && window.matchMedia) {
+            var dark = window.matchMedia('(prefers-color-scheme: dark)').matches;
+            t = dark ? prefs.dark_theme : prefs.light_theme;
+            fallback = dark ? 'rubedo' : 'albedo';
           }
+          var known = BUILTINS.indexOf(t) !== -1 || customKeys.indexOf(t) !== -1;
+          document.documentElement.setAttribute('data-theme', known ? t : fallback);
         } catch (e) {}
       })()
     </script>

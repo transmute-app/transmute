@@ -175,3 +175,53 @@ def test_update_settings_rejects_unknown_theme(tmp_settings_db):
 def test_update_settings_rejects_non_string_theme(tmp_settings_db):
     with pytest.raises(ValueError, match="non-empty string"):
         tmp_settings_db.update_settings("u1", {"theme": 42})
+
+
+def test_system_theme_migration_preserves_manual_choice(tmp_settings_db):
+    db = tmp_settings_db
+    db.conn.execute(f"DROP TABLE {db.TABLE_NAME}")
+    db.conn.execute(f"CREATE TABLE {db.TABLE_NAME} (id INTEGER PRIMARY KEY, user_id TEXT, theme TEXT)")
+    db.conn.execute(f"INSERT INTO {db.TABLE_NAME} (user_id, theme) VALUES ('u1', 'nigredo')")
+    db.create_tables()
+
+    settings = db.get_settings("u1")
+    assert settings["theme"] == "nigredo"
+    assert settings["follow_system_theme"] is False
+    assert settings["light_theme"] == "albedo"
+    assert settings["dark_theme"] == "rubedo"
+
+
+def test_system_themes_are_independent_per_user(tmp_settings_db):
+    db = tmp_settings_db
+    db.update_settings("u1", {"theme": "viriditas", "light_theme": "aurora", "dark_theme": "nigredo"})
+    db.update_settings("u1", {"follow_system_theme": True})
+
+    settings = db.get_settings("u1")
+    assert settings["follow_system_theme"] is True
+    assert settings["light_theme"] == "aurora"
+    assert settings["dark_theme"] == "nigredo"
+    assert db.get_settings("u2")["follow_system_theme"] is False
+    assert db.update_settings("u1", {"follow_system_theme": False})["theme"] == "viriditas"
+
+
+@pytest.mark.parametrize("field", ["light_theme", "dark_theme"])
+def test_unknown_system_theme_rejects_entire_update(tmp_settings_db, field):
+    with pytest.raises(ValueError, match="Invalid theme"):
+        tmp_settings_db.update_settings("u1", {"follow_system_theme": True, field: "missing"})
+    assert tmp_settings_db.get_settings("u1")["follow_system_theme"] is False
+
+
+def test_delete_custom_theme_resets_only_affected_selections(tmp_settings_db):
+    db = tmp_settings_db
+    key = db.create_custom_theme("Ocean", VALID_COLORS)["key"]
+    db.update_settings("u1", {"follow_system_theme": True, "light_theme": key, "dark_theme": "nigredo"})
+    db.update_settings("u2", {"theme": key, "dark_theme": key, "light_theme": "aurora"})
+
+    db.delete_custom_theme(key)
+    first = db.get_settings("u1")
+    second = db.get_settings("u2")
+    assert first["follow_system_theme"] is True
+    assert first["light_theme"] == "albedo"
+    assert first["dark_theme"] == "nigredo"
+    assert second["theme"] == second["dark_theme"] == "rubedo"
+    assert second["light_theme"] == "aurora"

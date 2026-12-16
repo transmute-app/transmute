@@ -169,6 +169,9 @@
     "languageDescription": "选择应用语言",
     "theme": "主题",
     "themeDescription": "选择应用配色主题",
+    "followSystemTheme": "跟随系统外观",
+    "lightTheme": "浅色模式",
+    "darkTheme": "深色模式",
     "customThemes": "自定义主题",
     "customThemesDescription": "由管理员管理、对所有用户可用的共享主题",
     "customThemesEmpty": "还没有自定义主题。点击“创建主题”即可添加。",
@@ -184,7 +187,7 @@
     "themeNamePlaceholder": "例如：午夜森林",
     "themeNameRequired": "主题名称为必填项",
     "deleteCustomThemeTitle": "删除自定义主题？",
-    "deleteCustomThemeMessage": "删除“{{name}}”？当前正在使用该主题的用户将被重置为 Rubedo。",
+    "deleteCustomThemeMessage": "删除“{{name}}”？所有使用此主题的设置都将恢复为默认值。",
     "deleteCustomThemeConfirm": "删除主题",
     "themeToken": {
       "primary": "主色",

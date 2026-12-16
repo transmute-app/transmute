@@ -169,6 +169,9 @@
     "languageDescription": "Transmute에서 사용할 언어를 선택합니다",
     "theme": "테마",
     "themeDescription": "Transmute에 적용할 색상 테마를 선택합니다",
+    "followSystemTheme": "시스템 설정에 따라 테마 변경",
+    "lightTheme": "라이트 모드",
+    "darkTheme": "다크 모드",
     "customThemes": "사용자 지정 테마",
     "customThemesDescription": "관리자가 만들어 모든 사용자가 함께 사용할 수 있는 테마입니다.",
     "customThemesEmpty": "사용자 지정 테마가 없습니다. “테마 만들기”를 눌러 추가하세요.",
@@ -184,7 +187,7 @@
     "themeNamePlaceholder": "예: Midnight Forest",
     "themeNameRequired": "테마 이름을 입력하세요",
     "deleteCustomThemeTitle": "이 테마를 삭제할까요?",
-    "deleteCustomThemeMessage": "“{{name}}” 테마를 삭제하면 이 테마를 사용 중인 사용자는 Rubedo 테마로 전환됩니다.",
+    "deleteCustomThemeMessage": "“{{name}}” 테마를 삭제하시겠습니까? 이 테마를 사용하는 모든 설정이 기본값으로 돌아갑니다.",
     "deleteCustomThemeConfirm": "테마 삭제",
     "themeToken": {
       "primary": "주 색상",

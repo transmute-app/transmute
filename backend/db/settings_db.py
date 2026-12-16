@@ -116,9 +116,16 @@ def normalize_datetime_display_format(value: str) -> str:
     return normalized
 
 
+_THEME_DEFAULTS = {
+    "theme": Theme.RUBEDO.value,
+    "light_theme": Theme.ALBEDO.value,
+    "dark_theme": Theme.RUBEDO.value,
+}
+
 # Defaults applied when a user has no settings row yet
 _DEFAULT_SETTINGS = {
-    "theme":            Theme.RUBEDO.value,
+    **_THEME_DEFAULTS,
+    "follow_system_theme": False,
     "auto_download":    False,
     "keep_originals":   True,
     "cleanup_enabled":  True,
@@ -183,6 +190,9 @@ class SettingsDB:
                     id             INTEGER PRIMARY KEY,
                     user_id        TEXT,
                     theme          TEXT    NOT NULL DEFAULT '{Theme.RUBEDO.value}',
+                    follow_system_theme INTEGER NOT NULL DEFAULT 0,
+                    light_theme    TEXT    NOT NULL DEFAULT '{Theme.ALBEDO.value}',
+                    dark_theme     TEXT    NOT NULL DEFAULT '{Theme.RUBEDO.value}',
                     auto_download  INTEGER NOT NULL DEFAULT 0,
                     keep_originals INTEGER NOT NULL DEFAULT 1,
                     cleanup_enabled INTEGER NOT NULL DEFAULT 1,
@@ -195,6 +205,9 @@ class SettingsDB:
         migrate_table_columns(self.conn, self.TABLE_NAME, {
             "user_id":             "TEXT",
             "theme":               f"TEXT NOT NULL DEFAULT '{Theme.RUBEDO.value}'",
+            "follow_system_theme": "INTEGER NOT NULL DEFAULT 0",
+            "light_theme":         f"TEXT NOT NULL DEFAULT '{Theme.ALBEDO.value}'",
+            "dark_theme":          f"TEXT NOT NULL DEFAULT '{Theme.RUBEDO.value}'",
             "auto_download":       "INTEGER NOT NULL DEFAULT 0",
             "keep_originals":      "INTEGER NOT NULL DEFAULT 1",
             "cleanup_enabled":     "INTEGER NOT NULL DEFAULT 1",
@@ -257,12 +270,15 @@ class SettingsDB:
                 column name.
 
         Returns:
-            A dictionary with keys theme (str), auto_download (bool),
+            A dictionary with the manual and system theme preferences, auto_download (bool),
             keep_originals (bool), cleanup_enabled (bool),
             cleanup_ttl_minutes (int), and datetime_display_format (str).
         """
         return {
             "theme":               row["theme"],
+            "follow_system_theme": bool(row["follow_system_theme"]),
+            "light_theme":         row["light_theme"],
+            "dark_theme":          row["dark_theme"],
             "auto_download":       bool(row["auto_download"]),
             "keep_originals":      bool(row["keep_originals"]),
             "cleanup_enabled":     bool(row["cleanup_enabled"]),
@@ -288,16 +304,17 @@ class SettingsDB:
         """Apply a partial or full update to a user's settings."""
         self._ensure_user_row(user_id)
         # Prevent SQL injection by allowing only known columns
-        allowed = {"theme", "auto_download", "keep_originals", "cleanup_enabled", "cleanup_ttl_minutes", "datetime_display_format"}
-        filtered = {k: v for k, v in updates.items() if k in allowed}
+        filtered = {k: v for k, v in updates.items() if k in _DEFAULT_SETTINGS}
 
         if not filtered:
             return self.get_settings(user_id)
 
         # Validate theme value against built-ins and the custom themes table.
         # Custom themes are admin-managed but every user may *select* them.
-        if "theme" in filtered:
-            theme_value = filtered["theme"]
+        for field in _THEME_DEFAULTS:
+            if field not in filtered:
+                continue
+            theme_value = filtered[field]
             if not isinstance(theme_value, str) or not theme_value:
                 raise ValueError("Theme must be a non-empty string")
             if theme_value not in BUILTIN_THEME_KEYS and not self._custom_theme_exists(theme_value):
@@ -306,8 +323,9 @@ class SettingsDB:
                     f"Invalid theme '{theme_value}'. Must be a built-in "
                     f"({valid_builtins}) or an existing custom theme key."
                 )
-            filtered["theme"] = theme_value
 
+        if "follow_system_theme" in filtered:
+            filtered["follow_system_theme"] = int(bool(filtered["follow_system_theme"]))
         if "auto_download" in filtered:
             filtered["auto_download"] = int(bool(filtered["auto_download"]))
         if "keep_originals" in filtered:
@@ -563,19 +581,18 @@ class SettingsDB:
         return self.get_custom_theme(key)  # type: ignore[return-value]
 
     def delete_custom_theme(self, key: str) -> bool:
-        """Delete a custom theme and reset any users currently selecting it to rubedo.
+        """Delete a custom theme and restore each affected preference to its default.
 
         Returns True if the theme existed and was deleted.
         """
         if not self._custom_theme_exists(key):
             return False
-        fallback = Theme.RUBEDO.value
         with self.conn:
-            # Reset users whose active selection is the theme being deleted.
-            self.conn.execute(
-                f"UPDATE {self.TABLE_NAME} SET theme = ? WHERE theme = ?",  # nosec B608
-                (fallback, key),
-            )
+            for field, fallback in _THEME_DEFAULTS.items():
+                self.conn.execute(
+                    f"UPDATE {self.TABLE_NAME} SET {field} = ? WHERE {field} = ?",  # nosec B608
+                    (fallback, key),
+                )
             cursor = self.conn.execute(
                 f"DELETE FROM {self.CUSTOM_THEMES_TABLE_NAME} WHERE key = ?",  # nosec B608
                 (key,),
