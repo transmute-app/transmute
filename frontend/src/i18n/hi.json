@@ -169,6 +169,9 @@
     "languageDescription": "एप्लिकेशन की भाषा चुनें",
     "theme": "थीम",
     "themeDescription": "एप्लिकेशन का रंग थीम चुनें",
+    "followSystemTheme": "सिस्टम के अनुसार थीम बदलें",
+    "lightTheme": "लाइट मोड",
+    "darkTheme": "डार्क मोड",
     "customThemes": "कस्टम थीम",
     "customThemesDescription": "व्यवस्थापक द्वारा प्रबंधित साझा थीम जो हर उपयोगकर्ता के लिए उपलब्ध हैं",
     "customThemesEmpty": "अभी तक कोई कस्टम थीम नहीं है। नया जोड़ने के लिए \"थीम बनाएँ\" पर क्लिक करें।",
@@ -184,7 +187,7 @@
     "themeNamePlaceholder": "जैसे मिडनाइट फॉरेस्ट",
     "themeNameRequired": "थीम का नाम आवश्यक है",
     "deleteCustomThemeTitle": "कस्टम थीम हटाएँ?",
-    "deleteCustomThemeMessage": "\"{{name}}\" हटाएँ? इस थीम का उपयोग कर रहे सभी उपयोगकर्ता Rubedo पर रीसेट हो जाएंगे।",
+    "deleteCustomThemeMessage": "“{{name}}” हटाएँ? इस थीम का उपयोग करने वाली हर सेटिंग अपने डिफ़ॉल्ट मान पर वापस आ जाएगी।",
     "deleteCustomThemeConfirm": "थीम हटाएँ",
     "themeToken": {
       "primary": "प्राथमिक",

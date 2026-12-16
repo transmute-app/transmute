@@ -38,7 +38,7 @@ Want to see a video demo? Check out our [YouTube](https://www.youtube.com/watch?
 - **Built-in authentication**: User accounts, role-based access, and API key support out of the box
 - **Docker ready**: Deploy with a single command, no complex setup required
 - **REST API**: Automate and integrate file conversions via the built-in OpenAPI-documented API
-- **Multiple themes**: Seven built-in light and dark UI themes
+- **Multiple themes**: Eight built-in themes with optional automatic light and dark mode switching
 
 > [!WARNING]
 > **Think carefully before exposing Transmute to the public internet / WAN.**
@@ -78,6 +78,8 @@ API clients can submit jobs to `POST /api/jobs` or `POST /api/compression-jobs` 
 Transmute supports conversion across a wide range of file types, including images, video, audio, documents, structured data and spreadsheets, subtitles, fonts, and diagrams. The full list of supported formats and conversion pairs is maintained at [transmute.sh/conversions](https://transmute.sh/conversions)
 
 ## Themes
+
+In **Settings → Appearance**, turn on **Follow system appearance**, choose a theme for each mode, and select **Save Changes**. Both lists include built-in and custom themes. Transmute switches as soon as your device changes modes. Turning the switch off restores your manual theme.
 
 | Dark Theme       | Screenshot | Light Theme      | Screenshot |
 | ---------------- | ---------- | ---------------- | ---------- |

@@ -169,6 +169,9 @@
     "languageDescription": "Choose the application language",
     "theme": "Theme",
     "themeDescription": "Choose the application color theme",
+    "followSystemTheme": "Follow system appearance",
+    "lightTheme": "Light mode",
+    "darkTheme": "Dark mode",
     "customThemes": "Custom Themes",
     "customThemesDescription": "Admin-managed shared themes available to every user",
     "customThemesEmpty": "No custom themes yet. Click \"Create theme\" to add one.",
@@ -184,7 +187,7 @@
     "themeNamePlaceholder": "e.g. Midnight Forest",
     "themeNameRequired": "Theme name is required",
     "deleteCustomThemeTitle": "Delete custom theme?",
-    "deleteCustomThemeMessage": "Delete \"{{name}}\"? Any user currently using this theme will be reset to Rubedo.",
+    "deleteCustomThemeMessage": "Delete “{{name}}”? Any selection using this theme will return to its default.",
     "deleteCustomThemeConfirm": "Delete theme",
     "themeToken": {
       "primary": "Primary",

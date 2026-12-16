@@ -1,5 +1,5 @@
 import { useState, useRef, useEffect, useCallback, useMemo } from 'react'
-import { useTheme, type ThemeName } from '../ThemeContext'
+import { useTheme } from '../ThemeContext'
 import { useAuth } from '../AuthContext'
 import { useTranslation } from 'react-i18next'
 import {
@@ -10,6 +10,7 @@ import {
 } from '../i18n'
 import { ConfirmDialog } from '../components/ConfirmDialog'
 import DefaultFormatSettings from '../components/DefaultFormatSettings'
+import ThemePicker, { ThemeSwatch, type ThemeOption } from '../components/ThemePicker'
 import FormatDropdown from '../components/FormatDropdown'
 import { authFetch as fetch } from '../utils/api'
 import {
@@ -19,19 +20,13 @@ import {
 } from '../utils/datetime'
 import {
   BUILTIN_THEMES,
-  FALLBACK_THEME,
+  themePreferencesFrom,
+  type ThemePreferences,
   THEME_COLOR_TOKENS,
   type CustomTheme,
   type ThemeColorToken,
   type ThemeColors,
 } from '../utils/themeRegistry'
-
-interface Theme {
-  value: string
-  label: string
-  colors: string[]
-  custom: boolean
-}
 
 /** Default hex value used when seeding a new custom theme form. */
 const DEFAULT_NEW_THEME_COLORS: ThemeColors = {
@@ -79,32 +74,14 @@ interface CompressorInfo {
   (`useTheme().customThemes`), with their swatch derived from the live
   color values.
 */
-const BUILTIN_THEME_OPTIONS: Theme[] = BUILTIN_THEMES.map(b => ({
+const BUILTIN_THEME_OPTIONS: ThemeOption[] = BUILTIN_THEMES.map(b => ({
   value: b.key,
   label: b.label,
   colors: [b.swatch[0], b.swatch[1]],
   custom: false,
 }))
 
-function ThemeSwatch({ colors }: { colors: string[] }) {
-  if (colors.length >= 2) {
-    return (
-      <span className="relative w-4 h-4 rounded-full flex-shrink-0 overflow-hidden border border-white/20 block">
-        <span className="absolute inset-y-0 left-0 w-1/2" style={{ background: colors[0] }} />
-        <span className="absolute inset-y-0 right-0 w-1/2" style={{ background: colors[1] }} />
-      </span>
-    )
-  }
-  return (
-    <span
-      className="block w-4 h-4 rounded-full border border-white/20 flex-shrink-0"
-      style={{ background: colors[0] ?? '#888' }}
-    />
-  )
-}
-
-interface AppSettings {
-  theme: string
+interface AppSettings extends ThemePreferences {
   auto_download: boolean
   keep_originals: boolean
   cleanup_enabled: boolean
@@ -148,8 +125,8 @@ function normalizeLanguage(value: string) {
 
 function Settings() {
   const {
-    theme,
-    setTheme,
+    themePreferences,
+    setThemePreferences,
     setKeepOriginals,
     dateTimeDisplayFormat,
     setDateTimeDisplayFormat,
@@ -165,8 +142,8 @@ function Settings() {
 
   // Merge built-ins with the runtime-registered custom themes. Memoised so
   // dropdown identity is stable across re-renders.
-  const allThemes = useMemo<Theme[]>(() => {
-    const customOptions: Theme[] = customThemes.map(ct => ({
+  const allThemes = useMemo<ThemeOption[]>(() => {
+    const customOptions: ThemeOption[] = customThemes.map(ct => ({
       value: ct.key,
       label: ct.name,
       colors: [ct.colors.primary, ct.colors.surface_dark],
@@ -187,7 +164,6 @@ function Settings() {
   const [dateTimeFormat, setDateTimeFormat] = useState(dateTimeDisplayFormat)
   const [cleanupEnabled, setCleanupEnabled] = useState(true)
   const [cleanupTtl, setCleanupTtl] = useState(60)
-  const [themeOpen, setThemeOpen] = useState(false)
   const [languageOpen, setLanguageOpen] = useState(false)
   const [loaded, setLoaded] = useState(false)
   const [saving, setSaving] = useState(false)
@@ -202,7 +178,6 @@ function Settings() {
     confirmLabel: string
     onConfirm: () => void
   } | null>(null)
-  const themeRef = useRef<HTMLDivElement>(null)
   const languageRef = useRef<HTMLDivElement>(null)
 
   const [conversionMap, setConversionMap] = useState<Record<string, string[]>>({})
@@ -301,10 +276,12 @@ function Settings() {
 
   // Load settings once on mount
   useEffect(() => {
+    let cancelled = false
     fetch('/api/settings')
-      .then(r => r.ok ? r.json() : Promise.reject(t('settings.loadFailed')))
+      .then(r => r.ok ? r.json() : Promise.reject())
       .then((data: AppSettings) => {
-        setTheme(data.theme as ThemeName)
+        if (cancelled) return
+        setThemePreferences(themePreferencesFrom(data))
         setAutoDownload(data.auto_download)
         setSaveOriginals(data.keep_originals)
         setDateTimeFormat(data.datetime_display_format || DEFAULT_DATETIME_DISPLAY_FORMAT)
@@ -317,13 +294,11 @@ function Settings() {
     loadDefaultQualities()
     loadCompressionMap()
     loadDefaultCompressionLevels()
-  }, [setTheme, loadConversionMap, loadDefaultQualities, loadCompressionMap, loadDefaultCompressionLevels])
+    return () => { cancelled = true }
+  }, [setThemePreferences, loadConversionMap, loadDefaultQualities, loadCompressionMap, loadDefaultCompressionLevels])
 
   useEffect(() => {
     const handleClickOutside = (e: MouseEvent) => {
-      if (themeRef.current && !themeRef.current.contains(e.target as Node)) {
-        setThemeOpen(false)
-      }
       if (languageRef.current && !languageRef.current.contains(e.target as Node)) {
         setLanguageOpen(false)
       }
@@ -342,7 +317,7 @@ function Settings() {
     setError(null)
     try {
       const payload: Record<string, unknown> = {
-        theme,
+        ...themePreferences,
         auto_download: autoDownload,
         keep_originals: saveOriginals,
         datetime_display_format: dateTimeFormat.trim(),
@@ -522,10 +497,6 @@ function Settings() {
             if (!response.ok && response.status !== 204) {
               throw new Error(t('settings.saveFailed'))
             }
-            // If we just deleted the active theme, reset to the fallback.
-            if (theme === ct.key) {
-              setTheme(FALLBACK_THEME)
-            }
             await refreshThemes()
           } catch (err) {
             setError(err instanceof Error ? err.message : t('settings.saveFailed'))
@@ -627,58 +598,56 @@ function Settings() {
             {/* Appearance */}
             <h2 className="text-lg font-semibold text-text mb-4">{t('settings.appearance')}</h2>
             <div className="flex flex-col gap-4">
-              <div className="flex items-center justify-between">
-                <div>
-                  <p className="text-text font-medium">{t('settings.theme')}</p>
-                  <p className="text-text-muted text-sm">{t('settings.themeDescription')}</p>
-                </div>
-                <div className="relative" ref={themeRef}>
-                  <button
-                    onClick={() => setThemeOpen(o => !o)}
-                    className="flex items-center gap-2 bg-surface-dark text-text border border-surface-light rounded-lg py-2 px-4 text-sm focus:outline-none focus:ring-2 focus:ring-primary/50 transition duration-200 min-w-[200px]"
-                  >
-                    <ThemeSwatch colors={allThemes.find(t => t.value === theme)?.colors ?? []} />
-                    <span className="flex-1 text-left">{allThemes.find(t => t.value === theme)?.label ?? theme}</span>
-                    <svg className={`w-4 h-4 transition-transform duration-200 ${themeOpen ? 'rotate-180' : ''}`} fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 9l-7 7-7-7" />
-                    </svg>
-                  </button>
-                  {themeOpen && (
-                    <div className="absolute right-0 mt-1 w-full bg-surface-dark border border-surface-light rounded-lg shadow-xl z-10 overflow-hidden max-h-80 overflow-y-auto">
-                      {allThemes.map(opt => (
-                        <button
-                          key={opt.value}
-                          onClick={() => { setTheme(opt.value as ThemeName); setThemeOpen(false) }}
-                          className={`flex items-center gap-3 w-full px-4 py-2.5 text-sm text-left transition duration-150 ${
-                            theme === opt.value
-                              ? 'bg-primary/20 text-primary-light'
-                              : 'text-text hover:bg-surface-light'
-                          }`}
-                        >
-                          <ThemeSwatch colors={opt.colors} />
-                          <span className="flex-1">{opt.label}</span>
-                          {opt.custom && (
-                            <span className="text-[10px] uppercase tracking-wider text-text-muted">
-                              {t('settings.customThemeBadge')}
-                            </span>
-                          )}
-                        </button>
-                      ))}
-                    </div>
-                  )}
-                </div>
+              <div className="flex items-center justify-between gap-4">
+                <span id="follow-system-label" className="text-text font-medium">{t('settings.followSystemTheme')}</span>
+                <button
+                  type="button"
+                  role="switch"
+                  aria-labelledby="follow-system-label"
+                  aria-checked={themePreferences.follow_system_theme}
+                  onClick={() => setThemePreferences({ ...themePreferences, follow_system_theme: !themePreferences.follow_system_theme })}
+                  className={`relative w-12 h-6 shrink-0 rounded-full transition-colors duration-200 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary ${
+                    themePreferences.follow_system_theme ? 'bg-primary' : 'bg-surface-dark ring-1 ring-inset ring-text-muted/50'
+                  }`}
+                >
+                  <span className={`absolute top-0.5 left-0.5 w-5 h-5 bg-white rounded-full shadow transition-transform duration-200 ${themePreferences.follow_system_theme ? 'translate-x-6' : ''}`} />
+                </button>
               </div>
+              {themePreferences.follow_system_theme ? (
+                <>
+                  <ThemePicker
+                    label={t('settings.lightTheme')}
+                    options={allThemes}
+                    value={themePreferences.light_theme}
+                    onChange={light_theme => setThemePreferences({ ...themePreferences, light_theme })}
+                  />
+                  <ThemePicker
+                    label={t('settings.darkTheme')}
+                    options={allThemes}
+                    value={themePreferences.dark_theme}
+                    onChange={dark_theme => setThemePreferences({ ...themePreferences, dark_theme })}
+                  />
+                </>
+              ) : (
+                <ThemePicker
+                  label={t('settings.theme')}
+                  description={t('settings.themeDescription')}
+                  options={allThemes}
+                  value={themePreferences.theme}
+                  onChange={theme => setThemePreferences({ ...themePreferences, theme })}
+                />
+              )}
 
               <div className="border-t border-surface-dark pt-4 mt-2">
-                <div className="flex items-center justify-between gap-4">
+                <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between sm:gap-4">
                   <div>
                     <p className="text-text font-medium">{t('settings.language')}</p>
                     <p className="text-text-muted text-sm">{t('settings.languageDescription')}</p>
                   </div>
-                  <div className="relative" ref={languageRef}>
+                  <div className="relative sm:w-[200px] sm:shrink-0" ref={languageRef}>
                     <button
                       onClick={() => setLanguageOpen(open => !open)}
-                      className="flex items-center gap-2 bg-surface-dark text-text border border-surface-light rounded-lg py-2 px-4 text-sm focus:outline-none focus:ring-2 focus:ring-primary/50 transition duration-200 min-w-[200px]"
+                      className="flex items-center gap-2 bg-surface-dark text-text border border-surface-light rounded-lg py-2 px-4 text-sm focus:outline-none focus:ring-2 focus:ring-primary/50 transition duration-200 w-full"
                     >
                       <span className="flex-1 text-left">
                         {selectedLanguage === BROWSER_DEFAULT_LANGUAGE

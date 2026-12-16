@@ -190,6 +190,9 @@
     "languageDescription": "Izberite jezik aplikacije",
     "theme": "Tema",
     "themeDescription": "Izberite barvno temo aplikacije",
+    "followSystemTheme": "Sledi videzu sistema",
+    "lightTheme": "Svetli način",
+    "darkTheme": "Temni način",
     "customThemes": "Teme po meri",
     "customThemesDescription": "Skrbniško upravljane skupne teme, ki so na voljo vsem uporabnikom",
     "customThemesEmpty": "Ni še tem po meri. Kliknite \"Ustvari temo\", da dodate novo.",
@@ -205,7 +208,7 @@
     "themeNamePlaceholder": "npr. Polnočni gozd",
     "themeNameRequired": "Ime teme je obvezno",
     "deleteCustomThemeTitle": "Izbrišem temo po meri?",
-    "deleteCustomThemeMessage": "Izbrišem \"{{name}}\"? Vsi uporabniki, ki trenutno uporabljajo to temo, bodo preklopljeni na Rubedo.",
+    "deleteCustomThemeMessage": "Izbrišem »{{name}}«? Vse nastavitve, ki uporabljajo to temo, se bodo ponastavile na privzete vrednosti.",
     "deleteCustomThemeConfirm": "Izbriši temo",
     "themeToken": {
       "primary": "Primarna",
