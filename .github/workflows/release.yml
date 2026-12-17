@@ -40,7 +40,7 @@ jobs:
   
   docker-publish:
     needs: bump-version
-    uses: ./.github/workflows/docker-publish.yml
+    uses: $/.github/workflows/docker-publish.yml
     with:
       version_tag: ${{ needs.bump-version.outputs.new_version }}
     secrets: 

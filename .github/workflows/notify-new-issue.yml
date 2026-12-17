@@ -3,11 +3,11 @@ name: Notify on Issue Events
 on:
   issues:
     types: [opened, closed, edited]
-  issue_comment:
+  # Discord notifications only. Treat comments as data and never check out or run PR code.
+  issue_comment:  # zizmor: ignore[dangerous-triggers]
     types: [created]
 
-permissions:
-  issues: read
+permissions: {}
 
 jobs:
   notify-new-issue:
@@ -57,11 +57,10 @@ jobs:
                   --argjson labels "$FIELD_LABELS" \
                   '[$number, $state, $labels]')
           fi
-          echo "fields_json=$FIELDS_JSON" >> $GITHUB_OUTPUT
-      
-      
+          printf 'fields_json=%s\n' "$FIELDS_JSON" >> "$GITHUB_OUTPUT"
+
       - name: Send Message to Discord
-        uses: chase-roohms/discord-notify@v1  # zizmor: ignore[unpinned-uses]
+        uses: chase-roohms/discord-notify@741b86fa781bdc1085f0090f08e9680d62fe8ae7  # v1.0.3
         with:
           webhook_url: ${{ secrets.DISCORD_WEBHOOK_URL }}
           username: ${{ github.repository }}
