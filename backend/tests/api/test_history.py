@@ -69,6 +69,8 @@ def test_jobs_and_outputs_share_one_order_and_count(tab):
     assert first["entries"][0]["source_media_type"] == "jpg"
     assert first["pagination"] == {"current_page": 1, "total_items": 3, "total_pages": 2,
                                    "limit": 2, "has_next": True, "has_prev": False}
+    assert first["completed_count"] == 2
+    assert sorted(client.get(f"{path}/output-ids").json()) == ["old-result", "result"]
     assert first["has_active_jobs"] is True  # Active job lives on page two.
     second = client.get(path, params={"page": 2, "limit": 2, "sort": "filename", "order": "asc"}).json()
     assert [entry["id"] for entry in second["entries"]] == ["C"]
@@ -112,6 +114,8 @@ def test_empty_and_invalid_pages(tab):
     client, path, *_ = tab
     result = client.get(path).json()
     assert result["entries"] == []
+    assert result["completed_count"] == 0
+    assert client.get(f"{path}/output-ids").json() == []
     assert result["pagination"]["total_pages"] == 0
     assert result["has_active_jobs"] is False
     for params in ({"page": 0}, {"limit": 201}, {"sort": "bad"}, {"order": "bad"}):

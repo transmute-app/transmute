@@ -3,7 +3,10 @@ import { I18nextProvider } from 'react-i18next'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import i18n from '../i18n'
 import { apiJson, authFetch } from '../utils/api'
+import { downloadBlob } from '../utils/download'
 import History from './History'
+
+vi.mock('../utils/download', () => ({ downloadBlob: vi.fn() }))
 
 vi.mock('../utils/api', async importOriginal => ({
   ...await importOriginal<typeof import('../utils/api')>(),
@@ -19,9 +22,9 @@ function entry(id: string, status = 'completed') {
   }
 }
 
-function response(entries: ReturnType<typeof entry>[], page = 1, total = 2, active = false) {
+function response(entries: ReturnType<typeof entry>[], page = 1, total = 2, active = false, completed = 2) {
   return Response.json({
-    entries, pagination: { current_page: page, total_pages: total }, has_active_jobs: active,
+    entries, completed_count: completed, pagination: { current_page: page, total_pages: total }, has_active_jobs: active,
   })
 }
 
@@ -35,26 +38,33 @@ const second = first.replace('page=1', 'page=2')
 beforeEach(async () => { await i18n.changeLanguage('en') })
 afterEach(() => {
   vi.useRealTimers()
+  vi.mocked(downloadBlob).mockClear()
   fetchMock.mockReset()
   vi.mocked(apiJson).mockReset()
 })
 
-it('pages and sorts the active tab and selects only its visible outputs', async () => {
+it('toggles only completed rows on each page, keeps selection on sort and resets it on tab change', async () => {
   fetchMock.mockResolvedValueOnce(response([entry('z'), entry('waiting', 'queued')]))
     .mockResolvedValueOnce(response([entry('a')], 2))
     .mockResolvedValueOnce(response([entry('b')]))
     .mockResolvedValueOnce(response([entry('compressed')]))
   show()
   await screen.findByText('z.png')
-  fireEvent.click(screen.getByRole('button', { name: 'Select all' }))
-  expect(screen.getByRole('button', { name: 'Deselect all' })).toBeInTheDocument()
+  fireEvent.click(screen.getByRole('button', { name: 'Select this page' }))
+  expect(screen.getByRole('button', { name: 'Deselect this page' })).toBeInTheDocument()
   fireEvent.click(screen.getByRole('button', { name: /Next/ }))
   await screen.findByText('a.png')
-  expect(screen.queryByRole('button', { name: /Download selected/i })).toBeNull()
+  expect(screen.getByText('Download 1 File')).toBeInTheDocument()
+  fireEvent.click(screen.getByRole('button', { name: 'Select this page' }))
+  expect(screen.getByText('Download 2 Files')).toBeInTheDocument()
+  fireEvent.click(screen.getByRole('button', { name: 'Deselect this page' }))
+  expect(screen.getByText('Download 1 File')).toBeInTheDocument()
   fireEvent.click(screen.getByRole('button', { name: /Filename/i }))
   await screen.findByText('b.png')
+  expect(screen.getByText('Download 1 File')).toBeInTheDocument()
   fireEvent.click(screen.getByRole('tab', { name: /Compressions/i }))
   await screen.findByText('compressed.png')
+  expect(screen.queryByText('Download 1 File')).toBeNull()
   expect(fetchMock.mock.calls.map(([path]) => path)).toEqual([
     first, second, first.replace('date&order=desc', 'filename&order=asc'),
     '/api/history/compress?page=1&limit=20&sort=filename&order=asc',
@@ -100,10 +110,13 @@ it('polls only the selected page while another page has active jobs', async () =
     .mockResolvedValueOnce(response([entry('updated')], 2))
   show()
   await screen.findByText('first.png')
+  fireEvent.click(screen.getByRole('button', { name: 'Select' }))
   vi.useFakeTimers()
   await act(async () => { fireEvent.click(screen.getByRole('button', { name: /Next/ })) })
   await act(async () => { await vi.advanceTimersByTimeAsync(2500) })
   expect(screen.getByText('updated.png')).toBeInTheDocument()
+  expect(screen.getByText('Download 1 File')).toBeInTheDocument()
+  expect(screen.getByRole('button', { name: 'Select' })).toBeInTheDocument()
   await act(async () => { await vi.advanceTimersByTimeAsync(5000) })
   expect(fetchMock.mock.calls.map(([path]) => path)).toEqual([first, second, second])
 })
@@ -119,4 +132,44 @@ it.each(['convert', 'compress'])('cancels a running %s job and offers retry', as
   expect(screen.queryByTitle('Cancel')).toBeNull()
   const route = mode === 'compress' ? 'compression-jobs' : 'jobs'
   expect(apiJson).toHaveBeenCalledWith(`/api/${route}/active/cancel`, { method: 'POST' })
+})
+
+it('downloads all 145 outputs as a single ZIP without fetching the other seven pages', async () => {
+  const ids = Array.from({ length: 145 }, (_, i) => String(i))
+  fetchMock.mockResolvedValueOnce(response([entry('queued', 'queued')], 1, 8, true, ids.length))
+    .mockResolvedValueOnce(Response.json(ids))
+    .mockResolvedValueOnce(new Response('zip'))
+  show()
+  fireEvent.click(await screen.findByText('Select all completed (145)'))
+  fireEvent.click(await screen.findByText('Download 145 Files'))
+  await screen.findByText('Download 145 Files')
+  expect(fetchMock.mock.calls.map(([path]) => path)).toEqual([first, '/api/history/convert/output-ids', '/api/files/batch'])
+  expect(JSON.parse(String(fetchMock.mock.calls[2][1]?.body))).toEqual({ file_ids: ids })
+  expect(downloadBlob).toHaveBeenCalledOnce()
+  fireEvent.click(screen.getByText('Deselect all'))
+  expect(screen.queryByText('Download 145 Files')).toBeNull()
+})
+
+it('deletes across compression pages and retains only failed selections for retry', async () => {
+  fetchMock.mockResolvedValueOnce(response([]))
+    .mockResolvedValueOnce(response([entry('first')]))
+    .mockResolvedValueOnce(response([entry('last')], 2))
+    .mockResolvedValueOnce(new Response(null, { status: 500 }))
+    .mockResolvedValueOnce(Response.json({}))
+    .mockResolvedValueOnce(response([], 2, 1, false, 1))
+    .mockResolvedValueOnce(response([entry('first')], 1, 1, false, 1))
+  show()
+  fireEvent.click(await screen.findByRole('tab', { name: 'Compressions' }))
+  await screen.findByText('first.png')
+  fireEvent.click(screen.getByRole('button', { name: 'Select' }))
+  fireEvent.click(screen.getByRole('button', { name: /Next/ }))
+  await screen.findByText('last.png')
+  fireEvent.click(screen.getByRole('button', { name: 'Select' }))
+  fireEvent.click(screen.getByText('Delete 2 Files'))
+  await screen.findByText('first.png')
+  expect(fetchMock).toHaveBeenCalledWith('/api/compressions/first', { method: 'DELETE' })
+  expect(fetchMock).toHaveBeenCalledWith('/api/compressions/last', { method: 'DELETE' })
+  expect(screen.getByText('Delete failed')).toBeInTheDocument()
+  expect(screen.getByText('Delete 1 File')).toBeInTheDocument()
+  expect(screen.getByRole('button', { name: 'Deselect' })).toBeInTheDocument()
 })

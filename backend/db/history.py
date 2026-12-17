@@ -7,21 +7,36 @@ from db import (
 )
 
 
+def _completed_from(
+    outputs: ConversionDB | CompressionDB,
+    relations: ConversionRelationsDB | CompressionRelationsDB,
+) -> str:
+    output_key = "compressed_file_id" if isinstance(outputs, CompressionDB) else "converted_file_id"
+    return f"""
+        FROM {relations.TABLE_NAME} r
+        JOIN {outputs.TABLE_NAME} o ON o.id = r.{output_key} AND o.user_id = r.user_id
+        WHERE r.user_id = :owner
+    """
+
+
+def list_output_ids(
+    outputs: ConversionDB | CompressionDB,
+    relations: ConversionRelationsDB | CompressionRelationsDB,
+    user_id: str,
+) -> list[str]:
+    query = f"SELECT o.id {_completed_from(outputs, relations)}"  # nosec B608
+    with outputs.conn as conn:
+        return [row[0] for row in conn.execute(query, {"owner": user_id})]
+
+
 def list_history(
     jobs: ConversionJobDB | CompressionJobDB,
     outputs: ConversionDB | CompressionDB,
     relations: ConversionRelationsDB | CompressionRelationsDB,
     user_id: str, page: int, limit: int, sort: str, order: str,
-) -> tuple[list[dict], int, bool]:
+) -> tuple[list[dict], int, int, bool]:
     compress = isinstance(outputs, CompressionDB)
-    output_key = "compressed_file_id" if compress else "converted_file_id"
-    # Identifiers come from validated DB instances. Sort expressions and direction
-    # are selected locally; user IDs, limit, and offset are bound parameters.
-    completed = f"""
-        FROM {relations.TABLE_NAME} r
-        JOIN {outputs.TABLE_NAME} o ON o.id = r.{output_key} AND o.user_id = r.user_id
-        WHERE r.user_id = :owner
-    """
+    completed = _completed_from(outputs, relations)
     unfinished = f"FROM {jobs.TABLE_NAME} WHERE user_id = :owner AND status != 'completed'"
     sort_column = {
         "date": "created_at",
@@ -62,13 +77,13 @@ def list_history(
         cursor.row_factory = sqlite3.Row
         params = {"owner": user_id}
         counts = cursor.execute(f"""
-            SELECT COUNT(*) + (SELECT COUNT(*) {completed}) AS total,
+            SELECT COUNT(*) AS unfinished, (SELECT COUNT(*) {completed}) AS completed,
                    MAX(status IN ('queued', 'running')) AS active
             {unfinished}
         """, params).fetchone()
-        total = counts["total"]
+        total = counts["unfinished"] + counts["completed"]
         offset = (page - 1) * limit
         rows = []
         if offset < total:
             rows = [dict(row) for row in cursor.execute(query, {**params, "limit": limit, "offset": offset})]
-        return rows, total, bool(counts["active"])
+        return rows, total, counts["completed"], bool(counts["active"])

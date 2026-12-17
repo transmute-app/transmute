@@ -146,6 +146,7 @@ class HistoryEntry(BaseModel):
 class HistoryPage(BaseModel):
     entries: list[HistoryEntry]
     pagination: PaginationInfo
+    completed_count: int = Field(description="Number of selectable outputs across all pages")
     has_active_jobs: bool = Field(description="Whether this tab has queued or running jobs on any page")
 
 
