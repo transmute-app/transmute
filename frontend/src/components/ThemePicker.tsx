@@ -71,7 +71,7 @@ export default function ThemePicker({ label, description, options, value, onChan
           type="button"
           aria-expanded={open}
           onClick={() => setOpen(prev => !prev)}
-          className="flex w-full items-center gap-2 bg-surface-dark text-text border border-surface-light rounded-lg py-2 px-4 text-sm focus:outline-none focus-visible:ring-2 focus-visible:ring-primary"
+          className="flex w-full items-center gap-2 bg-surface-dark text-text border border-surface-light rounded-lg py-2 px-4 text-sm focus:outline-hidden focus-visible:ring-2 focus-visible:ring-primary"
         >
           <span className="sr-only">{label}</span>
           <ThemeSwatch colors={selected?.colors ?? []} />

@@ -1,139 +1,151 @@
-@tailwind base;
-@tailwind components;
-@tailwind utilities;
+@import "tailwindcss" source(none);
+@source "../index.html";
+@source "./**/*.{js,ts,jsx,tsx}";
 
-/*
-  Theme CSS variables — space-separated RGB channels so Tailwind opacity
-  modifiers like bg-primary/20 work: rgb(var(--color-primary) / 0.2)
-*/
+@theme {
+  --animate-shimmer: shimmer 1.4s linear infinite;
+
+  @keyframes shimmer {
+    from { background-position: 200% 0; }
+    to { background-position: -200% 0; }
+  }
+}
 
 /* ── rubedo ── red flame on dark navy (default) */
-[data-theme="rubedo"], :root {
-  --color-primary:       239 68  68;   /* #ef4444 */
-  --color-primary-light: 248 113 113;  /* #f87171 */
-  --color-primary-dark:  220 38  38;   /* #dc2626 */
-  --color-accent:        245 158 11;   /* #f59e0b */
-  --color-success:       22  163 74;   /* #16a34a */
-  --color-success-light: 34  197 94;   /* #22c55e */
-  --color-success-dark:  21  128 61;   /* #15803d */
-  --color-surface-dark:  15  23  42;   /* #0f172a */
-  --color-surface-light: 30  41  59;   /* #1e293b */
-  --color-text:          248 250 252;  /* #f8fafc */
-  --color-text-muted:    148 163 184;  /* #94a3b8 */
+@theme static {
+  --color-primary:       #ef4444;
+  --color-primary-light: #f87171;
+  --color-primary-dark:  #dc2626;
+  --color-accent:        #f59e0b;
+  --color-success:       #16a34a;
+  --color-success-light: #22c55e;
+  --color-success-dark:  #15803d;
+  --color-surface-dark:  #0f172a;
+  --color-surface-light: #1e293b;
+  --color-text:          #f8fafc;
+  --color-text-muted:    #94a3b8;
 }
 
 /* ── citrinitas ── gold on deep violet */
 [data-theme="citrinitas"] {
-  --color-primary:       251 191 36;   /* #fbbf24 */
-  --color-primary-light: 252 211 77;   /* #fcd34d */
-  --color-primary-dark:  217 119 6;    /* #d97706 */
-  --color-accent:        245 158 11;   /* #f59e0b */
-  --color-success:       22  163 74;   /* #16a34a */
-  --color-success-light: 34  197 94;   /* #22c55e */
-  --color-success-dark:  21  128 61;   /* #15803d */
-  --color-surface-dark:  10  7   22;   /* #0a0716 */
-  --color-surface-light: 20  13  45;   /* #140d2d */
-  --color-text:          248 250 252;  /* #f8fafc */
-  --color-text-muted:    196 181 253;  /* #c4b5fd */
+  --color-primary:       #fbbf24;
+  --color-primary-light: #fcd34d;
+  --color-primary-dark:  #d97706;
+  --color-accent:        #f59e0b;
+  --color-success:       #16a34a;
+  --color-success-light: #22c55e;
+  --color-success-dark:  #15803d;
+  --color-surface-dark:  #0a0716;
+  --color-surface-light: #140d2d;
+  --color-text:          #f8fafc;
+  --color-text-muted:    #c4b5fd;
 }
 
 /* ── viriditas ── green on near-black */
 [data-theme="viriditas"] {
-  --color-primary:       34  197 94;   /* #22c55e */
-  --color-primary-light: 74  222 128;  /* #4ade80 */
-  --color-primary-dark:  22  163 74;   /* #16a34a */
-  --color-accent:        132 204 22;   /* #84cc16 */
-  --color-success:       14  165 233;  /* #0ea5e9 */
-  --color-success-light: 56  189 248;  /* #38bdf8 */
-  --color-success-dark:  2   132 199;  /* #0284c7 */
-  --color-surface-dark:  3   7   18;   /* #030712 */
-  --color-surface-light: 5   46  22;   /* #052e16 */
-  --color-text:          240 253 244;  /* #f0fdf4 */
-  --color-text-muted:    134 239 172;  /* #86efac */
+  --color-primary:       #22c55e;
+  --color-primary-light: #4ade80;
+  --color-primary-dark:  #16a34a;
+  --color-accent:        #84cc16;
+  --color-success:       #0ea5e9;
+  --color-success-light: #38bdf8;
+  --color-success-dark:  #0284c7;
+  --color-surface-dark:  #030712;
+  --color-surface-light: #052e16;
+  --color-text:          #f0fdf4;
+  --color-text-muted:    #86efac;
 }
 
 /* ── nigredo ── soft purple on pure black */
 [data-theme="nigredo"] {
-  --color-primary:       167 139 250;  /* #a78bfa */
-  --color-primary-light: 196 181 253;  /* #c4b5fd */
-  --color-primary-dark:  124 58  237;  /* #7c3aed */
-  --color-accent:        232 121 249;  /* #e879f9 */
-  --color-success:       14  165 233;  /* #0ea5e9 */
-  --color-success-light: 56  189 248;  /* #38bdf8 */
-  --color-success-dark:  2   132 199;  /* #0284c7 */
-  --color-surface-dark:  0   0   0;    /* #000000 */
-  --color-surface-light: 13  13  26;   /* #0d0d1a */
-  --color-text:          248 250 252;  /* #f8fafc */
-  --color-text-muted:    148 163 184;  /* #94a3b8 */
+  --color-primary:       #a78bfa;
+  --color-primary-light: #c4b5fd;
+  --color-primary-dark:  #7c3aed;
+  --color-accent:        #e879f9;
+  --color-success:       #0ea5e9;
+  --color-success-light: #38bdf8;
+  --color-success-dark:  #0284c7;
+  --color-surface-dark:  #000000;
+  --color-surface-light: #0d0d1a;
+  --color-text:          #f8fafc;
+  --color-text-muted:    #94a3b8;
 }
 
 /* ── albedo ── slate on white (light mode) */
 [data-theme="albedo"] {
-  --color-primary:       71  85  105;  /* #475569 */
-  --color-primary-light: 100 116 139;  /* #64748b */
-  --color-primary-dark:  51  65  85;   /* #334155 */
-  --color-accent:        14  165 233;  /* #0ea5e9 */
-  --color-success:       22  163 74;   /* #16a34a */
-  --color-success-light: 34  197 94;   /* #22c55e */
-  --color-success-dark:  21  128 61;   /* #15803d */
-  --color-surface-dark:  226 232 240;  /* #e2e8f0 */
-  --color-surface-light: 248 250 252;  /* #f8fafc */
-  --color-text:          15  23  42;   /* #0f172a */
-  --color-text-muted:    71  85  105;  /* #475569 */
+  --color-primary:       #475569;
+  --color-primary-light: #64748b;
+  --color-primary-dark:  #334155;
+  --color-accent:        #0ea5e9;
+  --color-success:       #16a34a;
+  --color-success-light: #22c55e;
+  --color-success-dark:  #15803d;
+  --color-surface-dark:  #e2e8f0;
+  --color-surface-light: #f8fafc;
+  --color-text:          #0f172a;
+  --color-text-muted:    #475569;
 }
 
 /* ── caelum ── sky blue on cool white (light mode) */
 [data-theme="caelum"] {
-  --color-primary:       2   132 199;  /* #0284c7 */
-  --color-primary-light: 56  189 248;  /* #38bdf8 */
-  --color-primary-dark:  3   105 161;  /* #0369a1 */
-  --color-accent:        124 58  237;  /* #7c3aed */
-  --color-success:       22  163 74;   /* #16a34a */
-  --color-success-light: 34  197 94;   /* #22c55e */
-  --color-success-dark:  21  128 61;   /* #15803d */
-  --color-surface-dark:  224 242 254;  /* #e0f2fe */
-  --color-surface-light: 240 249 255;  /* #f0f9ff */
-  --color-text:          12  26  46;   /* #0c1a2e */
-  --color-text-muted:    71  85  105;  /* #475569 */
+  --color-primary:       #0284c7;
+  --color-primary-light: #38bdf8;
+  --color-primary-dark:  #0369a1;
+  --color-accent:        #7c3aed;
+  --color-success:       #16a34a;
+  --color-success-light: #22c55e;
+  --color-success-dark:  #15803d;
+  --color-surface-dark:  #e0f2fe;
+  --color-surface-light: #f0f9ff;
+  --color-text:          #0c1a2e;
+  --color-text-muted:    #475569;
 }
 
 /* ── aurora ── burnt orange on warm cream (light mode) */
 [data-theme="aurora"] {
-  --color-primary:       234 88  12;   /* #ea580c */
-  --color-primary-light: 251 146 60;   /* #fb923c */
-  --color-primary-dark:  154 52  18;   /* #9a3412 */
-  --color-accent:        219 39  119;  /* #db2777 */
-  --color-success:       22  163 74;   /* #16a34a */
-  --color-success-light: 34  197 94;   /* #22c55e */
-  --color-success-dark:  21  128 61;   /* #15803d */
-  --color-surface-dark:  253 224 195;  /* #fde0c3 */
-  --color-surface-light: 255 251 240;  /* #fffbf0 */
-  --color-text:          28  25  23;   /* #1c1917 */
-  --color-text-muted:    120 113 108;  /* #78716c */
+  --color-primary:       #ea580c;
+  --color-primary-light: #fb923c;
+  --color-primary-dark:  #9a3412;
+  --color-accent:        #db2777;
+  --color-success:       #16a34a;
+  --color-success-light: #22c55e;
+  --color-success-dark:  #15803d;
+  --color-surface-dark:  #fde0c3;
+  --color-surface-light: #fffbf0;
+  --color-text:          #1c1917;
+  --color-text-muted:    #78716c;
 }
 
 /* ── argentum ── silver violet on porcelain white (light mode) */
 [data-theme="argentum"] {
-  --color-primary:       139 122 168;  /* #8b7aa8 */
-  --color-primary-light: 181 166 208;  /* #b5a6d0 */
-  --color-primary-dark:  103 88  128;  /* #675880 */
-  --color-accent:        15  118 110;  /* #0f766e */
-  --color-success:       22  163 74;   /* #16a34a */
-  --color-success-light: 34  197 94;   /* #22c55e */
-  --color-success-dark:  21  128 61;   /* #15803d */
-  --color-surface-dark:  236 232 243;  /* #ece8f3 */
-  --color-surface-light: 250 247 255;  /* #faf7ff */
-  --color-text:          41  37  52;   /* #292534 */
-  --color-text-muted:    108 101 124;  /* #6c657c */
+  --color-primary:       #8b7aa8;
+  --color-primary-light: #b5a6d0;
+  --color-primary-dark:  #675880;
+  --color-accent:        #0f766e;
+  --color-success:       #16a34a;
+  --color-success-light: #22c55e;
+  --color-success-dark:  #15803d;
+  --color-surface-dark:  #ece8f3;
+  --color-surface-light: #faf7ff;
+  --color-text:          #292534;
+  --color-text-muted:    #6c657c;
 }
 
 @layer base {
+  :where(button:enabled, [role="button"]:not(:disabled)) {
+    cursor: pointer;
+  }
+
+  input::placeholder, textarea::placeholder {
+    color: var(--color-gray-400);
+  }
+
   html, body {
-    background-color: rgb(var(--color-surface-dark));
+    background-color: var(--color-surface-dark);
   }
 
   :where(button, a, select):focus-visible {
-    outline: 2px solid rgb(var(--color-primary));
+    outline: 2px solid var(--color-primary);
     outline-offset: 2px;
   }
 
@@ -145,9 +157,15 @@
   }
 }
 
+.auth-background {
+  background-image:
+    radial-gradient(circle at top, color-mix(in srgb, var(--color-primary) 35%, transparent), transparent 38%),
+    linear-gradient(135deg, var(--color-surface-dark), var(--color-surface-light) 55%, var(--color-surface-dark));
+}
+
 /* Use the darker accent for text on the built-in light surfaces. */
 :is([data-theme="albedo"], [data-theme="caelum"], [data-theme="aurora"], [data-theme="argentum"]) .text-primary-light {
-  color: rgb(var(--color-primary-dark));
+  color: var(--color-primary-dark);
 }
 
 .text-on-primary {
@@ -155,13 +173,13 @@
 }
 
 :is([data-theme="citrinitas"], [data-theme="viriditas"], [data-theme="nigredo"]) .text-on-primary {
-  color: rgb(var(--color-surface-dark));
+  color: var(--color-surface-dark);
 }
 
 /* Thin scrollbar for custom dropdowns */
 .scrollbar-thin {
   scrollbar-width: thin;
-  scrollbar-color: rgb(var(--color-text-muted) / 0.3) transparent;
+  scrollbar-color: color-mix(in srgb, var(--color-text-muted) 30%, transparent) transparent;
 }
 .scrollbar-thin::-webkit-scrollbar {
   width: 4px;
@@ -170,7 +188,7 @@
   background: transparent;
 }
 .scrollbar-thin::-webkit-scrollbar-thumb {
-  background: rgb(var(--color-text-muted) / 0.3);
+  background: color-mix(in srgb, var(--color-text-muted) 30%, transparent);
   border-radius: 2px;
 }
 

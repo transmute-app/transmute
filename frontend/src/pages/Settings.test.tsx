@@ -115,6 +115,10 @@ it('previews and saves independent themes, then restores the manual choice', asy
   }
   changeScheme(true)
   expect(root.dataset.theme).toBe('ocean')
+  // Tailwind 4 uses these variables directly as colors, including in color-mix().
+  const colors = getComputedStyle(root)
+  expect(colors.getPropertyValue('--color-primary')).toBe('rgb(51 153 255)')
+  expect(colors.getPropertyValue('--color-surface-dark')).toBe('rgb(17 34 51)')
   expect(JSON.parse(localStorage.getItem(THEME_STORAGE_KEY)!)).toEqual(prefs)
   fireEvent.click(toggle)
   changeScheme(false)

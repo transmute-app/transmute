@@ -56,7 +56,7 @@ function Auth() {
   // While config is loading or auto-launch redirect is pending, show nothing
   const autoLaunching = oidcConfig?.auto_launch && oidcConfig.enabled && !requiresSetup && !suppressAutoLaunch && !showLocalLogin
   if (oidcConfig === null || autoLaunching) {
-    return <div className="min-h-screen bg-[radial-gradient(circle_at_top,_rgba(var(--color-primary),0.35),_transparent_38%),linear-gradient(135deg,_rgb(var(--color-surface-dark)),_rgb(var(--color-surface-light))_55%,_rgb(var(--color-surface-dark)))]" />
+    return <div className="min-h-screen auth-background" />
   }
 
   // When OIDC is enabled and not in setup mode, default to showing the OIDC-primary view
@@ -95,12 +95,12 @@ function Auth() {
   }
 
   return (
-    <div className="min-h-screen bg-[radial-gradient(circle_at_top,_rgba(var(--color-primary),0.35),_transparent_38%),linear-gradient(135deg,_rgb(var(--color-surface-dark)),_rgb(var(--color-surface-light))_55%,_rgb(var(--color-surface-dark)))] px-6 py-10 text-text">
+    <div className="min-h-screen auth-background px-6 py-10 text-text">
       <div className="mx-auto flex min-h-[calc(100vh-5rem)] max-w-xl items-center justify-center">
         <section className="w-full">
           {oidcPrimary ? (
             /* ── OIDC-primary view ── */
-            <div className="w-full rounded-[2rem] border border-white/10 bg-surface-dark/80 p-8 shadow-2xl backdrop-blur">
+            <div className="w-full rounded-[2rem] border border-white/10 bg-surface-dark/80 p-8 shadow-2xl backdrop-blur-sm">
               <div className="mb-8 flex items-center gap-3">
                 <div className="flex h-12 w-12 items-center justify-center rounded-2xl bg-primary/20 text-primary-light">
                   <FaKey size={20} />
@@ -155,7 +155,7 @@ function Auth() {
             </div>
           ) : (
             /* ── Local login / bootstrap form ── */
-            <form onSubmit={handleSubmit} className="w-full rounded-[2rem] border border-white/10 bg-surface-dark/80 p-8 shadow-2xl backdrop-blur">
+            <form onSubmit={handleSubmit} className="w-full rounded-[2rem] border border-white/10 bg-surface-dark/80 p-8 shadow-2xl backdrop-blur-sm">
               <div className="mb-8 flex items-center gap-3">
                 <div className="flex h-12 w-12 items-center justify-center rounded-2xl bg-primary/20 text-primary-light">
                   {requiresSetup ? <FaUserPlus size={20} /> : <FaKey size={20} />}
@@ -176,7 +176,7 @@ function Auth() {
                     value={username}
                     onChange={event => setUsername(event.target.value)}
                     autoComplete="username"
-                    className="w-full rounded-xl border border-white/10 bg-surface-light/70 px-4 py-3 text-text outline-none transition focus:border-primary/60 focus:ring-2 focus:ring-primary/20"
+                    className="w-full rounded-xl border border-white/10 bg-surface-light/70 px-4 py-3 text-text outline-hidden transition focus:border-primary/60 focus:ring-2 focus:ring-primary/20"
                     placeholder="operator"
                     required
                   />
@@ -190,7 +190,7 @@ function Auth() {
                         value={fullName}
                         onChange={event => setFullName(event.target.value)}
                         autoComplete="name"
-                        className="w-full rounded-xl border border-white/10 bg-surface-light/70 px-4 py-3 text-text outline-none transition focus:border-primary/60 focus:ring-2 focus:ring-primary/20"
+                        className="w-full rounded-xl border border-white/10 bg-surface-light/70 px-4 py-3 text-text outline-hidden transition focus:border-primary/60 focus:ring-2 focus:ring-primary/20"
                         placeholder="Alex Operator"
                       />
                     </label>
@@ -200,7 +200,7 @@ function Auth() {
                         value={email}
                         onChange={event => setEmail(event.target.value)}
                         autoComplete="email"
-                        className="w-full rounded-xl border border-white/10 bg-surface-light/70 px-4 py-3 text-text outline-none transition focus:border-primary/60 focus:ring-2 focus:ring-primary/20"
+                        className="w-full rounded-xl border border-white/10 bg-surface-light/70 px-4 py-3 text-text outline-hidden transition focus:border-primary/60 focus:ring-2 focus:ring-primary/20"
                         placeholder="alex@example.com"
                         type="email"
                       />
@@ -217,8 +217,8 @@ function Auth() {
                     value={password}
                     onChange={event => setPassword(event.target.value)}
                     autoComplete={requiresSetup ? 'new-password' : 'current-password'}
-                    inputClassName="rounded-xl border border-white/10 bg-surface-light/70 px-4 py-3 text-text outline-none transition focus:border-primary/60 focus:ring-2 focus:ring-primary/20"
-                    toggleButtonClassName="rounded-xl border border-white/10 bg-surface-light/70 px-4 text-text-muted transition hover:text-text focus:outline-none focus:ring-2 focus:ring-primary/20"
+                    inputClassName="rounded-xl border border-white/10 bg-surface-light/70 px-4 py-3 text-text outline-hidden transition focus:border-primary/60 focus:ring-2 focus:ring-primary/20"
+                    toggleButtonClassName="rounded-xl border border-white/10 bg-surface-light/70 px-4 text-text-muted transition hover:text-text focus:outline-hidden focus:ring-2 focus:ring-primary/20"
                     placeholder="••••••••"
                     required
                     minLength={requiresSetup ? 8 : undefined}

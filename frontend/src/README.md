@@ -11,7 +11,7 @@ This folder contains the React application source for the frontend.
 
 - `main.tsx`: Vite entrypoint that mounts the React app.
 - `App.tsx`: app shell, route guards, route definitions, and shared layout wiring.
-- `AuthContext.tsx`: authentication state and bootstrap-aware session handling.
+- `AuthContext.ts` and `AuthProvider.tsx`: authentication state and bootstrap-aware session handling.
 - `ThemeContext.tsx`: theme and UI preference state shared across the app.
 - `index.css`: global styles and theme tokens.
 - `components/`: shared presentational and reusable UI building blocks.

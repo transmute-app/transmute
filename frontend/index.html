@@ -46,11 +46,8 @@
               var decls = TOKENS.map(function (tok) {
                 var cssVar = '--color-' + tok.replace(/_/g, '-');
                 var hex = theme.colors && theme.colors[tok];
-                return '  ' + cssVar + ': ' + hexToRgb(hex) + ';';
+                return '  ' + cssVar + ': rgb(' + hexToRgb(hex) + ');';
               }).join('\n');
-              // Use :root[data-theme="…"] (specificity 0,2,0) so the
-              // rule beats the bundled :root fallback (specificity 0,1,0)
-              // regardless of stylesheet load order.
               return ':root[data-theme="' + safeKey + '"] {\n' + decls + '\n}';
             }).join('\n\n');
             var style = document.createElement('style');

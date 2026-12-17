@@ -570,7 +570,7 @@ function Settings() {
 
   if (!loaded) {
     return (
-      <div className="min-h-full bg-gradient-to-br from-surface-dark to-surface-light p-8 flex items-start justify-start">
+      <div className="min-h-full bg-linear-to-br/srgb from-surface-dark to-surface-light p-8 flex items-start justify-start">
         <div className="max-w-4xl mx-auto w-full pt-8">
           <p className="text-text-muted text-sm">{t('settings.loadingSettings')}</p>
         </div>
@@ -579,7 +579,7 @@ function Settings() {
   }
 
   return (
-    <div className="min-h-full bg-gradient-to-br from-surface-dark to-surface-light p-8">
+    <div className="min-h-full bg-linear-to-br/srgb from-surface-dark to-surface-light p-8">
       <div className="max-w-4xl mx-auto">
         <div className="flex justify-between items-center mb-6 min-h-[4rem]">
           <h1 className="text-3xl font-bold text-primary">{t('settings.title')}</h1>
@@ -610,7 +610,7 @@ function Settings() {
                     themePreferences.follow_system_theme ? 'bg-primary' : 'bg-surface-dark ring-1 ring-inset ring-text-muted/50'
                   }`}
                 >
-                  <span className={`absolute top-0.5 left-0.5 w-5 h-5 bg-white rounded-full shadow transition-transform duration-200 ${themePreferences.follow_system_theme ? 'translate-x-6' : ''}`} />
+                  <span className={`absolute top-0.5 left-0.5 w-5 h-5 bg-white rounded-full shadow-sm transition-transform duration-200 ${themePreferences.follow_system_theme ? 'translate-x-6' : ''}`} />
                 </button>
               </div>
               {themePreferences.follow_system_theme ? (
@@ -647,7 +647,7 @@ function Settings() {
                   <div className="relative sm:w-[200px] sm:shrink-0" ref={languageRef}>
                     <button
                       onClick={() => setLanguageOpen(open => !open)}
-                      className="flex items-center gap-2 bg-surface-dark text-text border border-surface-light rounded-lg py-2 px-4 text-sm focus:outline-none focus:ring-2 focus:ring-primary/50 transition duration-200 w-full"
+                      className="flex items-center gap-2 bg-surface-dark text-text border border-surface-light rounded-lg py-2 px-4 text-sm focus:outline-hidden focus:ring-2 focus:ring-primary/50 transition duration-200 w-full"
                     >
                       <span className="flex-1 text-left">
                         {selectedLanguage === BROWSER_DEFAULT_LANGUAGE
@@ -719,7 +719,7 @@ function Settings() {
                     value={dateTimeFormat}
                     onChange={e => setDateTimeFormat(e.target.value)}
                     placeholder={t('settings.dateTimeDisplayFormatPlaceholder')}
-                    className="w-full rounded-lg border border-surface-dark bg-surface-dark px-4 py-2.5 text-sm text-text outline-none transition duration-200 focus:border-primary focus:ring-2 focus:ring-primary/30 lg:max-w-md"
+                    className="w-full rounded-lg border border-surface-dark bg-surface-dark px-4 py-2.5 text-sm text-text outline-hidden transition duration-200 focus:border-primary focus:ring-2 focus:ring-primary/30 lg:max-w-md"
                   />
                   <div className="text-sm text-text-muted">
                     <span className="font-medium text-text">{t('settings.dateTimeDisplayFormatPreview')}:</span>{' '}
@@ -799,7 +799,7 @@ function Settings() {
                           onChange={e => setNewThemeName(e.target.value)}
                           placeholder={t('settings.themeNamePlaceholder')}
                           maxLength={64}
-                          className="w-full bg-surface-light text-text border border-surface-light rounded-lg py-2 px-3 text-sm focus:outline-none focus:ring-2 focus:ring-primary/50"
+                          className="w-full bg-surface-light text-text border border-surface-light rounded-lg py-2 px-3 text-sm focus:outline-hidden focus:ring-2 focus:ring-primary/50"
                         />
                       </div>
 
@@ -870,10 +870,10 @@ function Settings() {
                 </div>
                 <button
                   onClick={() => setAutoDownload(v => !v)}
-                  className={`relative w-12 h-6 rounded-full transition-colors duration-200 focus:outline-none ${autoDownload ? 'bg-primary' : 'bg-surface-dark border border-surface-light'}`}
+                  className={`relative w-12 h-6 rounded-full transition-colors duration-200 focus:outline-hidden ${autoDownload ? 'bg-primary' : 'bg-surface-dark border border-surface-light'}`}
                 >
                   <span
-                    className={`absolute top-0.5 left-0.5 w-5 h-5 bg-white rounded-full shadow transition-transform duration-200 ${autoDownload ? 'translate-x-6' : 'translate-x-0'}`}
+                    className={`absolute top-0.5 left-0.5 w-5 h-5 bg-white rounded-full shadow-sm transition-transform duration-200 ${autoDownload ? 'translate-x-6' : 'translate-x-0'}`}
                   />
                 </button>
               </div>
@@ -885,10 +885,10 @@ function Settings() {
                 </div>
                 <button
                   onClick={() => setSaveOriginals(v => !v)}
-                  className={`relative w-12 h-6 rounded-full transition-colors duration-200 focus:outline-none ${saveOriginals ? 'bg-primary' : 'bg-surface-dark border border-surface-light'}`}
+                  className={`relative w-12 h-6 rounded-full transition-colors duration-200 focus:outline-hidden ${saveOriginals ? 'bg-primary' : 'bg-surface-dark border border-surface-light'}`}
                 >
                   <span
-                    className={`absolute top-0.5 left-0.5 w-5 h-5 bg-white rounded-full shadow transition-transform duration-200 ${saveOriginals ? 'translate-x-6' : 'translate-x-0'}`}
+                    className={`absolute top-0.5 left-0.5 w-5 h-5 bg-white rounded-full shadow-sm transition-transform duration-200 ${saveOriginals ? 'translate-x-6' : 'translate-x-0'}`}
                   />
                 </button>
               </div>
@@ -902,10 +902,10 @@ function Settings() {
                 <button
                   onClick={() => setCleanupEnabled(v => !v)}
                   disabled={!isAdmin}
-                  className={`relative w-12 h-6 rounded-full transition-colors duration-200 focus:outline-none ${cleanupEnabled ? 'bg-primary' : 'bg-surface-dark border border-surface-light'} ${!isAdmin ? 'opacity-50 cursor-not-allowed' : ''}`}
+                  className={`relative w-12 h-6 rounded-full transition-colors duration-200 focus:outline-hidden ${cleanupEnabled ? 'bg-primary' : 'bg-surface-dark border border-surface-light'} ${!isAdmin ? 'opacity-50 cursor-not-allowed' : ''}`}
                 >
                   <span
-                    className={`absolute top-0.5 left-0.5 w-5 h-5 bg-white rounded-full shadow transition-transform duration-200 ${cleanupEnabled ? 'translate-x-6' : 'translate-x-0'}`}
+                    className={`absolute top-0.5 left-0.5 w-5 h-5 bg-white rounded-full shadow-sm transition-transform duration-200 ${cleanupEnabled ? 'translate-x-6' : 'translate-x-0'}`}
                   />
                 </button>
               </div>
@@ -931,7 +931,7 @@ function Settings() {
                       value={cleanupTtl}
                       disabled={!isAdmin}
                       onChange={e => setCleanupTtl(Math.max(1, parseInt(e.target.value) || 1))}
-                      className="w-16 bg-transparent text-text text-sm text-center py-2 focus:outline-none [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none"
+                      className="w-16 bg-transparent text-text text-sm text-center py-2 focus:outline-hidden [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none"
                     />
                     <button
                       onClick={() => setCleanupTtl(v => Math.min(10080, v + 1))}

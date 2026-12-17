@@ -88,7 +88,7 @@ export default function TgsPreview({ url, filename }: { url: string; filename: s
         className="aspect-square rounded-lg overflow-hidden bg-surface-dark"
         style={{
           width: 'min(512px, 90vw - 3.25rem, 90vh - 8rem)',
-          backgroundImage: 'conic-gradient(rgb(var(--color-text) / 0.09) 25%, transparent 0 50%, rgb(var(--color-text) / 0.09) 0 75%, transparent 0)',
+          backgroundImage: 'conic-gradient(color-mix(in srgb, var(--color-text) 9%, transparent) 25%, transparent 0 50%, color-mix(in srgb, var(--color-text) 9%, transparent) 0 75%, transparent 0)',
           backgroundSize: '24px 24px',
         }}
       />

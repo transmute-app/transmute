@@ -28,19 +28,19 @@ function formatBytes(bytes: number): string {
 function Stats() {
   const [stats, setStats] = useState<StatsData | null>(null)
   const [loading, setLoading] = useState(true)
-  const [error, setError] = useState<string | null>(null)
+  const [error, setError] = useState<Error | null>(null)
   const { t } = useTranslation()
 
   useEffect(() => {
     apiJson<StatsData>('/api/stats')
       .then(setStats)
-      .catch(err => setError(err instanceof Error ? err.message : t('stats.loadFailed')))
+      .catch(err => setError(err instanceof Error ? err : new Error()))
       .finally(() => setLoading(false))
   }, [])
 
   if (loading) {
     return (
-      <div className="flex min-h-full items-center justify-center bg-gradient-to-br from-surface-dark to-surface-light text-text-muted">
+      <div className="flex min-h-full items-center justify-center bg-linear-to-br/srgb from-surface-dark to-surface-light text-text-muted">
         <p className="text-sm uppercase tracking-[0.2em]">{t('stats.loadingStats')}</p>
       </div>
     )
@@ -48,8 +48,8 @@ function Stats() {
 
   if (error || !stats) {
     return (
-      <div className="flex min-h-full items-center justify-center bg-gradient-to-br from-surface-dark to-surface-light">
-        <p className="text-sm text-primary-light">{error ?? t('stats.noDataAvailable')}</p>
+      <div className="flex min-h-full items-center justify-center bg-linear-to-br/srgb from-surface-dark to-surface-light">
+        <p className="text-sm text-primary-light">{error ? error.message || t('stats.loadFailed') : t('stats.noDataAvailable')}</p>
       </div>
     )
   }
@@ -58,7 +58,7 @@ function Stats() {
   const sortedByStorage = [...stats.users].sort((a, b) => b.storage_bytes - a.storage_bytes)
 
   return (
-    <div className="min-h-full bg-gradient-to-br from-surface-dark to-surface-light p-8 pb-12">
+    <div className="min-h-full bg-linear-to-br/srgb from-surface-dark to-surface-light p-8 pb-12">
       <div className="max-w-4xl mx-auto">
         <div className="flex justify-between items-center mb-6 min-h-[4rem]">
           <h1 className="text-3xl font-bold text-primary">{t('stats.title')}</h1>

@@ -20,7 +20,7 @@ function collectTsxFiles(dir: string): string[] {
 }
 
 /** Files that only contain context/providers/logic — no user-facing strings */
-const NON_UI_FILES = new Set(['ThemeContext.tsx', 'AuthContext.tsx', 'main.tsx'])
+const NON_UI_FILES = new Set(['ThemeContext.tsx', 'AuthProvider.tsx', 'main.tsx'])
 
 /** UI component directories to scan */
 const UI_DIRS = [join(SRC_DIR, 'pages'), join(SRC_DIR, 'components')]
