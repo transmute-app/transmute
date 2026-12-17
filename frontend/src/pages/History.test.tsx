@@ -34,6 +34,7 @@ function show() {
 
 const fetchMock = vi.mocked(authFetch)
 const first = '/api/history/convert?page=1&limit=20&sort=date&order=desc'
+const outputIds = '/api/history/convert/output-ids'
 const second = first.replace('page=1', 'page=2')
 beforeEach(async () => { await i18n.changeLanguage('en') })
 afterEach(() => {
@@ -46,7 +47,9 @@ afterEach(() => {
 it('toggles only completed rows on each page, keeps selection on sort and resets it on tab change', async () => {
   fetchMock.mockResolvedValueOnce(response([entry('z'), entry('waiting', 'queued')]))
     .mockResolvedValueOnce(response([entry('a')], 2))
+    .mockResolvedValueOnce(Response.json(['z', 'a']))
     .mockResolvedValueOnce(response([entry('b')]))
+    .mockResolvedValueOnce(Response.json(['z', 'b']))
     .mockResolvedValueOnce(response([entry('compressed')]))
   show()
   await screen.findByText('z.png')
@@ -66,7 +69,7 @@ it('toggles only completed rows on each page, keeps selection on sort and resets
   await screen.findByText('compressed.png')
   expect(screen.queryByText('Download 1 File')).toBeNull()
   expect(fetchMock.mock.calls.map(([path]) => path)).toEqual([
-    first, second, first.replace('date&order=desc', 'filename&order=asc'),
+    first, second, outputIds, first.replace('date&order=desc', 'filename&order=asc'), outputIds,
     '/api/history/compress?page=1&limit=20&sort=filename&order=asc',
   ])
 })
@@ -104,10 +107,12 @@ it('refills the page after a deletion and returns to the last available page', a
   expect(screen.queryByRole('button', { name: /Next/ })).toBeNull()
 })
 
-it('polls only the selected page while another page has active jobs', async () => {
+it('keeps valid off-page selections while polling the selected page', async () => {
   fetchMock.mockResolvedValueOnce(response([entry('first')]))
     .mockResolvedValueOnce(response([entry('last')], 2, 2, true))
+    .mockResolvedValueOnce(Response.json(['first', 'last']))
     .mockResolvedValueOnce(response([entry('updated')], 2))
+    .mockResolvedValueOnce(Response.json(['first', 'updated']))
   show()
   await screen.findByText('first.png')
   fireEvent.click(screen.getByRole('button', { name: 'Select' }))
@@ -118,7 +123,7 @@ it('polls only the selected page while another page has active jobs', async () =
   expect(screen.getByText('Download 1 File')).toBeInTheDocument()
   expect(screen.getByRole('button', { name: 'Select' })).toBeInTheDocument()
   await act(async () => { await vi.advanceTimersByTimeAsync(5000) })
-  expect(fetchMock.mock.calls.map(([path]) => path)).toEqual([first, second, second])
+  expect(fetchMock.mock.calls.map(([path]) => path)).toEqual([first, second, outputIds, second, outputIds])
 })
 
 it.each(['convert', 'compress'])('cancels a running %s job and offers retry', async mode => {
@@ -154,6 +159,7 @@ it('deletes across compression pages and retains only failed selections for retr
   fetchMock.mockResolvedValueOnce(response([]))
     .mockResolvedValueOnce(response([entry('first')]))
     .mockResolvedValueOnce(response([entry('last')], 2))
+    .mockResolvedValueOnce(Response.json(['first', 'last']))
     .mockResolvedValueOnce(new Response(null, { status: 500 }))
     .mockResolvedValueOnce(Response.json({}))
     .mockResolvedValueOnce(response([], 2, 1, false, 1))
@@ -172,4 +178,38 @@ it('deletes across compression pages and retains only failed selections for retr
   expect(screen.getByText('Delete failed')).toBeInTheDocument()
   expect(screen.getByText('Delete 1 File')).toBeInTheDocument()
   expect(screen.getByRole('button', { name: 'Deselect' })).toBeInTheDocument()
+})
+
+it('prunes expired selections during polling even when a new output keeps the count unchanged', async () => {
+  const remaining = Array.from({ length: 21 }, (_, i) => String(i))
+  const visible = remaining.slice(0, 20).map(id => entry(id))
+  fetchMock.mockResolvedValueOnce(response(visible, 1, 2, true, 22))
+    .mockResolvedValueOnce(Response.json([...remaining, 'expired']))
+    .mockResolvedValueOnce(response(visible, 1, 2, false, 22))
+    .mockResolvedValueOnce(Response.json([...remaining, 'new']))
+    .mockResolvedValueOnce(new Response('zip'))
+  vi.useFakeTimers()
+  await act(async () => { show() })
+  await act(async () => { fireEvent.click(screen.getByText('Select all completed (22)')) })
+  expect(screen.getByText('Download 22 Files')).toBeInTheDocument()
+  await act(async () => { await vi.advanceTimersByTimeAsync(2500) })
+  await act(async () => { fireEvent.click(screen.getByText('Download 21 Files')) })
+  expect(JSON.parse(String(fetchMock.mock.lastCall?.[1]?.body))).toEqual({ file_ids: remaining })
+  expect(downloadBlob).toHaveBeenCalledOnce()
+})
+
+it('refreshes after a batch 404 so the remaining selection can be retried without polling', async () => {
+  fetchMock.mockResolvedValueOnce(response([entry('keep')], 1, 2, false, 3))
+    .mockResolvedValueOnce(Response.json(['keep', 'expired', 'off-page']))
+    .mockResolvedValueOnce(new Response(null, { status: 404 }))
+    .mockResolvedValueOnce(response([entry('keep')]))
+    .mockResolvedValueOnce(Response.json(['keep', 'off-page']))
+    .mockResolvedValueOnce(new Response('zip'))
+  show()
+  fireEvent.click(await screen.findByText('Select all completed (3)'))
+  fireEvent.click(await screen.findByText('Download 3 Files'))
+  fireEvent.click(await screen.findByText('Download 2 Files'))
+  await screen.findByText('Download 2 Files')
+  expect(JSON.parse(String(fetchMock.mock.lastCall?.[1]?.body))).toEqual({ file_ids: ['keep', 'off-page'] })
+  expect(downloadBlob).toHaveBeenCalledOnce()
 })

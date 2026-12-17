@@ -1,4 +1,4 @@
-import { lazy, Suspense, useState, useEffect } from 'react'
+import { lazy, Suspense, useState, useEffect, useEffectEvent } from 'react'
 import { useTranslation } from 'react-i18next'
 import FileTable, { type ConversionInfo, type FileTableRow, type JobStatus, type SortColumn, type SortDirection } from '../components/FileTable'
 import Pagination from '../components/Pagination'
@@ -72,6 +72,30 @@ function History() {
   const loading = !data && !loadError
   const reload = () => setRevision(value => value + 1)
 
+  const fetchOutputIds = async (signal?: AbortSignal): Promise<Set<string>> => {
+    const response = await fetch(`/api/history/${mode}/output-ids`, { signal })
+    if (!response.ok) throw new Error(t('history.fetchFailed'))
+    return new Set(await response.json())
+  }
+
+  const revalidateSelection = useEffectEvent(async (next: HistoryPage, signal: AbortSignal) => {
+    if (!selectedIds.size) return
+    const visible = new Set(completedIds(next.entries))
+    const missing = [...selectedIds].filter(id => !visible.has(id))
+    if (!missing.length) return
+
+    // Only off-page selections need a lookup. A completion can mask a deletion in the count.
+    const available = visible.size === next.completed_count ? visible : await fetchOutputIds(signal)
+    if (signal.aborted) return
+    const expired = missing.filter(id => !available.has(id))
+    if (!expired.length) return
+    setSelectedIds(prev => {
+      const updated = new Set(prev)
+      for (const id of expired) updated.delete(id)
+      return updated
+    })
+  })
+
   useEffect(() => {
     const controller = new AbortController()
     let timer: number | undefined
@@ -86,14 +110,10 @@ function History() {
           setPage(Math.max(1, next.pagination.total_pages))
           return
         }
-        // An absent ID may just be on another page. Only prune against a complete list.
-        const available = completedIds(next.entries)
-        if (available.length === next.completed_count) {
-          setSelectedIds(prev => new Set(available.filter(id => prev.has(id))))
-        }
         setResult({ url, data: next })
         setLoadError(null)
         poll = next.has_active_jobs
+        await revalidateSelection(next, controller.signal)
       } catch (err) {
         if (controller.signal.aborted) return
         setLoadError(err instanceof Error ? err.message : t('history.loadFailed'))
@@ -157,11 +177,9 @@ function History() {
     setSelectingAll(true)
     setError(null)
     try {
-      const response = await fetch(`/api/history/${mode}/output-ids`)
-      if (!response.ok) throw new Error(t('history.fetchFailed'))
-      const ids: string[] = await response.json()
-      setSelectedIds(new Set(ids))
-      if (ids.length !== data?.completed_count) reload()
+      const ids = await fetchOutputIds()
+      setSelectedIds(ids)
+      if (ids.size !== data?.completed_count) reload()
     } catch (err) {
       setError(err instanceof Error ? err.message : t('history.fetchFailed'))
     } finally {
@@ -268,6 +286,8 @@ function History() {
         })
       })
 
+      // Outputs can expire between the last refresh and the download.
+      if (response.status === 404) reload()
       if (!response.ok) throw new Error('Batch download failed')
 
       const filename = `transmute_batch_${new Date().toISOString().split('T')[0]}.zip`
