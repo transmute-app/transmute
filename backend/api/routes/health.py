@@ -1,9 +1,11 @@
 from fastapi import APIRouter, HTTPException
 from core import get_settings
 from api.schemas import AppInfo, HealthStatus, ReadinessResponse
+import logging
 import sqlite3
 import os
 
+logger = logging.getLogger(__name__)
 router = APIRouter(prefix="/health", tags=["health"])
 
 settings = get_settings()
@@ -67,8 +69,9 @@ def readiness():
         conn.execute("SELECT 1")
         conn.close()
         checks["database"] = "ok"
-    except Exception as e:
-        checks["database"] = f"error: {e}"
+    except Exception:
+        logger.exception("Database readiness check failed")
+        checks["database"] = "error"
 
     # Filesystem check
     try:
@@ -78,8 +81,9 @@ def readiness():
             f.write("ok")
         os.remove(test_path)
         checks["storage"] = "ok"
-    except Exception as e:
-        checks["storage"] = f"error: {e}"
+    except Exception:
+        logger.exception("Storage readiness check failed")
+        checks["storage"] = "error"
 
     # Determine overall status
     if all(v == "ok" for v in checks.values()):
