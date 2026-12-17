@@ -139,6 +139,18 @@ class FFmpegCompressor(CompressorInterface):
     # with "Not yet implemented in FFmpeg, patches welcome". A fixed 90 kHz
     # timescale keeps the VFR timing and fits gaps of up to ~6.6 hours.
     _mov_family_formats: set = {'mp4', 'mov', 'm4v'}
+    # Containers that support multiple audio and subtitle tracks. Without
+    # explicit ``-map`` options, FFmpeg's default stream selection picks only
+    # one stream per type and silently drops additional audio/subtitle tracks.
+    _multi_stream_video_formats: set = {
+        'mkv',
+        'mp4',
+        'mov',
+        'm4v',
+        'avi',
+        'ts',
+        'webm',
+    }
     # MPEG-family containers whose default codecs honor qscale (``-q:v``).
     _qscale_video_formats: set = {
         'flv',
@@ -349,6 +361,16 @@ class FFmpegCompressor(CompressorInterface):
             return args
 
         if fmt in self._h264_video_formats:
+            if fmt in self._multi_stream_video_formats:
+                # Map all non-attached-picture video streams, all audio tracks,
+                # and all subtitle tracks (stream-copied) so multi-track files
+                # keep every audio/subtitle stream and its language metadata.
+                args.extend([
+                    '-map', '0:V?',
+                    '-map', '0:a?',
+                    '-map', '0:s?',
+                    '-c:s', 'copy',
+                ])
             audio_bitrate = _AUDIO_BITRATE_BY_LEVEL.get(compression_level, _DEFAULT_AUDIO_BITRATE)
             # ``getattr`` keeps settings stubs without ``ffmpeg_accel`` working.
             accel_mode = getattr(get_settings(), 'ffmpeg_accel', 'none')
@@ -401,6 +423,13 @@ class FFmpegCompressor(CompressorInterface):
             return args
 
         if fmt in self._vp9_video_formats:
+            if fmt in self._multi_stream_video_formats:
+                args.extend([
+                    '-map', '0:V?',
+                    '-map', '0:a?',
+                    '-map', '0:s?',
+                    '-c:s', 'copy',
+                ])
             crf = _VP9_CRF_BY_LEVEL.get(compression_level, _DEFAULT_VP9_CRF)
             audio_bitrate = _AUDIO_BITRATE_BY_LEVEL.get(compression_level, _DEFAULT_AUDIO_BITRATE)
             args.extend([
