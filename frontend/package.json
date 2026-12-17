@@ -18,7 +18,7 @@
     "lottie-web": "^5.13.0",
     "react": "^19.2.4",
     "react-dom": "^19.2.4",
-    "react-i18next": "^17.0.2",
+    "react-i18next": "^18.0.3",
     "react-icons": "^5.5.0",
     "react-router-dom": "^7.18.7",
     "react-syntax-highlighter": "^16.1.1"
