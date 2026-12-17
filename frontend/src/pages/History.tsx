@@ -1,6 +1,7 @@
 import { lazy, Suspense, useState, useEffect, useEffectEvent } from 'react'
 import { useTranslation } from 'react-i18next'
 import FileTable, { type ConversionInfo, type FileTableRow, type JobStatus, type SortColumn, type SortDirection } from '../components/FileTable'
+import ModeToggle from '../components/ModeToggle'
 import Pagination from '../components/Pagination'
 import { isPreviewable } from '../components/previewUtils'
 import { authFetch as fetch, getUploadConfig } from '../utils/api'
@@ -64,10 +65,12 @@ function History() {
   const [chunkSize, setChunkSize] = useState(0)
   const { t } = useTranslation()
   const url = `/api/history/${mode}?page=${page}&limit=20&sort=${sortColumn}&order=${sortDirection}`
-  const data = result?.url === url ? result.data : null
+  // Keep the last page in place while sorting or paging within this tab.
+  const data = result?.data
+  const stale = result !== null && result.url !== url
   const multiplePages = (data?.pagination.total_pages ?? 0) > 1
   const selectionBusy = selectingAll || deletingSelected
-  const bulkDisabled = selectionBusy || downloadingSelected || deletingId !== null
+  const bulkDisabled = stale || selectionBusy || downloadingSelected || deletingId !== null
   const pageIds = data ? completedIds(data.entries) : []
   const loading = !data && !loadError
   const reload = () => setRevision(value => value + 1)
@@ -136,12 +139,14 @@ function History() {
   const goToPage = (next: number) => {
     setError(null)
     setLoadError(null)
-    setPage(next)
+    if (next === page) reload()
+    else setPage(next)
   }
 
   const handleModeChange = (next: HistoryMode) => {
     if (next === mode) return
     setSelectedIds(new Set())
+    setResult(null)
     setMode(next)
     goToPage(1)
   }
@@ -343,24 +348,24 @@ function History() {
   })
 
   return (
-    <div className="min-h-full bg-gradient-to-br from-surface-dark to-surface-light p-4 sm:p-8 pb-12">
+    <div className="min-h-full bg-gradient-to-br from-surface-dark to-surface-light p-4 max-[359px]:px-2 sm:p-8 pb-12">
       <div className="max-w-6xl mx-auto">
-        <div className="flex flex-wrap gap-3 justify-between items-center mb-6 min-h-[4rem]">
-          <h1 className="text-3xl font-bold text-primary">{t('history.title')}</h1>
-          <div className="flex flex-wrap gap-3" aria-live="polite">
+        <div className="flex gap-3 justify-between items-center mb-6 min-h-[4rem] [overflow-wrap:anywhere]">
+          <h1 className="shrink-0 max-w-[40%] text-2xl sm:text-3xl font-bold text-primary">{t('history.title')}</h1>
+          <div className="flex gap-2 sm:gap-3 tabular-nums" aria-live="polite">
             {selectedIds.size > 0 && (
               <>
                 <button
                   onClick={handleDownloadSelected}
                   disabled={bulkDisabled}
-                  className="bg-success hover:bg-success-dark text-white font-semibold py-2 px-3 text-sm sm:px-6 sm:text-base rounded-lg transition duration-200 shadow-md hover:shadow-lg disabled:opacity-50 disabled:cursor-not-allowed"
+                  className="bg-success hover:bg-success-dark text-white font-semibold py-2 px-2 text-sm sm:px-6 sm:text-base rounded-lg transition duration-200 shadow-md hover:shadow-lg disabled:opacity-50 disabled:cursor-not-allowed"
                 >
                   {downloadingSelected ? t('history.downloadingSelected') : t('history.downloadSelected', { count: selectedIds.size })}
                 </button>
                 <button
                   onClick={handleDeleteSelected}
                   disabled={bulkDisabled}
-                  className="bg-primary/20 hover:bg-primary/40 text-primary-light font-semibold py-2 px-3 text-sm sm:px-6 sm:text-base rounded-lg transition duration-200 shadow-md hover:shadow-lg disabled:opacity-50 disabled:cursor-not-allowed"
+                  className="bg-primary/20 hover:bg-primary/40 text-primary-light font-semibold py-2 px-2 text-sm sm:px-6 sm:text-base rounded-lg transition duration-200 shadow-md hover:shadow-lg disabled:opacity-50 disabled:cursor-not-allowed"
                 >
                   {deletingSelected ? t('history.deleting') : t('history.deleteSelected', { count: selectedIds.size })}
                 </button>
@@ -370,31 +375,8 @@ function History() {
         </div>
 
         <div className="mb-6 flex flex-wrap items-center justify-between gap-3">
-          <div className="inline-flex rounded-lg border border-surface-dark bg-surface-dark/40 p-1" role="tablist">
-            <button
-              role="tab"
-              disabled={selectionBusy}
-              aria-selected={mode === 'convert'}
-              onClick={() => handleModeChange('convert')}
-              className={`px-4 py-1.5 text-sm font-medium rounded-md transition duration-150 ${
-                mode === 'convert' ? 'bg-primary text-text shadow' : 'text-text-muted hover:text-text'
-              }`}
-            >
-              {t('history.tabConvert')}
-            </button>
-            <button
-              role="tab"
-              disabled={selectionBusy}
-              aria-selected={mode === 'compress'}
-              onClick={() => handleModeChange('compress')}
-              className={`px-4 py-1.5 text-sm font-medium rounded-md transition duration-150 ${
-                mode === 'compress' ? 'bg-primary text-text shadow' : 'text-text-muted hover:text-text'
-              }`}
-            >
-              {t('history.tabCompress')}
-            </button>
-          </div>
-          <div className="flex flex-wrap items-center gap-3 text-sm font-medium">
+          <ModeToggle mode={mode} onChange={handleModeChange} disabled={selectionBusy} history />
+          <div className={`flex items-center gap-2 sm:gap-3 text-sm font-medium empty:hidden ${multiplePages ? 'w-full sm:w-auto' : ''}`}>
             {data && multiplePages && data.completed_count > selectedIds.size && (
               <button
                 onClick={selectAllCompleted}
@@ -445,11 +427,12 @@ function History() {
             onToggleSelect={toggleSelection}
             onToggleSelectAll={pageIds.length ? togglePage : undefined}
             selectionDisabled={selectionBusy}
+            rowsDisabled={stale}
             pageSelection={multiplePages}
           />
         )}
 
-        {data && <Pagination page={page} totalPages={data.pagination.total_pages} onPageChange={goToPage} />}
+        {data && <Pagination disabled={stale && !loadError} page={data.pagination.current_page} totalPages={data.pagination.total_pages} onPageChange={goToPage} />}
 
         {previewConversion && (
           <Suspense fallback={null}>

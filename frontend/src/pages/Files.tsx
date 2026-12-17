@@ -182,24 +182,24 @@ function Files() {
   }
 
   return (
-    <div className="min-h-full bg-gradient-to-br from-surface-dark to-surface-light p-8 pb-12">
+    <div className="min-h-full bg-gradient-to-br from-surface-dark to-surface-light p-4 max-[359px]:px-2 sm:p-8 pb-12">
       <div className="max-w-6xl mx-auto">
-        <div className="flex justify-between items-center mb-6 min-h-[4rem]">
-          <h1 className="text-3xl font-bold text-primary">{t('files.title')}</h1>
-          <div className="flex gap-3">
+        <div className="flex gap-3 justify-between items-center mb-6 min-h-[4rem] [overflow-wrap:anywhere]">
+          <h1 className="shrink-0 max-w-[40%] text-2xl sm:text-3xl font-bold text-primary">{t('files.title')}</h1>
+          <div className="flex gap-2 sm:gap-3 tabular-nums" aria-live="polite">
             {selectedIds.size > 0 && (
               <>
                 <button
                   onClick={handleBringToConverter}
                   disabled={!canActOnRows}
-                  className="bg-success hover:bg-success-dark text-white font-semibold py-2 px-6 rounded-lg transition duration-200 shadow-md hover:shadow-lg"
+                  className="bg-success hover:bg-success-dark text-white font-semibold py-2 px-2 text-sm sm:px-6 sm:text-base rounded-lg transition duration-200 shadow-md hover:shadow-lg disabled:opacity-50 disabled:cursor-not-allowed"
                 >
                   {t('files.convertSelected', { count: selectedIds.size })}
                 </button>
                 <button
                   onClick={handleDeleteSelected}
                   disabled={!canActOnRows || deletingSelected}
-                  className="bg-primary/20 hover:bg-primary/40 text-primary-light font-semibold py-2 px-6 rounded-lg transition duration-200 shadow-md hover:shadow-lg disabled:opacity-50 disabled:cursor-not-allowed"
+                  className="bg-primary/20 hover:bg-primary/40 text-primary-light font-semibold py-2 px-2 text-sm sm:px-6 sm:text-base rounded-lg transition duration-200 shadow-md hover:shadow-lg disabled:opacity-50 disabled:cursor-not-allowed"
                 >
                   {deletingSelected ? t('files.deleting') : t('files.deleteSelected', { count: selectedIds.size })}
                 </button>
@@ -227,19 +227,19 @@ function Files() {
             rows={files.map(file => ({
               id: file.id,
               file,
-              onDelete: canActOnRows ? () => handleDelete(file.id) : undefined,
-              onPreview: canActOnRows && isPreviewable(file.media_type) ? () => setPreviewFile(file) : undefined,
+              onDelete: () => handleDelete(file.id),
+              onPreview: isPreviewable(file.media_type) ? () => setPreviewFile(file) : undefined,
               isDeleting: deletingId === file.id,
             }))}
             isPending={true}
             showCheckbox={true}
             selectedIds={selectedIds}
-            onToggleSelect={canActOnRows ? toggleSelection : undefined}
-            onToggleSelectAll={canActOnRows ? toggleSelectAll : undefined}
+            rowsDisabled={!canActOnRows}
+            onToggleSelect={toggleSelection}
+            onToggleSelectAll={toggleSelectAll}
             sortColumn={sortColumn}
             sortDirection={sortDirection}
             onSortChange={handleSortChange}
-            className={canActOnRows ? undefined : 'opacity-60'}
           />
         )}
 

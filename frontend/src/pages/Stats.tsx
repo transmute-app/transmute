@@ -40,7 +40,7 @@ function Stats() {
 
   if (loading) {
     return (
-      <div className="flex min-h-screen items-center justify-center bg-gradient-to-br from-surface-dark to-surface-light text-text-muted">
+      <div className="flex min-h-full items-center justify-center bg-gradient-to-br from-surface-dark to-surface-light text-text-muted">
         <p className="text-sm uppercase tracking-[0.2em]">{t('stats.loadingStats')}</p>
       </div>
     )
@@ -48,7 +48,7 @@ function Stats() {
 
   if (error || !stats) {
     return (
-      <div className="flex min-h-screen items-center justify-center bg-gradient-to-br from-surface-dark to-surface-light">
+      <div className="flex min-h-full items-center justify-center bg-gradient-to-br from-surface-dark to-surface-light">
         <p className="text-sm text-primary-light">{error ?? t('stats.noDataAvailable')}</p>
       </div>
     )

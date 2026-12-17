@@ -1,4 +1,4 @@
-import { useEffect, useState, useRef, useCallback } from 'react'
+import { useLayoutEffect, useEffect, useState, useRef, useCallback } from 'react'
 import { FaTimes, FaMusic, FaPlay, FaPause, FaVolumeUp, FaVolumeMute, FaExpand, FaCopy, FaCheck } from 'react-icons/fa'
 import { PrismLight as SyntaxHighlighter } from 'react-syntax-highlighter'
 import vscDarkPlus from 'react-syntax-highlighter/dist/esm/styles/prism/vsc-dark-plus'
@@ -71,7 +71,7 @@ SyntaxHighlighter.registerLanguage('batch', batch)
 // Prism's built-in markdown grammar inherits from markup, which tokenizes
 // <img> and other inline HTML as block-level nodes and inserts newlines.
 // refractor (PrismLight's backend) requires the function to have a displayName.
-function markdownSafeLang(Prism: any) {
+function markdownSafeLang(Prism: { languages: Record<string, unknown> }) {
   Prism.languages['markdown-safe'] = {
     'code-block': {
       pattern: /^(```+)[^`\n]*\n[\s\S]*?\n\1/m,
@@ -568,57 +568,62 @@ function PreviewModal({ fileId, filename, mediaType, onClose }: PreviewModalProp
   const previewType = getPreviewType(mediaType)
   const url = `/api/files/${encodeURIComponent(fileId)}`
   const [textContent, setTextContent] = useState<string | null>(null)
-  const [textLoading, setTextLoading] = useState(false)
-  const [mediaUrl, setMediaUrl] = useState<string | null>(null)
-  const [mediaLoading, setMediaLoading] = useState(false)
+  const [mediaUrl, setMediaUrl] = useState<string | null>()
+  const mediaLoading = mediaUrl === undefined
   const { t } = useTranslation()
 
-  useEffect(() => {
-    const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') onClose()
-    }
-    document.addEventListener('keydown', handleKeyDown)
-    return () => document.removeEventListener('keydown', handleKeyDown)
-  }, [onClose])
+  const dialogRef = useRef<HTMLDialogElement>(null)
+  useLayoutEffect(() => {
+    const dialog = dialogRef.current!
+    dialog.showModal()
+    return () => dialog.close()
+  }, [])
 
   useEffect(() => {
     if (previewType !== 'text') return
-    setTextLoading(true)
-    fetch(url)
+    const controller = new AbortController()
+    fetch(url, { signal: controller.signal })
       .then(r => r.text())
       .then(setTextContent)
-      .catch(() => setTextContent(t('preview.failedContent')))
-      .finally(() => setTextLoading(false))
-  }, [url, previewType])
+      .catch(() => {
+        if (!controller.signal.aborted) setTextContent(t('preview.failedContent'))
+      })
+    return () => controller.abort()
+  }, [url, previewType, t])
 
   useEffect(() => {
     if (!previewType || previewType === 'text' || previewType === 'tgs') return
-    setMediaLoading(true)
+    const controller = new AbortController()
     let objectUrl: string | null = null
-    fetch(url)
+    fetch(url, { signal: controller.signal })
       .then(r => r.blob())
       .then(blob => {
+        if (controller.signal.aborted) return
         const normalizedBlob = previewType === 'pdf'
           ? new Blob([blob], { type: 'application/pdf' })
           : blob
         objectUrl = URL.createObjectURL(normalizedBlob)
         setMediaUrl(objectUrl)
       })
-      .catch(() => setMediaUrl(null))
-      .finally(() => setMediaLoading(false))
+      .catch(() => {
+        if (!controller.signal.aborted) setMediaUrl(null)
+      })
     return () => {
+      controller.abort()
       if (objectUrl) URL.revokeObjectURL(objectUrl)
-      setMediaUrl(null)
     }
   }, [url, previewType])
 
   return (
-    <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 backdrop-blur-sm p-4"
+    <dialog
+      ref={dialogRef}
+      aria-label={filename}
+      className="m-auto overflow-visible bg-transparent p-0 text-text backdrop:bg-black/70 backdrop:backdrop-blur-sm"
+      onCancel={onClose}
       onClick={onClose}
     >
       <div
-        className="relative bg-surface-light rounded-xl shadow-2xl border border-surface-dark max-w-[90vw] max-h-[90vh] flex flex-col overflow-hidden"
+        className="dialog-panel relative bg-surface-light rounded-xl shadow-2xl border border-surface-dark max-w-[90vw] max-h-[90dvh] flex flex-col overflow-hidden"
         onClick={e => e.stopPropagation()}
       >
         {/* Header */}
@@ -636,7 +641,7 @@ function PreviewModal({ fileId, filename, mediaType, onClose }: PreviewModalProp
         </div>
 
         {/* Content */}
-        <div className="overflow-auto p-6 flex items-center justify-center min-w-[300px] min-h-[200px]">
+        <div className="overflow-auto overscroll-contain p-3 sm:p-6 flex items-center justify-center min-w-[min(300px,88vw)] min-h-[min(200px,50dvh)]">
           {previewType === 'tgs' && <TgsPreview key={url} url={url} filename={filename} />}
           {previewType === 'image' && (
             mediaLoading
@@ -683,16 +688,16 @@ function PreviewModal({ fileId, filename, mediaType, onClose }: PreviewModalProp
                 : <p className="text-text-muted text-sm">{t('preview.failedPdf')}</p>
           )}
           {previewType === 'text' && (
-            textLoading
+            textContent === null
               ? <p className="text-text-muted text-sm">{t('preview.loading')}</p>
-              : <TextViewer content={textContent ?? ''} mediaType={mediaType} />
+              : <TextViewer content={textContent} mediaType={mediaType} />
           )}
           {!previewType && (
             <p className="text-text-muted text-sm">{t('preview.unsupported')}</p>
           )}
         </div>
       </div>
-    </div>
+    </dialog>
   )
 }
 

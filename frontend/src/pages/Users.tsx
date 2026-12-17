@@ -13,7 +13,7 @@ interface UserDraft {
   password: string
 }
 
-interface CreateDraft extends UserDraft {}
+type CreateDraft = UserDraft
 
 const EMPTY_CREATE_DRAFT: CreateDraft = {
   username: '',

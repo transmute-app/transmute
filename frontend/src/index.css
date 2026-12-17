@@ -131,6 +131,31 @@
   html, body {
     background-color: rgb(var(--color-surface-dark));
   }
+
+  :where(button, a, select):focus-visible {
+    outline: 2px solid rgb(var(--color-primary));
+    outline-offset: 2px;
+  }
+
+  @media (prefers-reduced-motion: no-preference) {
+    :where(button:enabled, nav a).transition:active {
+      transform: scale(0.975);
+      transition-duration: 70ms;
+    }
+  }
+}
+
+/* Use the darker accent for text on the built-in light surfaces. */
+:is([data-theme="albedo"], [data-theme="caelum"], [data-theme="aurora"], [data-theme="argentum"]) .text-primary-light {
+  color: rgb(var(--color-primary-dark));
+}
+
+.text-on-primary {
+  color: white;
+}
+
+:is([data-theme="citrinitas"], [data-theme="viriditas"], [data-theme="nigredo"]) .text-on-primary {
+  color: rgb(var(--color-surface-dark));
 }
 
 /* Thin scrollbar for custom dropdowns */
@@ -147,4 +172,26 @@
 .scrollbar-thin::-webkit-scrollbar-thumb {
   background: rgb(var(--color-text-muted) / 0.3);
   border-radius: 2px;
+}
+
+@keyframes reveal {
+  from { opacity: 0; transform: scale(0.98); }
+  to { opacity: 1; transform: scale(1); }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .popover {
+    transform-origin: top right;
+  }
+
+  .popover, .dialog-panel {
+    animation: reveal 140ms ease-out;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, ::before, ::after {
+    transition-duration: 0s !important;
+    animation: none !important;
+  }
 }

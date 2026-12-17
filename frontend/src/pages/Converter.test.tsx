@@ -285,10 +285,12 @@ describe('Converter drop-zone interactions', () => {
     it('shows an upload progress bar while a file is uploading and removes it afterwards', async () => {
       const resolveUpload = stallFileUpload()
       renderConverter()
+      const dropZone = findDropZone()
 
       pasteFiles([new File(['first'], 'first.txt', { type: 'text/plain' })])
 
       const bar = await screen.findByRole('progressbar')
+      expect(dropZone).toContainElement(bar)
       expect(bar.getAttribute('aria-valuenow')).toBe('0')
 
       resolveUpload()
@@ -376,6 +378,33 @@ describe('Converter drop-zone interactions', () => {
       expect(screen.queryByRole('progressbar')).toBeNull()
       expect(findFileInput().disabled).toBe(false)
     })
+  })
+
+  it('moves focus and selection together when changing mode with the keyboard', () => {
+    renderConverter()
+    const convert = screen.getByRole('tab', { name: 'Convert' })
+    const compress = screen.getByRole('tab', { name: 'Compress' })
+    fireEvent.keyDown(convert, { key: 'ArrowRight' })
+    expect(compress).toHaveFocus()
+    expect(compress).toHaveAttribute('aria-selected', 'true')
+    fireEvent.keyDown(compress, { key: 'ArrowLeft' })
+    expect(convert).toHaveFocus()
+    expect(convert).toHaveAttribute('aria-selected', 'true')
+  })
+
+  it('limits Escape to the open picker or URL field before clearing the queue', async () => {
+    renderConverter()
+    pasteFiles([new File(['text'], 'pasted.txt')])
+    const filename = await screen.findByText('pasted.txt')
+    const quality = screen.getByTitle('Quality: default')
+    fireEvent.click(quality)
+    fireEvent.keyDown(document.activeElement!, { key: 'Escape' })
+    expect(quality).toHaveFocus()
+    expect(quality).toHaveAttribute('aria-expanded', 'false')
+    fireEvent.keyDown(screen.getByRole('textbox'), { key: 'Escape' })
+    expect(filename).toBeInTheDocument()
+    fireEvent.keyDown(document.body, { key: 'Escape' })
+    expect(filename).not.toBeInTheDocument()
   })
 
   describe('drag-and-drop handling', () => {
