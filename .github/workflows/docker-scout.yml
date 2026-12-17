@@ -24,7 +24,7 @@ jobs:
           persist-credentials: false
 
       - name: Report fixable high and critical vulnerabilities
-        uses: docker/scout-action@f8c776824083494ab0d56b8105ba2ca85c86e4de  # v1.18.2
+        uses: docker/scout-action@b265cd48f8a1451d2680815b3e8dc4ed65ee16e7  # v1.30.0
         with:
           command: cves
           image: registry://ghcr.io/${{ github.repository }}:latest
