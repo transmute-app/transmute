@@ -11,7 +11,7 @@ interface PaginationProps {
 }
 
 const buttonClass =
-  'flex items-center gap-2 bg-primary/20 hover:bg-primary/40 text-primary-light font-semibold py-2 px-4 rounded-lg transition duration-200 disabled:opacity-50 disabled:cursor-not-allowed'
+  'flex items-center gap-1 text-sm sm:text-base sm:gap-2 bg-primary/20 hover:bg-primary/40 text-primary-light font-semibold py-2 px-2 sm:px-4 rounded-lg transition duration-200 disabled:opacity-50 disabled:cursor-not-allowed'
 
 /** Previous / next controls with a "Page X of Y" label. Renders nothing for a single page. */
 function Pagination({ page, totalPages, onPageChange, disabled = false }: PaginationProps) {
@@ -20,7 +20,7 @@ function Pagination({ page, totalPages, onPageChange, disabled = false }: Pagina
   if (totalPages <= 1) return null
 
   return (
-    <nav aria-label={t('pagination.label')} className="flex items-center justify-center gap-4 mt-6">
+    <nav aria-label={t('pagination.label')} className="flex items-center justify-center gap-2 sm:gap-4 mt-6">
       <button
         type="button"
         onClick={() => onPageChange(page - 1)}
@@ -30,7 +30,7 @@ function Pagination({ page, totalPages, onPageChange, disabled = false }: Pagina
         <FaChevronLeft aria-hidden="true" />
         {t('pagination.previous')}
       </button>
-      <span className="text-text-muted text-sm" aria-live="polite">
+      <span className="text-center tabular-nums text-text-muted text-sm" aria-live="polite">
         {t('pagination.pageOf', { page, total: totalPages })}
       </span>
       <button

@@ -55,7 +55,7 @@ export function ConfirmDialog({
         aria-modal="true"
         aria-labelledby="dialog-title"
         aria-describedby="dialog-message"
-        className="relative bg-surface-light rounded-xl shadow-2xl p-6 max-w-md w-full mx-4 border border-surface-dark focus:outline-none"
+        className="dialog-panel relative bg-surface-light rounded-xl shadow-2xl p-6 max-h-[90dvh] overflow-auto max-w-md w-full mx-4 border border-surface-dark focus:outline-none"
       >
         {/* Icon */}
         <div className="flex items-center gap-3 mb-4">

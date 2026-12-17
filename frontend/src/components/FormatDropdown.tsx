@@ -1,4 +1,4 @@
-import { useState, useRef, useEffect, useCallback, useMemo } from 'react'
+import { useState, useRef, useEffect, useLayoutEffect, useId, useCallback, useMemo } from 'react'
 import { createPortal } from 'react-dom'
 import { FaChevronDown, FaSearch } from 'react-icons/fa'
 import { useTranslation } from 'react-i18next'
@@ -26,7 +26,7 @@ function FormatDropdown({
   triggerClassName = '',
   presorted = false,
   descriptions,
-  hasSearch=false,
+  hasSearch = false,
 }: FormatDropdownProps) {
   const [open, setOpen] = useState(false)
   const [search, setSearch] = useState('')
@@ -35,8 +35,7 @@ function FormatDropdown({
   const panelRef = useRef<HTMLDivElement>(null)
   const searchRef = useRef<HTMLInputElement>(null)
   const listRef = useRef<HTMLDivElement>(null)
-  const [highlightIndex, setHighlightIndex] = useState(-1)
-  const [positioned, setPositioned] = useState(false)
+  const panelId = useId()
 
   const sorted = useMemo(() => presorted ? formats : [...formats].sort(), [formats, presorted])
 
@@ -48,57 +47,49 @@ function FormatDropdown({
   const applyPosition = useCallback(() => {
     if (!triggerRef.current || !panelRef.current) return
     const rect = triggerRef.current.getBoundingClientRect()
-    // getBoundingClientRect is relative to the visual viewport, but
-    // position:fixed is relative to the layout viewport. On mobile with
-    // the keyboard open these diverge — offset to compensate.
-    const vvTop = window.visualViewport?.offsetTop ?? 0
-    const vvLeft = window.visualViewport?.offsetLeft ?? 0
-    const top = rect.top + vvTop
-    const bottom = rect.bottom + vvTop
-    const left = rect.left + vvLeft
-    const spaceBelow = window.innerHeight - bottom
-    const dropUp = spaceBelow < 220
+    const viewport = window.visualViewport
+    const left = viewport?.offsetLeft ?? 0
+    const top = viewport?.offsetTop ?? 0
+    const width = viewport?.width ?? window.innerWidth
+    const height = viewport?.height ?? window.innerHeight
+    const spaceBelow = top + height - rect.bottom
+    const spaceAbove = rect.top - top
+    const dropUp = spaceBelow < 280 && spaceAbove > spaceBelow
     const panel = panelRef.current
-    panel.style.left = `${left}px`
-    panel.style.width = `${Math.max(rect.width, 160)}px`
-    if (dropUp) {
-      panel.style.top = ''
-      panel.style.bottom = `${window.innerHeight - top + 4}px`
-    } else {
-      panel.style.bottom = ''
-      panel.style.top = `${bottom + 4}px`
-    }
+    const panelWidth = Math.min(Math.max(rect.width, 184), width - 16)
+    panel.style.width = `${panelWidth}px`
+    panel.style.left = `${Math.max(left + 8, Math.min(rect.left, left + width - panelWidth - 8))}px`
+    panel.style.maxHeight = `${Math.max(0, (dropUp ? spaceAbove : spaceBelow) - 12)}px`
+    panel.style.transformOrigin = dropUp ? 'bottom left' : 'top left'
+    panel.style.top = dropUp ? '' : `${rect.bottom + 4}px`
+    panel.style.bottom = dropUp ? `${window.innerHeight - rect.top + 4}px` : ''
   }, [])
 
-  // Close on outside click
   useEffect(() => {
     if (!open) return
-    const handler = (e: MouseEvent) => {
-      const target = e.target as Node
-      if (triggerRef.current?.contains(target)) return
-      if (panelRef.current?.contains(target)) return
+    const closeOutside = (event: Event) => {
+      const target = event.target as Node
+      if (triggerRef.current?.contains(target) || panelRef.current?.contains(target)) return
       setOpen(false)
-      setSearch('')
     }
-    document.addEventListener('mousedown', handler)
-    return () => document.removeEventListener('mousedown', handler)
+    document.addEventListener('pointerdown', closeOutside)
+    document.addEventListener('focusin', closeOutside)
+    return () => {
+      document.removeEventListener('pointerdown', closeOutside)
+      document.removeEventListener('focusin', closeOutside)
+    }
   }, [open])
 
-  // Position & focus when opened
-  useEffect(() => {
-    if (open) {
-      // Defer until portal is mounted so panelRef is available
-      requestAnimationFrame(() => {
-        applyPosition()
-        setPositioned(true)
-        // Skip auto-focus on touch devices to avoid virtual keyboard covering the dropdown
-        const isTouch = window.matchMedia('(pointer: coarse)').matches
-        if (!isTouch) searchRef.current?.focus()
-      })
-      setHighlightIndex(-1)
-    } else {
-      setPositioned(false)
-    }
+  useLayoutEffect(() => {
+    if (!open) return
+    applyPosition()
+    // Keep the virtual keyboard closed until the search field is tapped.
+    const selected = listRef.current?.querySelector<HTMLButtonElement>('button[aria-pressed="true"]')
+    const first = listRef.current?.querySelector('button')
+    const searchInput = window.matchMedia('(pointer: coarse)').matches ? null : searchRef.current
+    const target = searchInput ?? selected ?? first ?? panelRef.current
+    target?.focus({ preventScroll: true })
+    selected?.scrollIntoView?.({ block: 'nearest' })
   }, [open, applyPosition])
 
   // Reposition on scroll/resize/visual viewport change while open
@@ -118,41 +109,35 @@ function FormatDropdown({
     }
   }, [open, applyPosition])
 
-  // Scroll highlighted item into view
-  useEffect(() => {
-    if (highlightIndex < 0 || !listRef.current) return
-    const items = listRef.current.children
-    if (items[highlightIndex]) {
-      (items[highlightIndex] as HTMLElement).scrollIntoView({ block: 'nearest' })
-    }
-  }, [highlightIndex])
-
-  const handleKeyDown = (e: React.KeyboardEvent) => {
-    if (e.key === 'ArrowDown') {
-      e.preventDefault()
-      setHighlightIndex(prev => Math.min(prev + 1, filtered.length - 1))
-    } else if (e.key === 'ArrowUp') {
-      e.preventDefault()
-      setHighlightIndex(prev => Math.max(prev - 1, 0))
-    } else if (e.key === 'Enter') {
-      e.preventDefault()
-      if (highlightIndex >= 0 && highlightIndex < filtered.length) {
-        onChange(filtered[highlightIndex])
-        setOpen(false)
-        setSearch('')
-      }
-    } else if (e.key === 'Escape') {
-      e.preventDefault()
-      e.stopPropagation()
-      setOpen(false)
-      setSearch('')
-    }
+  const close = () => {
+    setOpen(false)
+    triggerRef.current?.focus({ preventScroll: true })
   }
 
   const handleSelect = (format: string) => {
     onChange(format)
-    setOpen(false)
-    setSearch('')
+    close()
+  }
+
+  const handleKeyDown = (event: React.KeyboardEvent) => {
+    // Keep workspace shortcuts from running underneath the open picker.
+    event.stopPropagation()
+    if (event.nativeEvent.isComposing) return
+    if (event.key === 'Escape' || event.key === 'Tab') {
+      // Restore the trigger before Tab advances in the page's natural order.
+      if (event.key === 'Escape') event.preventDefault()
+      close()
+    } else if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
+      event.preventDefault()
+      const buttons = Array.from(listRef.current?.querySelectorAll('button') ?? [])
+      const index = buttons.indexOf(event.target as HTMLButtonElement)
+      if (event.key === 'ArrowDown') buttons[index + 1]?.focus()
+      else if (index === 0) searchRef.current?.focus()
+      else buttons[index < 0 ? buttons.length - 1 : index - 1]?.focus()
+    } else if (event.key === 'Enter' && event.target === searchRef.current) {
+      event.preventDefault()
+      if (search && filtered.length) handleSelect(filtered[0])
+    }
   }
 
   const displayValue = value || placeholder
@@ -160,22 +145,24 @@ function FormatDropdown({
   const panel = open && createPortal(
     <div
       ref={panelRef}
-      className="fixed z-[9999] bg-surface-light border border-surface-dark rounded-lg shadow-xl overflow-hidden"
-      style={{
-        opacity: positioned ? 1 : 0,
-        pointerEvents: positioned ? 'auto' : 'none',
-      }}
+      id={panelId}
+      tabIndex={-1}
+      onKeyDown={handleKeyDown}
+      className="popover fixed z-[9999] flex flex-col bg-surface-light border border-text-muted/20 rounded-lg shadow-xl overflow-hidden"
     >
       {/* Search input */}
-      {hasSearch && (<div className="p-1.5 border-b border-surface-dark">
+      {hasSearch && (<div className="shrink-0 p-1.5 border-b border-surface-dark">
         <div className="flex items-center gap-1.5 bg-surface-dark rounded px-2 py-1">
           <FaSearch className="text-[0.6rem] text-text-muted flex-shrink-0" />
           <input
             ref={searchRef}
             type="text"
             value={search}
-            onChange={e => { setSearch(e.target.value); setHighlightIndex(0) }}
-            onKeyDown={handleKeyDown}
+            onChange={event => {
+              setSearch(event.target.value)
+              if (listRef.current) listRef.current.scrollTop = 0
+            }}
+            aria-label={t('dropdown.search')}
             className="bg-transparent text-[16px] sm:text-xs text-text placeholder-text-muted/50 outline-none w-full font-mono"
             placeholder={t('dropdown.search')}
           />
@@ -183,7 +170,7 @@ function FormatDropdown({
       </div>)}
 
       {/* Options list */}
-      <div ref={listRef} className="max-h-[14.1rem] overflow-y-auto scrollbar-thin">
+      <div ref={listRef} className="max-h-[14.1rem] overflow-y-auto overscroll-contain scrollbar-thin">
         {filtered.length === 0 ? (
           <div className="px-3 py-2 text-xs text-text-muted italic">{t('dropdown.noMatches')}</div>
         ) : (
@@ -193,11 +180,12 @@ function FormatDropdown({
               <button
                 key={format}
                 type="button"
+                aria-pressed={format === value}
                 onClick={() => handleSelect(format)}
-                className={`w-full text-left px-3 py-1.5 transition duration-100 ${
+                className={`w-full text-left px-3 py-1.5 transition-colors duration-100 focus-visible:-outline-offset-2 ${
                   format === value
-                    ? 'text-primary bg-primary/15'
-                    : i === highlightIndex
+                    ? 'text-primary-light bg-primary/15'
+                    : search && i === 0
                       ? 'text-text bg-surface-dark'
                       : 'text-text-muted hover:text-text hover:bg-surface-dark/50'
                 }`}
@@ -223,10 +211,13 @@ function FormatDropdown({
         ref={triggerRef}
         type="button"
         onClick={() => {
-          if (!disabled) setOpen(prev => !prev)
+          setSearch('')
+          setOpen(prev => !prev)
         }}
+        aria-expanded={open}
+        aria-controls={open ? panelId : undefined}
         disabled={disabled}
-        className={`flex items-center justify-between gap-1.5 text-xs font-mono uppercase bg-primary/20 px-2 py-0.5 rounded text-primary hover:bg-primary/30 transition duration-200 ${disabled ? 'cursor-not-allowed opacity-50' : 'cursor-pointer'} ${triggerClassName}`}
+        className={`flex items-center justify-between gap-1.5 text-xs font-mono uppercase bg-primary/20 px-2 py-0.5 rounded text-primary-light hover:bg-primary/30 transition duration-150 ${disabled ? 'cursor-not-allowed opacity-50' : 'cursor-pointer'} ${triggerClassName}`}
         title={title}
       >
         <span className={value ? '' : 'text-text-muted'}>{displayValue}</span>

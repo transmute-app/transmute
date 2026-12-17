@@ -3,6 +3,7 @@ import { Link, useLocation, useNavigate } from 'react-router-dom'
 import { FaCheckCircle, FaSyncAlt, FaDownload, FaTimes } from 'react-icons/fa'
 import { FaListCheck } from 'react-icons/fa6'
 import { useTranslation } from 'react-i18next'
+import ModeToggle from '../components/ModeToggle'
 import FileTable, { FileInfo, ConversionInfo } from '../components/FileTable'
 import { isPreviewable } from '../components/previewUtils'
 import { authFetch as fetch, apiJson, chunkedUpload, getUploadConfig, ApiError } from '../utils/api'
@@ -86,47 +87,6 @@ function HotkeyHint({ label, className = '' }: { label: string; className?: stri
   )
 }
 
-function ModeToggle({
-  mode,
-  onChange,
-  disabled = false,
-}: {
-  mode: ConversionMode
-  onChange: (mode: ConversionMode) => void
-  disabled?: boolean
-}) {
-  const { t } = useTranslation()
-  const options: ConversionMode[] = ['convert', 'compress']
-  return (
-    <div
-      role="tablist"
-      aria-label={t('converter.modeToggleLabel')}
-      className="inline-flex items-center rounded-lg border border-surface-dark bg-surface-dark/40 p-0.5"
-    >
-      {options.map((option) => {
-        const active = mode === option
-        return (
-          <button
-            key={option}
-            type="button"
-            role="tab"
-            aria-selected={active}
-            disabled={disabled}
-            onClick={() => onChange(option)}
-            className={`rounded-md px-3 py-1.5 text-sm font-semibold transition duration-200 disabled:cursor-not-allowed disabled:opacity-60 ${
-              active
-                ? 'bg-primary text-text shadow-sm'
-                : 'text-text-muted hover:text-text'
-            }`}
-          >
-            {t(`converter.mode.${option}`)}
-          </button>
-        )
-      })}
-    </div>
-  )
-}
-
 function UploadProgressBar({ percent }: { percent: number }) {
   return (
     <div className="flex items-center gap-2">
@@ -138,48 +98,47 @@ function UploadProgressBar({ percent }: { percent: number }) {
         className="h-1.5 w-40 overflow-hidden rounded-full bg-text-muted/30"
       >
         <div
-          className="h-full rounded-full bg-gradient-to-r from-primary via-primary-light to-primary bg-[length:200%_100%] animate-shimmer motion-reduce:animate-none transition-[width] duration-500"
+          className="h-full rounded-full bg-gradient-to-r from-primary via-primary-light to-primary bg-[length:200%_100%] animate-shimmer motion-reduce:animate-none transition-[width] duration-200"
           style={{ width: `${Math.max(percent, 3)}%` }}
         />
       </div>
-      <span className="text-xs tabular-nums">{percent}%</span>
+      <span className="w-10 text-end text-xs tabular-nums">{percent}%</span>
     </div>
   )
 }
 
-function UrlUploadPlaceholder({
+function UrlUpload({
   value,
   disabled,
   onChange,
   onSubmit,
-  compact = false,
 }: {
   value: string
   disabled: boolean
   onChange: (value: string) => void
   onSubmit: () => void
-  compact?: boolean
 }) {
   const { t } = useTranslation()
   const isValidUrl = value.trim().length > 0 && /^https?:\/\/.+/i.test(value.trim())
 
   return (
-    <div className={`flex ${compact ? 'flex-col gap-2 sm:flex-row sm:items-center' : 'flex-col gap-2 sm:flex-row sm:items-center'}`}>
+    <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
       <input
         type="url"
         inputMode="url"
         value={value}
         onChange={(event) => onChange(event.target.value)}
-        onKeyDown={(event) => { if (event.key === 'Enter' && isValidUrl && !disabled) onSubmit() }}
+        onKeyDown={(event) => { if (event.key === 'Enter' && !event.nativeEvent.isComposing && !event.ctrlKey && !event.metaKey && isValidUrl && !disabled) onSubmit() }}
+        aria-label={t('converter.urlUploadHint')}
         placeholder={t('converter.urlUploadHint')}
         disabled={disabled}
-        className="w-full rounded-lg border border-surface-dark bg-transparent px-3 py-2 text-sm text-text outline-none transition duration-200 placeholder:text-text-muted/60 focus:border-primary/60 focus:ring-2 focus:ring-primary/20 disabled:cursor-not-allowed disabled:opacity-60"
+        className="w-full min-w-0 rounded-lg border border-text-muted/25 bg-surface-dark/20 px-3 py-2 text-base sm:text-sm text-text outline-none transition duration-200 placeholder:text-text-muted/80 focus:border-primary/60 focus:ring-2 focus:ring-primary/20 disabled:cursor-not-allowed disabled:opacity-60"
       />
       <button
         type="button"
         disabled={disabled || !isValidUrl}
         onClick={onSubmit}
-        className="rounded-lg border border-surface-dark bg-transparent px-4 py-2 text-sm font-semibold text-text-muted transition duration-200 hover:border-primary/60 hover:text-primary disabled:cursor-not-allowed disabled:opacity-60"
+        className="shrink-0 rounded-lg border border-primary/50 bg-primary/10 px-4 py-2 text-sm font-semibold text-primary-light transition duration-150 enabled:hover:bg-primary/20 disabled:cursor-not-allowed disabled:border-text-muted/25 disabled:bg-transparent disabled:text-text-muted"
       >
         {t('converter.addUrl')}
       </button>
@@ -1075,8 +1034,7 @@ function Converter() {
   const hasCompletedConversions = completedConversions.length > 0
   const hasStarted = hasConvertableFiles || hasCompletedConversions
 
-  const filePickerRef1 = useRef<HTMLInputElement>(null)
-  const filePickerRef2 = useRef<HTMLInputElement>(null)
+  const filePickerRef = useRef<HTMLInputElement>(null)
   const handleConvertAllRef = useRef(handleConvertAll)
   const isMacPlatform = getIsMacPlatform()
 
@@ -1087,15 +1045,7 @@ function Converter() {
   }
 
   const hotkeys = useMemo<Record<string, () => void>>(() => ({
-    'CTRL+O': () => {
-      if(filePickerRef1.current) {
-        filePickerRef1.current.click()
-        return
-      }
-      if(filePickerRef2.current) {
-        filePickerRef2.current.click()
-      }
-    },
+    'CTRL+O': () => filePickerRef.current?.click(),
     'CTRL+ENTER': () => {
       handleConvertAllRef.current()
     },
@@ -1105,17 +1055,19 @@ function Converter() {
   }), [handleClearPending])
 
   const keydownHandler = useCallback((event: KeyboardEvent) => {
-      let shortcut = ''
-      if(event.ctrlKey || event.metaKey) shortcut += 'CTRL+'
-      if(event.shiftKey) shortcut += 'SHIFT+'
-      if(event.altKey) shortcut += 'ALT+'
-      shortcut += event.key.toUpperCase()
+    if (event.defaultPrevented || event.isComposing || previewFile || submittingJobs) return
+    if (event.key === 'Escape' && (event.repeat || event.target instanceof HTMLInputElement)) return
+    let shortcut = ''
+    if (event.ctrlKey || event.metaKey) shortcut += 'CTRL+'
+    if (event.shiftKey) shortcut += 'SHIFT+'
+    if (event.altKey) shortcut += 'ALT+'
+    shortcut += event.key.toUpperCase()
 
-      if(hotkeys[shortcut]) {
-        event.preventDefault()
-        hotkeys[shortcut]()
-      }
-  }, [hotkeys])
+    if (hotkeys[shortcut]) {
+      event.preventDefault()
+      hotkeys[shortcut]()
+    }
+  }, [hotkeys, previewFile, submittingJobs])
 
   useEffect(() => {
     window.addEventListener('keydown', keydownHandler)
@@ -1143,11 +1095,60 @@ function Converter() {
     handleConvertAllRef.current = handleConvertAll;
   })
 
+  const uploadControls = (
+    <>
+      <label
+        onDrop={handleDrop}
+        onDragOver={handleDragOver}
+        onDragLeave={handleDragLeave}
+        className={`group flex w-full cursor-pointer items-center justify-center rounded-lg border-2 border-dashed text-center transition-colors duration-150 focus-within:ring-2 focus-within:ring-primary focus-within:ring-offset-2 focus-within:ring-offset-surface-light ${hasStarted ? 'h-20' : 'h-36'} ${
+          dragOver
+            ? 'border-primary bg-primary/10'
+            : 'border-text-muted/30 hover:border-primary/60 hover:bg-primary/5'
+        } ${uploading ? 'pointer-events-none' : ''}`}
+      >
+        <div className={`pointer-events-none flex items-center justify-center text-text-muted ${hasStarted ? 'gap-3' : 'flex-col gap-2'}`}>
+          <svg xmlns="http://www.w3.org/2000/svg" className={`shrink-0 transition duration-150 ${hasStarted ? 'h-5 w-5' : 'h-8 w-8'} ${
+            dragOver ? 'text-primary-light motion-safe:-translate-y-1' : 'group-hover:text-primary-light motion-safe:group-hover:-translate-y-0.5'
+          }`} fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={1.5}>
+            <path strokeLinecap="round" strokeLinejoin="round" d="M3 16.5v2.25A2.25 2.25 0 005.25 21h13.5A2.25 2.25 0 0021 18.75V16.5m-13.5-9L12 3m0 0l4.5 4.5M12 3v13.5" />
+          </svg>
+          <div className="flex flex-col items-center gap-1">
+            <span role="status" className="text-sm font-medium text-text">
+              {uploading
+                ? t('converter.uploading', { count: uploadCount })
+                : t(hasStarted ? 'converter.dropOrClick' : 'converter.dropFiles')}
+            </span>
+            <div className={`flex flex-col items-center justify-center gap-1 ${hasStarted ? 'min-h-4' : 'min-h-9'}`}>
+              {uploading && uploadPercent !== null && <UploadProgressBar percent={uploadPercent} />}
+              {!uploading && !hasStarted && <span className="text-xs">{t('converter.clickToBrowse')}</span>}
+              {!uploading && <HotkeyHint label={hotkeyLabels.open} />}
+            </div>
+          </div>
+        </div>
+        <input
+          type="file"
+          ref={filePickerRef}
+          multiple
+          onChange={handleFileSelect}
+          disabled={uploading}
+          className="sr-only"
+        />
+      </label>
+      <UrlUpload
+        value={urlInput}
+        onChange={setUrlInput}
+        onSubmit={processUrlUpload}
+        disabled={uploading}
+      />
+    </>
+  )
+
   // Initial landing page - shown before any files are selected
-  if (!hasStarted && !uploading) {
+  if (!hasStarted) {
     return (
-      <div className="h-full bg-gradient-to-br from-surface-dark to-surface-light flex items-center justify-center p-4">
-        <div className="bg-surface-light rounded-lg shadow-xl p-8 max-w-xl w-full border border-surface-dark">
+      <div className="min-h-full bg-gradient-to-br from-surface-dark to-surface-light flex items-center justify-center p-4">
+        <div className="bg-surface-light rounded-lg shadow-xl p-5 sm:p-8 max-w-xl w-full border border-surface-dark">
           <h1 className="text-4xl font-bold text-center text-primary mb-2">
             {t('app.name')}
           </h1>
@@ -1160,43 +1161,7 @@ function Converter() {
           </div>
 
           <div className="space-y-4">
-            <label
-              onDrop={handleDrop}
-              onDragOver={handleDragOver}
-              onDragLeave={handleDragLeave}
-              className={`flex flex-col items-center justify-center w-full h-36 border-2 border-dashed rounded-lg cursor-pointer transition-colors duration-150 ${
-                dragOver
-                  ? 'border-primary bg-primary/10'
-                  : 'border-surface-dark hover:border-primary/60 hover:bg-primary/5'
-              } ${uploading ? 'opacity-50 pointer-events-none' : ''}`}
-            >
-              <div className="flex flex-col items-center justify-center gap-1 text-text-muted">
-                <svg xmlns="http://www.w3.org/2000/svg" className="w-8 h-8 mb-1 opacity-60" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={1.5}>
-                  <path strokeLinecap="round" strokeLinejoin="round" d="M3 16.5v2.25A2.25 2.25 0 005.25 21h13.5A2.25 2.25 0 0021 18.75V16.5m-13.5-9L12 3m0 0l4.5 4.5M12 3v13.5" />
-                </svg>
-                <span className="text-sm font-medium">
-                  {uploading ? t('converter.uploading', { count: uploadCount }) : t('converter.dropFiles')}
-                </span>
-                {uploading && uploadPercent !== null && <UploadProgressBar percent={uploadPercent} />}
-                <span className="text-xs opacity-60">{t('converter.clickToBrowse')}</span>
-                <HotkeyHint label={hotkeyLabels.open} />
-              </div>
-              <input
-                type="file"
-                ref={filePickerRef1}
-                multiple
-                onChange={handleFileSelect}
-                disabled={uploading}
-                className="hidden"
-              />
-            </label>
-
-            <UrlUploadPlaceholder
-              value={urlInput}
-              onChange={setUrlInput}
-              onSubmit={processUrlUpload}
-              disabled={uploading}
-            />
+            {uploadControls}
 
             {error && (
               <div className="p-3 bg-primary/20 border border-primary rounded-lg text-primary-light text-sm">
@@ -1217,58 +1182,16 @@ function Converter() {
 
   // File list view - shown once files have been selected
   return (
-    <div className="min-h-screen bg-gradient-to-br from-surface-dark to-surface-light p-4 sm:p-8">
+    <div className="min-h-full bg-gradient-to-br from-surface-dark to-surface-light p-4 max-[359px]:px-2 sm:p-8">
       <div className="max-w-4xl mx-auto">
         <div className="flex flex-wrap items-center justify-between gap-3 mb-6">
-          <h1 className="text-3xl font-bold text-primary">{t('app.name')}</h1>
+          <h1 className="text-xl min-[360px]:text-2xl sm:text-3xl font-bold text-primary">{t('app.name')}</h1>
           <ModeToggle mode={mode} onChange={handleModeChange} disabled={uploading || (!formatPreferences && pendingFiles.length > 0)} />
         </div>
 
         {/* File input */}
-        <div className="mb-6">
-          <div className="space-y-3">
-            <label
-              onDrop={handleDrop}
-              onDragOver={handleDragOver}
-              onDragLeave={handleDragLeave}
-              className={`flex items-center justify-center w-full h-20 border-2 border-dashed rounded-lg cursor-pointer transition-colors duration-150 ${
-                dragOver
-                  ? 'border-primary bg-primary/10'
-                  : 'border-surface-dark hover:border-primary/60 hover:bg-primary/5'
-              } ${uploading ? 'opacity-50 pointer-events-none' : ''}`}
-            >
-              <div className="flex items-center gap-3 text-text-muted">
-                <svg xmlns="http://www.w3.org/2000/svg" className="w-5 h-5 opacity-60" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={1.5}>
-                  <path strokeLinecap="round" strokeLinejoin="round" d="M3 16.5v2.25A2.25 2.25 0 005.25 21h13.5A2.25 2.25 0 0021 18.75V16.5m-13.5-9L12 3m0 0l4.5 4.5M12 3v13.5" />
-                </svg>
-                <div className="flex flex-col items-center gap-1">
-                  <span className="text-sm">
-                    {uploading
-                      ? t('converter.uploading', { count: uploadCount })
-                      : t('converter.dropOrClick')}
-                  </span>
-                  {uploading && uploadPercent !== null && <UploadProgressBar percent={uploadPercent} />}
-                  <HotkeyHint label={hotkeyLabels.open} />
-                </div>
-              </div>
-              <input
-                type="file"
-                ref={filePickerRef2}
-                multiple
-                onChange={handleFileSelect}
-                disabled={uploading}
-                className="hidden"
-              />
-            </label>
-
-            <UrlUploadPlaceholder
-              value={urlInput}
-              onChange={setUrlInput}
-              onSubmit={processUrlUpload}
-              disabled={uploading}
-              compact
-            />
-          </div>
+        <div className="mb-6 space-y-3">
+          {uploadControls}
         </div>
 
         {error && (
@@ -1307,7 +1230,7 @@ function Converter() {
         {/* Pending conversions section */}
         {hasConvertableFiles && (
           <div className="mb-8">
-            <div className="flex justify-between items-center mb-4 gap-2">
+            <div className="flex flex-wrap justify-between items-center mb-4 gap-2">
               <h2 className="text-base sm:text-xl font-semibold text-text whitespace-nowrap">
                 {t('converter.pending', { count: convertableFiles.length })}
               </h2>
@@ -1315,10 +1238,10 @@ function Converter() {
                 <button
                   onClick={handleConvertAll}
                   disabled={submittingJobs || readyFilesToConvert.length === 0}
-                  className="flex items-center gap-1.5 sm:gap-2 bg-primary hover:bg-primary-dark text-text font-semibold py-2 px-3 sm:px-6 rounded-lg transition duration-200 shadow-md hover:shadow-lg disabled:opacity-50 disabled:cursor-not-allowed text-sm"
+                  className="flex min-h-9 items-center gap-1.5 sm:gap-2 bg-primary hover:bg-primary-dark text-on-primary font-semibold py-2 px-3 sm:px-6 rounded-lg transition duration-200 shadow-md hover:shadow-lg disabled:opacity-50 disabled:cursor-not-allowed text-sm"
                 >
                   <FaSyncAlt className={`text-xs sm:text-sm ${submittingJobs ? 'animate-spin' : ''}`} />
-                  <span className="hidden sm:inline">
+                  <span className="sr-only sm:not-sr-only">
                     {mode === 'compress'
                       ? (submittingJobs
                           ? t('converter.compressing', { count: readyFilesToConvert.length })
@@ -1327,15 +1250,16 @@ function Converter() {
                           ? t('converter.converting', { count: readyFilesToConvert.length })
                           : t('converter.convertFile', { count: readyFilesToConvert.length }))}
                   </span>
-                  <HotkeyHint label={hotkeyLabels.convert} className="text-text/80 hidden sm:inline" />
+                  <span aria-hidden="true" className="sm:hidden">{t(`converter.mode.${mode}`)}</span>
+                  <HotkeyHint label={hotkeyLabels.convert} className="hidden opacity-80 sm:inline" />
                 </button>
                 <button
                   onClick={handleClearPending}
                   disabled={submittingJobs}
-                  className="flex items-center gap-1.5 sm:gap-2 text-sm text-text-muted hover:text-text border border-surface-dark hover:border-text-muted py-2 px-3 sm:px-4 rounded-lg transition duration-200 disabled:opacity-50 disabled:cursor-not-allowed"
+                  className="flex min-h-9 items-center gap-1.5 sm:gap-2 text-sm text-text-muted hover:text-text border border-surface-dark hover:border-text-muted py-2 px-3 sm:px-4 rounded-lg transition duration-200 disabled:opacity-50 disabled:cursor-not-allowed"
                 >
                   <FaTimes className="text-xs sm:text-sm" />
-                  <span className="hidden sm:inline">{t('converter.clear')}</span>
+                  <span className="sr-only sm:not-sr-only">{t('converter.clear')}</span>
                   <HotkeyHint label={hotkeyLabels.clear} className="hidden sm:inline" />
                 </button>
               </div>
@@ -1379,7 +1303,7 @@ function Converter() {
         {/* Completed conversions section */}
         {hasCompletedConversions && (
           <div>
-            <div className="flex justify-between items-center mb-4 gap-2">
+            <div className="flex flex-wrap justify-between items-center mb-4 gap-2">
               <h2 className="text-base sm:text-xl font-semibold text-text whitespace-nowrap">
                 {t('converter.completed', { count: completedConversions.length })}
               </h2>
@@ -1388,23 +1312,23 @@ function Converter() {
                   <button
                     onClick={handleDownloadAll}
                     disabled={downloadingAll}
-                    className="flex items-center gap-1.5 sm:gap-2 bg-success hover:bg-success-dark text-white font-semibold py-2 px-3 sm:px-6 rounded-lg transition duration-200 shadow-md hover:shadow-lg disabled:opacity-50 disabled:cursor-not-allowed text-sm sm:text-base"
+                    className="flex min-h-9 items-center gap-1.5 sm:gap-2 bg-success hover:bg-success-dark text-white font-semibold py-2 px-3 sm:px-6 rounded-lg transition duration-200 shadow-md hover:shadow-lg disabled:opacity-50 disabled:cursor-not-allowed text-sm sm:text-base"
                   >
                     <FaDownload className="text-xs sm:text-sm" />
-                    <span className="hidden sm:inline">
+                    <span className="sr-only sm:not-sr-only">
                       {downloadingAll ? t('converter.downloading') : t('converter.downloadAll', { count: completedConversions.length })}
                     </span>
-                    <span className="sm:hidden">
+                    <span aria-hidden="true" className="sm:hidden">
                       {downloadingAll ? '...' : t('table.all')}
                     </span>
                   </button>
                 )}
                 <button
                   onClick={handleClearCompleted}
-                  className="flex items-center gap-1.5 sm:gap-2 text-sm text-text-muted hover:text-text border border-surface-dark hover:border-text-muted py-2 px-3 sm:px-4 rounded-lg transition duration-200"
+                  className="flex min-h-9 items-center gap-1.5 sm:gap-2 text-sm text-text-muted hover:text-text border border-surface-dark hover:border-text-muted py-2 px-3 sm:px-4 rounded-lg transition duration-200"
                 >
                   <FaTimes className="text-xs sm:text-sm" />
-                  <span className="hidden sm:inline">{t('converter.clear')}</span>
+                  <span className="sr-only sm:not-sr-only">{t('converter.clear')}</span>
                 </button>
               </div>
             </div>

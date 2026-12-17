@@ -68,6 +68,7 @@ interface FileTableProps {
   selectedIds?: Set<string>
   onToggleSelect?: (id: string) => void
   onToggleSelectAll?: () => void
+  rowsDisabled?: boolean
   selectionDisabled?: boolean
   pageSelection?: boolean
   converting?: boolean
@@ -121,6 +122,7 @@ function FileTable({
   selectedIds,
   onToggleSelect,
   onToggleSelectAll,
+  rowsDisabled = false,
   selectionDisabled = false,
   pageSelection = false,
   converting = false,
@@ -186,10 +188,10 @@ function FileTable({
   })
 
   const renderSortIcon = (column: SortColumn) => {
-    if (sortColumn !== column) return <FaSort className="inline ml-1 opacity-30 text-[0.6rem]" />
+    if (sortColumn !== column) return <FaSort className="inline sm:ml-1 opacity-30 text-[0.6rem]" />
     return sortDirection === 'asc'
-      ? <FaSortUp className="inline ml-1 text-[0.6rem]" />
-      : <FaSortDown className="inline ml-1 text-[0.6rem]" />
+      ? <FaSortUp className="inline sm:ml-1 text-[0.6rem]" />
+      : <FaSortDown className="inline sm:ml-1 text-[0.6rem]" />
   }
 
   const selectableRows = rows.filter(row => row.selectable !== false)
@@ -208,7 +210,11 @@ function FileTable({
 
   const hasActions = rows.some(r => r.onDownload || r.onDelete || r.onPreview || r.onCancel || r.onRetry)
   const hasQuality = isPending
-    ? rows.some(r => r.jobType !== 'compression' && r.selectedFormat && r.file.compatible_formats?.[r.selectedFormat]?.length)
+    ? rows.some(r => r.jobType !== 'compression' && r.selectedFormat && (
+      alwaysShowQuality
+        ? Object.values(r.file.compatible_formats ?? {}).some(options => options.length)
+        : r.file.compatible_formats?.[r.selectedFormat]?.length
+    ))
     : rows.some(r => r.jobType !== 'compression' && r.conversion?.quality)
   const hasAnyStatus = rows.some(r => r.jobStatus)
   const showStatusColumn = showStatus && hasAnyStatus
@@ -242,19 +248,20 @@ function FileTable({
   if (rows.length === 0) return null
 
   return (
-    <div className={`overflow-x-auto rounded-lg border border-surface-dark ${className || ''}`}>
-      <table className="w-full text-sm text-left">
-        <thead className="text-xs uppercase bg-surface-dark text-text-muted">
+    <div className={`overflow-x-auto rounded-lg border border-surface-dark transition-opacity ${rowsDisabled ? 'opacity-60' : ''} ${className || ''}`}>
+      <table className="w-full text-sm text-left tabular-nums">
+        <thead className="text-[11px] sm:text-xs uppercase bg-surface-dark text-text-muted">
           <tr>
             {showCheckbox && (
               <th className="px-2 sm:px-3 py-3 w-8 sm:w-10">
                 {onToggleSelectAll && (
                   <button
                     onClick={onToggleSelectAll}
-                    className="text-primary hover:text-primary-light text-lg transition duration-200"
-                    disabled={selectionDisabled}
+                    className="-m-1.5 rounded p-1.5 align-middle text-primary hover:text-primary-light text-lg transition duration-150"
+                    disabled={rowsDisabled || selectionDisabled}
                     title={selectionLabel}
                     aria-label={selectionLabel}
+                    aria-pressed={allSelected}
                   >
                     {allSelected ? <FaCheckSquare /> : <FaSquare />}
                   </button>
@@ -262,7 +269,7 @@ function FileTable({
               </th>
             )}
             <th 
-              className="px-3 sm:px-4 py-3"
+              className="px-2 sm:px-4 py-3"
               aria-sort={sortColumn === 'filename' ? (sortDirection === 'asc' ? 'ascending' : 'descending') : 'none'}
             >
               <button
@@ -273,10 +280,10 @@ function FileTable({
               </button>
             </th>
             <th
-              className="px-2 sm:px-4 py-3"
+              className="px-1 sm:px-4 py-3 sm:w-1/5"
               aria-sort={sortColumn=== 'type' ? (sortDirection === 'asc' ? 'ascending' : 'descending') : 'none'}
             >
-              <div className="flex items-center gap-2">
+              <div className="flex flex-col items-start gap-1 sm:flex-row sm:items-center sm:gap-2">
                 <button
                   onClick={() => handleSort('type')}
                   className="flex items-center gap-1 hover:text-text transition uppercase"
@@ -309,8 +316,8 @@ function FileTable({
               </div>
             </th>
             {hasQuality && (
-              <th className={`${alwaysShowQuality ? '' : 'hidden xl:table-cell '}px-4 py-3`}>
-                <div className="flex items-center gap-2">
+              <th className={`${alwaysShowQuality ? '' : 'hidden xl:table-cell '}px-1 sm:px-4 py-3 sm:w-1/5`}>
+                <div className="flex flex-col items-start gap-1 sm:flex-row sm:items-center sm:gap-2">
                   <span className="uppercase">{t('table.quality')}</span>
                   {bulkQualities && bulkQualities.length > 0 && onBulkQualityChange && (
                     <FormatDropdown
@@ -352,10 +359,10 @@ function FileTable({
               </th>
             )}
             {showStatusColumn && (
-              <th className="px-2 sm:px-4 py-3 text-center uppercase">{t('table.status')}</th>
+              <th className="px-1 sm:px-4 py-3 text-center uppercase"><span className="sr-only sm:not-sr-only">{t('table.status')}</span></th>
             )}
             {hasActions && (
-              <th className="px-2 sm:px-4 py-3 text-right">{t('table.actions')}</th>
+              <th className="px-1 sm:px-4 py-3 text-right"><span className="sr-only sm:not-sr-only">{t('table.actions')}</span></th>
             )}
           </tr>
         </thead>
@@ -363,7 +370,7 @@ function FileTable({
           {sortedRows.map(row => (
             <tr
               key={row.id}
-              className={`border-t border-surface-dark ${row.status === 'failed' ? 'bg-primary/10 hover:bg-primary/15' : 'bg-surface-light hover:bg-surface-dark/50'} transition duration-100${
+              className={`border-t border-surface-dark ${row.status === 'failed' || selectedIds?.has(row.id) ? 'bg-primary/10 hover:bg-primary/15' : 'bg-surface-light hover:bg-surface-dark/50'} transition duration-100${
                 converting ? ' opacity-50 pointer-events-none' : ''
               }`}
             >
@@ -371,9 +378,10 @@ function FileTable({
                 <td className="px-2 sm:px-3 py-3">
                   {onToggleSelect && row.selectable !== false && (
                     <button
-                      disabled={selectionDisabled}
+                      disabled={rowsDisabled || selectionDisabled}
                       onClick={() => onToggleSelect(row.id)}
-                      className="text-primary hover:text-primary-light text-lg transition duration-200"
+                      className="-m-1.5 rounded p-1.5 align-middle text-primary hover:text-primary-light text-lg transition duration-150"
+                      aria-pressed={selectedIds?.has(row.id)}
                       aria-label={selectedIds?.has(row.id) ? t('table.deselect') : t('table.select')}
                     >
                       {selectedIds?.has(row.id) ? <FaCheckSquare /> : <FaSquare />}
@@ -381,8 +389,8 @@ function FileTable({
                   )}
                 </td>
               )}
-              <td className="px-3 sm:px-4 py-3">
-                <div className="max-w-[10rem] sm:max-w-[14rem] md:max-w-[16rem]">
+              <td className="w-full min-w-[5.5rem] max-w-0 px-2 sm:px-4 py-3 sm:w-1/3">
+                <div className="max-w-[14rem] md:max-w-[16rem]">
                   <span
                     className="font-medium text-text truncate block"
                     title={getDisplayFilename(row)}
@@ -396,10 +404,10 @@ function FileTable({
                       : null
                     const quality = !isPending && row.conversion?.quality ? row.conversion.quality : null
                     return (
-                      <div className="lg:hidden text-xs text-text-muted mt-0.5 flex flex-wrap gap-x-2">
+                      <div className="lg:hidden text-[11px] leading-4 sm:text-xs normal-nums text-text-muted mt-0.5 flex flex-wrap gap-x-1.5">
                         <span className="md:hidden">{size}</span>
                         {quality && !alwaysShowQuality && <span className="xl:hidden uppercase">{quality}</span>}
-                        {dateStr && <span>{dateStr}</span>}
+                        {showDate && dateStr && <span>{dateStr}</span>}
                       </div>
                     )
                   })()}
@@ -430,7 +438,7 @@ function FileTable({
                   )}
                 </div>
               </td>
-              <td className="px-2 sm:px-4 py-3 whitespace-nowrap">
+              <td className="px-1 sm:px-4 py-3 whitespace-nowrap">
                   {row.jobType === 'compression' ? (
                     isPending && row.compressionLevels && row.compressionLevels.length > 0 && row.onCompressionLevelChange ? (
                       <FormatDropdown
@@ -444,7 +452,7 @@ function FileTable({
                       />
                     ) : (row.conversion?.compression_level || row.selectedCompressionLevel) ? (
                       <span
-                        className="text-xs font-mono uppercase bg-primary/20 px-2 py-0.5 rounded text-primary"
+                        className="text-xs font-mono uppercase bg-primary/20 px-2 py-0.5 rounded text-primary-light"
                         title={`${t('table.compressionLevel')}: ${row.conversion?.compression_level || row.selectedCompressionLevel}`}
                       >
                         {row.conversion?.compression_level || row.selectedCompressionLevel}
@@ -466,7 +474,7 @@ function FileTable({
                       />
                     ) : (
                       <span
-                        className="text-xs font-mono uppercase bg-primary/20 px-2 py-0.5 rounded text-primary"
+                        className="text-xs font-mono uppercase bg-primary/20 px-2 py-0.5 rounded text-primary-light"
                         title={`${row.file.media_type} → ${row.conversion?.media_type || row.selectedFormat}`}
                       >
                         {row.conversion?.media_type || row.selectedFormat}
@@ -479,7 +487,7 @@ function FileTable({
                   )}
               </td>
               {hasQuality && (
-                <td className={`${alwaysShowQuality ? '' : 'hidden xl:table-cell '}px-4 py-3 whitespace-nowrap`}>
+                <td className={`${alwaysShowQuality ? '' : 'hidden xl:table-cell '}px-1 sm:px-4 py-3 sm:w-1/5 whitespace-nowrap`}>
                   {(() => {
                     if (row.jobType === 'compression') {
                       return <span className="text-xs text-text-muted">—</span>
@@ -503,7 +511,7 @@ function FileTable({
                       )
                     }
                     return row.conversion?.quality ? (
-                      <span className="text-xs font-mono uppercase bg-primary/20 px-2 py-0.5 rounded text-primary">
+                      <span className="text-xs font-mono uppercase bg-primary/20 px-2 py-0.5 rounded text-primary-light">
                         {row.conversion.quality}
                       </span>
                     ) : (
@@ -526,7 +534,7 @@ function FileTable({
                 </td>
               )}
               {showStatusColumn && (
-                <td className="px-2 sm:px-4 py-3 whitespace-nowrap text-center">
+                <td className="px-0.5 sm:px-4 py-3 whitespace-nowrap text-center">
                   {row.jobStatus ? (() => {
                     const label = t(`table.statusLabel.${row.jobStatus}`)
                     const tooltip = row.statusMessage ? `${label} — ${row.statusMessage}` : label
@@ -545,11 +553,12 @@ function FileTable({
                 </td>
               )}
               {hasActions && (
-                <td className="px-2 sm:px-4 py-3">
+                <td className="px-1 sm:px-4 py-3">
                   <div className="flex gap-0.5 sm:gap-1.5 justify-end">
                     {row.onPreview && (
                       <button
                         onClick={row.onPreview}
+                        disabled={rowsDisabled}
                         className="p-1.5 sm:p-2 rounded-lg text-text-muted hover:text-text hover:bg-surface-dark transition duration-200"
                         title={t('table.preview')}
                       >
@@ -559,7 +568,7 @@ function FileTable({
                     {row.onDownload && row.conversion && (
                       <button
                         onClick={row.onDownload}
-                        disabled={row.isDownloading}
+                        disabled={rowsDisabled || row.isDownloading}
                         className="p-1.5 sm:p-2 rounded-lg text-success hover:bg-success/20 transition duration-200 disabled:opacity-50 disabled:cursor-not-allowed"
                         title={t('table.download')}
                       >
@@ -569,7 +578,7 @@ function FileTable({
                     {row.onRetry && (
                       <button
                         onClick={row.onRetry}
-                        disabled={row.isRetrying}
+                        disabled={rowsDisabled || row.isRetrying}
                         className="p-1.5 sm:p-2 rounded-lg text-primary-light hover:bg-primary/20 transition duration-200 disabled:opacity-50 disabled:cursor-not-allowed"
                         title={t('table.retry')}
                       >
@@ -579,7 +588,7 @@ function FileTable({
                     {row.onCancel && (
                       <button
                         onClick={row.onCancel}
-                        disabled={row.isCancelling}
+                        disabled={rowsDisabled || row.isCancelling}
                         className="p-1.5 sm:p-2 rounded-lg text-text-muted hover:text-text hover:bg-surface-dark transition duration-200 disabled:opacity-50 disabled:cursor-not-allowed"
                         title={t('table.cancel')}
                       >
@@ -589,7 +598,7 @@ function FileTable({
                     {row.onDelete && (
                       <button
                         onClick={row.onDelete}
-                        disabled={row.isDeleting}
+                        disabled={rowsDisabled || row.isDeleting}
                         className="p-1.5 sm:p-2 rounded-lg text-primary-light hover:bg-primary/20 transition duration-200 disabled:opacity-50 disabled:cursor-not-allowed"
                         title={t('table.delete')}
                       >

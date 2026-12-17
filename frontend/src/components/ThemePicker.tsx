@@ -81,7 +81,7 @@ export default function ThemePicker({ label, description, options, value, onChan
           </svg>
         </button>
         {open && (
-          <div className="absolute right-0 mt-1 w-full bg-surface-dark border border-surface-light rounded-lg shadow-xl z-10 max-h-80 overflow-y-auto">
+          <div className="popover absolute right-0 mt-1 w-full bg-surface-dark border border-surface-light rounded-lg shadow-xl z-10 max-h-80 overflow-y-auto">
             {options.map(opt => (
               <button
                 key={opt.value}

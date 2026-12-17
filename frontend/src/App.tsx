@@ -43,7 +43,7 @@ function LoadingScreen() {
   const { t } = useTranslation()
 
   return (
-    <div className="flex min-h-screen items-center justify-center bg-gradient-to-br from-surface-dark to-surface-light px-6 text-text">
+    <div className="flex min-h-full items-center justify-center bg-gradient-to-br from-surface-dark to-surface-light px-6 text-text">
       <div className="rounded-3xl border border-white/10 bg-surface-light/70 px-8 py-6 shadow-xl backdrop-blur">
         <p className="text-sm uppercase tracking-[0.2em] text-text-muted">{t('loading.session')}</p>
         <p className="mt-3 text-xl font-semibold text-primary">{t('loading.restoring')}</p>
@@ -126,9 +126,9 @@ function AppShell() {
   const showChrome = status === 'authenticated' && location.pathname !== '/auth'
 
   return (
-    <div className="flex h-screen flex-col overflow-hidden">
+    <div className="flex h-dvh flex-col overflow-hidden">
       {showChrome && <Header />}
-      <main className="flex-grow overflow-auto">
+      <main className="min-h-0 flex-1 overflow-auto [scrollbar-gutter:stable]">
         <AppRoutes />
       </main>
       {showChrome && <Footer />}

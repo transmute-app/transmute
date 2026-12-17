@@ -74,6 +74,23 @@ it('toggles only completed rows on each page, keeps selection on sort and resets
   ])
 })
 
+it('keeps the current page visible and disables its actions until the next page arrives', async () => {
+  let finish!: (r: Response) => void
+  fetchMock.mockResolvedValueOnce(response([entry('first')]))
+    .mockReturnValueOnce(new Promise(resolve => { finish = resolve }))
+  show()
+  const filename = await screen.findByText('first.png')
+  fireEvent.click(screen.getByRole('button', { name: /Next/ }))
+  expect(filename).toBeInTheDocument()
+  expect(screen.getByText('Page 1 of 2')).toBeInTheDocument()
+  expect(screen.getByTitle('Delete')).toBeDisabled()
+  expect(screen.getByTitle('Download')).toBeDisabled()
+  expect(screen.getByRole('button', { name: 'Select' })).toBeDisabled()
+  await act(async () => finish(response([entry('second')], 2)))
+  expect(screen.getByText('second.png')).toBeInTheDocument()
+  expect(screen.getByTitle('Delete')).toBeEnabled()
+})
+
 it('ignores a late page response after switching tabs', async () => {
   let finish!: (r: Response) => void
   fetchMock.mockResolvedValueOnce(response([entry('first')]))

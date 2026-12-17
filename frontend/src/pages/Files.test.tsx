@@ -168,8 +168,8 @@ describe('Files page pagination', () => {
 
     fireEvent.click(screen.getByRole('button', { name: /next/i }))
     expect(screen.getByText('Page 1 of 2')).toBeInTheDocument()
-    expect(screen.queryByRole('button', { name: 'Select' })).not.toBeInTheDocument()
-    expect(screen.queryByTitle('Delete')).not.toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Select' })).toBeDisabled()
+    expect(screen.getByTitle('Delete')).toBeDisabled()
 
     resolveNext(success
       ? pageResponse([makeFile(2)], 2, 2, 21)
@@ -180,8 +180,8 @@ describe('Files page pagination', () => {
       expect(screen.queryByRole('button', { name: /delete 1 file/i })).not.toBeInTheDocument()
     } else {
       await screen.findByText('Failed to fetch files')
-      expect(screen.queryByRole('button', { name: 'Select' })).not.toBeInTheDocument()
-      expect(screen.queryByTitle('Delete')).not.toBeInTheDocument()
+      expect(screen.getByRole('button', { name: 'Select' })).toBeDisabled()
+      expect(screen.getByTitle('Delete')).toBeDisabled()
       expect(screen.getByRole('button', { name: /next/i })).toBeEnabled()
 
       fireEvent.click(screen.getByRole('button', { name: /next/i }))

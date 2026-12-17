@@ -570,7 +570,7 @@ function Settings() {
 
   if (!loaded) {
     return (
-      <div className="min-h-screen bg-gradient-to-br from-surface-dark to-surface-light p-8 flex items-start justify-start">
+      <div className="min-h-full bg-gradient-to-br from-surface-dark to-surface-light p-8 flex items-start justify-start">
         <div className="max-w-4xl mx-auto w-full pt-8">
           <p className="text-text-muted text-sm">{t('settings.loadingSettings')}</p>
         </div>
@@ -579,7 +579,7 @@ function Settings() {
   }
 
   return (
-    <div className="min-h-screen bg-gradient-to-br from-surface-dark to-surface-light p-8">
+    <div className="min-h-full bg-gradient-to-br from-surface-dark to-surface-light p-8">
       <div className="max-w-4xl mx-auto">
         <div className="flex justify-between items-center mb-6 min-h-[4rem]">
           <h1 className="text-3xl font-bold text-primary">{t('settings.title')}</h1>
