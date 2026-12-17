@@ -1,4 +1,4 @@
-import { lazy, Suspense, useState, useEffect, useRef, useMemo, useCallback } from 'react'
+import { lazy, Suspense, useState, useEffect, useEffectEvent, useRef, useMemo, useCallback } from 'react'
 import { Link, useLocation, useNavigate } from 'react-router-dom'
 import { FaCheckCircle, FaSyncAlt, FaDownload, FaTimes } from 'react-icons/fa'
 import { FaListCheck } from 'react-icons/fa6'
@@ -320,16 +320,22 @@ function Converter() {
     }))
   }, [makePendingFile])
 
-  // Handle files passed from Files page
+  // Read the latest mode and settings without importing the same navigation twice.
+  const importFiles = useEffectEvent((incoming: FileInfo[], preferences: FormatPreferences) => {
+    const files = incoming.map(file => makePendingFile(file, mode, preferences))
+    setPendingFiles(prev => [...files, ...prev])
+    navigate(location.pathname, { replace: true })
+  })
+
   useEffect(() => {
-    if (location.state?.files && formatPreferences) {
-      const incomingFiles = location.state.files as FileInfo[]
-      const newPendingFiles: PendingFile[] = incomingFiles.map(file => makePendingFile(file, mode))
-      setPendingFiles(prev => [...newPendingFiles, ...prev])
-      // Clear the location state to prevent re-adding on refresh
-      navigate(location.pathname, { replace: true })
-    }
-  }, [location.state, location.pathname, navigate, mode, makePendingFile, formatPreferences])
+    const incoming = location.state?.files as FileInfo[] | undefined
+    if (!incoming) return
+    let active = true
+    preferencesRequest.current?.then(preferences => {
+      if (active) importFiles(incoming, preferences)
+    })
+    return () => { active = false }
+  }, [location.state])
 
   const processFiles = async (files: File[]) => {
     if (files.length === 0) return

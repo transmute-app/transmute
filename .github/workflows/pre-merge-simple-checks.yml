@@ -26,6 +26,9 @@ jobs:
         run: |
           make install-frontend
         
+      - name: Lint Frontend
+        run: make lint-frontend
+
       - name: Test Build Frontend
         run: |
           make build-frontend

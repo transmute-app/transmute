@@ -1,3 +1,4 @@
+import { StrictMode } from 'react'
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { I18nextProvider } from 'react-i18next'
 import { MemoryRouter } from 'react-router-dom'
@@ -145,6 +146,36 @@ describe('Converter drop-zone interactions', () => {
     })
     return () => resolveUpload(new Response(JSON.stringify(makeUploadResponse('first.txt', 'file-1')), { status: 200 }))
   }
+
+  it('imports files once after saved defaults arrive in Strict Mode', async () => {
+    let finish!: (response: Response) => void
+    const request = new Promise<Response>(resolve => { finish = resolve })
+    fetchSpy.mockImplementation(async (input: RequestInfo | URL) => {
+      const url = urlFromFetchInput(input)
+      if (url === '/api/default-formats') return request
+      return defaultFetchResponse(url) ?? new Response(null, { status: 404 })
+    })
+    const file = {
+      ...makeUploadResponse('photo.heic', 'photo-1').metadata,
+      extension: '.heic',
+      media_type: 'heic',
+      compatible_formats: { jpeg: [], apng: [] },
+    }
+    render(
+      <StrictMode>
+        <I18nextProvider i18n={i18n}>
+          <MemoryRouter initialEntries={[{ pathname: '/', state: { files: [file] } }]}>
+            <Converter />
+          </MemoryRouter>
+        </I18nextProvider>
+      </StrictMode>,
+    )
+    expect(screen.queryByTitle('heic → apng')).toBeNull()
+    finish(Response.json({ defaults: [{ input_format: 'heic', output_format: 'jpeg' }], aliases: {} }))
+    await screen.findByTitle('heic → jpeg')
+    expect(screen.getAllByTitle('heic → jpeg')).toHaveLength(1)
+    expect(fileUploadCount()).toBe(0)
+  })
 
   it.each([
     ['jpeg', 'jpeg'],

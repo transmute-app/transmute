@@ -21,9 +21,9 @@ interface ApiKeyCreated extends ApiKey {
 function Account() {
   const { user, replaceUser } = useAuth()
   const { t } = useTranslation()
-  const [username, setUsername] = useState('')
-  const [email, setEmail] = useState('')
-  const [fullName, setFullName] = useState('')
+  const [username, setUsername] = useState(user?.username ?? '')
+  const [email, setEmail] = useState(user?.email ?? '')
+  const [fullName, setFullName] = useState(user?.full_name ?? '')
   const [password, setPassword] = useState('')
   const [currentPassword, setCurrentPassword] = useState('')
   const [saving, setSaving] = useState(false)
@@ -38,26 +38,22 @@ function Account() {
   const [keyError, setKeyError] = useState<string | null>(null)
   const [copied, setCopied] = useState(false)
 
-  useEffect(() => {
-    if (!user) return
+  const [previousUser, setPreviousUser] = useState(user)
+  if (user && user !== previousUser) {
+    setPreviousUser(user)
     setUsername(user.username)
     setEmail(user.email ?? '')
     setFullName(user.full_name ?? '')
-  }, [user])
-
-  // Fetch API keys
-  useEffect(() => {
-    loadApiKeys()
-  }, [])
-
-  const loadApiKeys = async () => {
-    try {
-      const data = await apiJson<{ api_keys: ApiKey[] }>('/api/api-keys')
-      setApiKeys(data.api_keys)
-    } catch {
-      // silently fail on initial load
-    }
   }
+
+  const loadApiKeys = () =>
+    apiJson<{ api_keys: ApiKey[] }>('/api/api-keys')
+      .then(data => setApiKeys(data.api_keys))
+      .catch(() => {}) // Keep the current list if loading fails.
+
+  useEffect(() => {
+    void loadApiKeys()
+  }, [])
 
   const handleCreateKey = async () => {
     if (!newKeyName.trim()) return
