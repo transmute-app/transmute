@@ -1,7 +1,7 @@
 # Local sandbox to try the OIDC login flow with Transmute served under a
 # sub-path (/transmute). NOT for production.
 #
-#   docker compose -f docker-compose-oidc-test.yml up
+#   docker compose -f docker-compose.oidc-test.yml up
 #
 # Then open http://localhost:3313/transmute/ and sign in with:
 #   username: testuser   password: password
