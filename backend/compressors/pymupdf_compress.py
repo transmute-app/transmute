@@ -37,7 +37,7 @@ _DOWNSCALE_MIN_DIMENSION = 1000
 
 
 class PyMuPDFCompressor(CompressorInterface):
-    """Same-format PDF compressor backed by PyMuPDF (fitz).
+    """Same-format PDF compressor backed by PyMuPDF.
 
     Size reduction comes from two passes:
 
@@ -77,7 +77,7 @@ class PyMuPDFCompressor(CompressorInterface):
             ValueError: If the configured format isn't supported.
             RuntimeError: If PDF compression fails.
         """
-        import fitz  # PyMuPDF — lazy-imported so the package stays importable.
+        import pymupdf  # Lazy import keeps the compressor package importable.
 
         if not self.can_compress():
             raise ValueError(
@@ -109,9 +109,9 @@ class PyMuPDFCompressor(CompressorInterface):
         os.close(tmp_fd)
 
         try:
-            doc = fitz.open(self.input_file)
+            doc = pymupdf.open(self.input_file)
             try:
-                self._recompress_images(fitz, doc, quality, downscale)
+                self._recompress_images(pymupdf, doc, quality, downscale)
                 doc.save(
                     tmp_output,
                     garbage=4,
@@ -140,7 +140,7 @@ class PyMuPDFCompressor(CompressorInterface):
         return [output_file]
 
     @staticmethod
-    def _recompress_images(fitz, doc, quality: int, downscale: bool) -> None:
+    def _recompress_images(pymupdf, doc, quality: int, downscale: bool) -> None:
         """Re-encode embedded raster images to lower-quality JPEG in place.
 
         Images carrying transparency (an alpha channel or a soft mask) are left
@@ -164,7 +164,7 @@ class PyMuPDFCompressor(CompressorInterface):
                 if smask and smask[0] != "null":
                     continue
 
-                pix = fitz.Pixmap(doc, xref)
+                pix = pymupdf.Pixmap(doc, xref)
 
                 # Stencil masks and alpha-bearing images can't round-trip
                 # through JPEG without losing information; leave them as-is.
@@ -173,7 +173,7 @@ class PyMuPDFCompressor(CompressorInterface):
 
                 # JPEG can't encode CMYK via PyMuPDF; convert to RGB first.
                 if pix.n - pix.alpha >= 4:
-                    pix = fitz.Pixmap(fitz.csRGB, pix)
+                    pix = pymupdf.Pixmap(pymupdf.csRGB, pix)
 
                 if downscale and (pix.width > _DOWNSCALE_MIN_DIMENSION or
                                   pix.height > _DOWNSCALE_MIN_DIMENSION):

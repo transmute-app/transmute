@@ -144,10 +144,10 @@ def detect_pdf_type(file_path: Path) -> str:
     Returns:
         A string indicating the PDF type (e.g. "pdf/a", "pdf/x"), or "pdf" if no specific type is detected
     """
-    import fitz
+    import pymupdf
 
     try:
-        doc = fitz.open(str(file_path))
+        doc = pymupdf.open(str(file_path))
     except Exception as exc:
         raise ValueError(f"Could not open PDF: {exc}") from exc
 

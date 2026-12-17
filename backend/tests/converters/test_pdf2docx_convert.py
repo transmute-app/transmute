@@ -3,7 +3,7 @@ from pathlib import Path
 from zipfile import ZipFile
 
 from docx import Document
-import fitz
+import pymupdf
 from PIL import Image
 import pytest
 
@@ -72,21 +72,21 @@ def batched_converter(tmp_path, monkeypatch):
     settings = Settings(data_dir=tmp_path, _env_file=None)
     monkeypatch.setattr(pdf2docx_convert, "get_settings", lambda: settings)
     source = settings.upload_dir / "report.pdf"
-    with fitz.open() as pdf:
+    with pymupdf.open() as pdf:
         pdf.new_page(width=400, height=700)  # Blank leading page.
         for i, color in enumerate(("red", "blue", "red", "green"), 2):
             page = pdf.new_page(width=400 if i % 2 else 600, height=700)
             page.insert_text((40, 40), f"Report page {i}")
             image = BytesIO()
             Image.new("RGB", (120, 100), color).save(image, format="PNG")
-            page.insert_image(fitz.Rect(40, 100, 160, 200), stream=image.getvalue())
+            page.insert_image(pymupdf.Rect(40, 100, 160, 200), stream=image.getvalue())
         pdf.save(source)
     return PDF2DOCXConverter(str(source), str(settings.output_dir), "pdf", "docx")
 
 
 def test_batches_preserve_layout_images_and_order(batched_converter, monkeypatch):
     append = docx_batches._append_batch
-    get_fonts = fitz.Page.get_fonts
+    get_fonts = pymupdf.Page.get_fonts
     scans = []
     ranges = []
 
@@ -101,7 +101,7 @@ def test_batches_preserve_layout_images_and_order(batched_converter, monkeypatch
         ranges.append((start, end))
         return append(pdf, document, start, end, fonts, options)
 
-    monkeypatch.setattr(fitz.Page, "get_fonts", count_fonts)
+    monkeypatch.setattr(pymupdf.Page, "get_fonts", count_fonts)
     monkeypatch.setattr(docx_batches, "_append_batch", record_batch)
     output, = batched_converter.convert()
     assert ranges == [(0, 2), (2, 4), (4, 5)]

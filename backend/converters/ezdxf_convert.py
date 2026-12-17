@@ -23,10 +23,7 @@ def _silence_mupdf_errors() -> None:
     try:
         import pymupdf
     except ImportError:
-        try:
-            import fitz as pymupdf
-        except ImportError:
-            return
+        return
 
     tools = getattr(pymupdf, "TOOLS", None)
     if tools is None:

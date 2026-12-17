@@ -321,7 +321,7 @@ class LibreOfficeConverter(ConverterInterface):
 
     def _convert_to_image(self, overwrite: bool, quality: str = 'medium') -> list[str]:
         """Render every slide as an image by going PPTX → PDF → image."""
-        import fitz  # PyMuPDF
+        import pymupdf
         from PIL import Image
 
         input_filename = Path(self.input_file).stem
@@ -337,10 +337,10 @@ class LibreOfficeConverter(ConverterInterface):
             pdf_path = self._run_libreoffice(tmp_dir, 'pdf')
 
             # Step 2: render every page at 200 DPI
-            doc = fitz.open(pdf_path)
+            doc = pymupdf.open(pdf_path)
             page_images: list[Image.Image] = []
             zoom = 200 / 72
-            matrix = fitz.Matrix(zoom, zoom)
+            matrix = pymupdf.Matrix(zoom, zoom)
 
             for page in doc:
                 pix = page.get_pixmap(matrix=matrix)

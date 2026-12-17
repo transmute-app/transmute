@@ -3,15 +3,16 @@ import gc
 from hashlib import sha256
 from pathlib import Path
 from tempfile import TemporaryDirectory
+from typing import TYPE_CHECKING
 
 from docx import Document
 from docx.image.image import Image
 from docx.opc.constants import RELATIONSHIP_TYPE as RT
 from docx.opc.packuri import PackURI
 from docx.opc.part import Part
-from pdf2docx.font.Fonts import Fonts
-from pdf2docx.page.Page import Page
-from pdf2docx.page.RawPageFactory import RawPageFactory
+
+if TYPE_CHECKING:
+    from pdf2docx.font.Fonts import Fonts
 
 
 class _DiskImage(Part):
@@ -45,7 +46,10 @@ def _spool_images(document, directory: Path) -> None:
     part.get_or_add_image = get_or_add_image
 
 
-def _append_batch(pdf, document, start: int, end: int, fonts: Fonts, options: dict) -> None:
+def _append_batch(pdf, document, start: int, end: int, fonts: "Fonts", options: dict) -> None:
+    from pdf2docx.page.Page import Page
+    from pdf2docx.page.RawPageFactory import RawPageFactory
+
     # pdf2docx 0.5.13's Converter.parse builds every Page and scans every font
     # even for a range. Use its page-level steps with one font map per document.
     for index in range(start, end):
@@ -68,6 +72,8 @@ def _append_batch(pdf, document, start: int, end: int, fonts: Fonts, options: di
 
 
 def convert_batches(converter, output: Path, batch_size: int) -> None:
+    from pdf2docx.font.Fonts import Fonts
+
     pdf = converter.fitz_doc
     if pdf.needs_pass:
         converter.load_pages()  # Apply pdf2docx's normal password check before reading fonts.
