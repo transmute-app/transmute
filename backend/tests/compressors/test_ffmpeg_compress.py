@@ -236,13 +236,80 @@ def test_compress_video_with_odd_dimensions(monkeypatch, safe_path_test_settings
 
 
 @pytest.mark.parametrize("media_type", sorted(FFmpegCompressor._multi_stream_video_formats))
-def test_multi_stream_video_formats_map_all_audio_and_subtitle_tracks(tmp_path, media_type):
-    """Multi-track containers must explicitly map all video, audio, and subtitle streams."""
+def test_multi_stream_video_formats_map_all_video_and_audio_tracks(tmp_path, media_type):
+    """Multi-track containers must explicitly map all video and audio streams."""
     args = _make_compressor(tmp_path, media_type)._build_codec_args('balanced')
 
     map_values = [args[i + 1] for i, token in enumerate(args) if token == '-map']
-    assert map_values == ['0:V?', '0:a?', '0:s?']
-    assert args[args.index('-c:s') + 1] == 'copy'
+    if media_type == 'mkv':
+        assert map_values == ['0:V?', '0:a?', '0:s?']
+        assert args[args.index('-c:s') + 1] == 'copy'
+    else:
+        assert map_values == ['0:V?', '0:a?']
+        assert '-c:s' not in args
+
+
+@pytest.mark.parametrize(
+    ("media_type", "subtitle_streams", "expected_sub_maps"),
+    [
+        (
+            "mp4",
+            [
+                {"index": 2, "codec_type": "subtitle", "codec_name": "mov_text"},
+                {"index": 3, "codec_type": "subtitle", "codec_name": "subrip"},
+            ],
+            ["0:2"],
+        ),
+        (
+            "mp4",
+            [{"index": 2, "codec_type": "subtitle", "codec_name": "hdmv_pgs_subtitle"}],
+            [],
+        ),
+        (
+            "webm",
+            [
+                {"index": 2, "codec_type": "subtitle", "codec_name": "webvtt"},
+                {"index": 3, "codec_type": "subtitle", "codec_name": "ass"},
+            ],
+            ["0:2"],
+        ),
+        (
+            "mkv",
+            [
+                {"index": 3, "codec_type": "subtitle", "codec_name": "subrip"},
+                {"index": 4, "codec_type": "subtitle", "codec_name": "ass"},
+                {"index": 5, "codec_type": "subtitle", "codec_name": "mov_text"},
+            ],
+            ["0:3", "0:4"],
+        ),
+        (
+            "avi",
+            [{"index": 2, "codec_type": "subtitle", "codec_name": "subrip"}],
+            [],
+        ),
+    ],
+)
+def test_subtitle_stream_mapping_filters_by_container_compatibility(
+    tmp_path, media_type, subtitle_streams, expected_sub_maps
+):
+    """Only muxer-compatible subtitle codecs are mapped with -c:s copy."""
+    probe_data = {
+        "streams": [
+            {"index": 0, "codec_type": "video", "codec_name": "h264"},
+            {"index": 1, "codec_type": "audio", "codec_name": "aac"},
+            *subtitle_streams,
+        ]
+    }
+    args = _make_compressor(tmp_path, media_type)._build_codec_args(
+        'balanced', probe_data=probe_data
+    )
+
+    map_values = [args[i + 1] for i, token in enumerate(args) if token == '-map']
+    assert map_values == ['0:V?', '0:a?', *expected_sub_maps]
+    if expected_sub_maps:
+        assert args[args.index('-c:s') + 1] == 'copy'
+    else:
+        assert '-c:s' not in args
 
 
 @pytest.mark.parametrize("media_type", ["3gp", "f4v", "flv", "gif", "mp3"])

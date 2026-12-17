@@ -151,6 +151,28 @@ class FFmpegCompressor(CompressorInterface):
         'ts',
         'webm',
     }
+    # Subtitle codecs each container muxer can stream-copy with ``-c:s copy``.
+    # Incompatible subtitle tracks are omitted rather than causing FFmpeg to
+    # abort compression.
+    _subtitle_copy_codecs_by_format: dict[str, frozenset[str]] = {
+        'mkv': frozenset({
+            'subrip',
+            'srt',
+            'ass',
+            'ssa',
+            'webvtt',
+            'hdmv_pgs_subtitle',
+            'dvd_subtitle',
+            'dvb_subtitle',
+            'arib_caption',
+        }),
+        'mp4': frozenset({'mov_text'}),
+        'mov': frozenset({'mov_text'}),
+        'm4v': frozenset({'mov_text'}),
+        'webm': frozenset({'webvtt'}),
+        'ts': frozenset({'dvb_subtitle'}),
+        'avi': frozenset(),
+    }
     # MPEG-family containers whose default codecs honor qscale (``-q:v``).
     _qscale_video_formats: set = {
         'flv',
@@ -303,9 +325,12 @@ class FFmpegCompressor(CompressorInterface):
         pixel_ratio = max_pixels / baseline_pixels
         return min(max(1.0, pixel_ratio ** 0.85), 12.0)
 
-    def get_media_based_timeout_seconds(self) -> int | None:
+    def get_media_based_timeout_seconds(
+        self, probe_data: dict | None = None
+    ) -> int | None:
         """Estimate timeout from media duration and stream characteristics."""
-        probe_data = self.get_media_probe_data()
+        if probe_data is None:
+            probe_data = self.get_media_probe_data()
         if probe_data is None:
             return None
 
@@ -327,15 +352,59 @@ class FFmpegCompressor(CompressorInterface):
         timeout_seconds = self.min_timeout_seconds + math.ceil(duration_seconds * seconds_per_second)
         return min(timeout_seconds, self.max_timeout_seconds)
 
-    def get_compression_timeout_seconds(self) -> int:
+    def get_compression_timeout_seconds(
+        self, probe_data: dict | None = None
+    ) -> int:
         """Estimate a compression timeout from media metadata with size fallback."""
         size_based_timeout = self.get_size_based_timeout_seconds()
-        media_based_timeout = self.get_media_based_timeout_seconds()
+        media_based_timeout = self.get_media_based_timeout_seconds(probe_data=probe_data)
         if media_based_timeout is None:
             return size_based_timeout
         return max(size_based_timeout, media_based_timeout)
 
-    def _build_codec_args(self, compression_level: Optional[str]) -> list[str]:
+    def _build_stream_map_args(self, probe_data: dict | None = None) -> list[str]:
+        """Build explicit FFmpeg stream-mapping flags for multi-track containers.
+
+        Maps all non-attached-picture video streams and all audio streams so
+        additional audio tracks (and their language metadata) survive
+        compression. Subtitle streams are stream-copied only when their codec
+        is compatible with the destination container's muxer.
+        """
+        fmt = self.media_type
+        if fmt not in self._multi_stream_video_formats:
+            return []
+
+        args = ['-map', '0:V?', '-map', '0:a?']
+        allowed_sub_codecs = self._subtitle_copy_codecs_by_format.get(fmt, frozenset())
+
+        if probe_data is not None:
+            mapped_subs = False
+            for stream in probe_data.get('streams', []):
+                if stream.get('codec_type') != 'subtitle':
+                    continue
+                codec_name = (stream.get('codec_name') or '').lower()
+                stream_index = stream.get('index')
+                if (
+                    codec_name in allowed_sub_codecs
+                    and isinstance(stream_index, int)
+                    and not isinstance(stream_index, bool)
+                ):
+                    args.extend(['-map', f'0:{stream_index}'])
+                    mapped_subs = True
+            if mapped_subs:
+                args.extend(['-c:s', 'copy'])
+        elif fmt == 'mkv':
+            # Without ffprobe metadata, only Matroska safely copies common
+            # subtitle streams without muxer-compatibility errors.
+            args.extend(['-map', '0:s?', '-c:s', 'copy'])
+
+        return args
+
+    def _build_codec_args(
+        self,
+        compression_level: Optional[str],
+        probe_data: dict | None = None,
+    ) -> list[str]:
         """Build the FFmpeg codec/quality arguments for the configured format."""
         fmt = self.media_type
         args: list[str] = []
@@ -361,16 +430,7 @@ class FFmpegCompressor(CompressorInterface):
             return args
 
         if fmt in self._h264_video_formats:
-            if fmt in self._multi_stream_video_formats:
-                # Map all non-attached-picture video streams, all audio tracks,
-                # and all subtitle tracks (stream-copied) so multi-track files
-                # keep every audio/subtitle stream and its language metadata.
-                args.extend([
-                    '-map', '0:V?',
-                    '-map', '0:a?',
-                    '-map', '0:s?',
-                    '-c:s', 'copy',
-                ])
+            args.extend(self._build_stream_map_args(probe_data=probe_data))
             audio_bitrate = _AUDIO_BITRATE_BY_LEVEL.get(compression_level, _DEFAULT_AUDIO_BITRATE)
             # ``getattr`` keeps settings stubs without ``ffmpeg_accel`` working.
             accel_mode = getattr(get_settings(), 'ffmpeg_accel', 'none')
@@ -423,13 +483,7 @@ class FFmpegCompressor(CompressorInterface):
             return args
 
         if fmt in self._vp9_video_formats:
-            if fmt in self._multi_stream_video_formats:
-                args.extend([
-                    '-map', '0:V?',
-                    '-map', '0:a?',
-                    '-map', '0:s?',
-                    '-c:s', 'copy',
-                ])
+            args.extend(self._build_stream_map_args(probe_data=probe_data))
             crf = _VP9_CRF_BY_LEVEL.get(compression_level, _DEFAULT_VP9_CRF)
             audio_bitrate = _AUDIO_BITRATE_BY_LEVEL.get(compression_level, _DEFAULT_AUDIO_BITRATE)
             args.extend([
@@ -520,6 +574,7 @@ class FFmpegCompressor(CompressorInterface):
         os.close(tmp_fd)
 
         validate_safe_path(self.input_file)
+        probe_data = self.get_media_probe_data()
         cmd = [
             self.ffmpeg_path,
             '-y',  # Always overwrite the pre-created tmp file.
@@ -531,10 +586,10 @@ class FFmpegCompressor(CompressorInterface):
             cmd.extend(['-vaapi_device', getattr(
                 get_settings(), 'ffmpeg_vaapi_device', '/dev/dri/renderD128')])
         cmd.extend(['-i', self.input_file])
-        cmd.extend(self._build_codec_args(compression_level))
+        cmd.extend(self._build_codec_args(compression_level, probe_data=probe_data))
         cmd.append(tmp_output)
 
-        timeout_seconds = self.get_compression_timeout_seconds()
+        timeout_seconds = self.get_compression_timeout_seconds(probe_data=probe_data)
 
         try:
             # Subprocess is safe here because the input file path is validated
