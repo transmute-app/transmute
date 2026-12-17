@@ -40,7 +40,7 @@ jobs:
         continue-on-error: true
         
       - name: Upload bandit results to GitHub Advanced Security
-        uses: github/codeql-action/upload-sarif@9e907b5e64f6b83e7804b09294d44122997950d6  # v4.32.3
+        uses: github/codeql-action/upload-sarif@819595899d1cfe1cc8699600736abce75d59edb3  # v4.39.6
         if: steps.bandit-scan.outcome != 'skipped' && steps.bandit-scan.outcome != 'cancelled'
         with:
           sarif_file: ${{ runner.temp }}/bandit-report.sarif
@@ -48,4 +48,4 @@ jobs:
 
       - name: Run zizmor  # Uploads results to GitHub Advanced Security automatically
         # Zizmor is a static analysis tool that detects potential vulnerabilities in GitHub actions and workflows.
-        uses: zizmorcore/zizmor-action@0dce2577a4760a2749d8cfb7a84b7d5585ebcb7d  # v0.5.0
+        uses: zizmorcore/zizmor-action@1b4550e929643b8b26a62303c6bd64814271a4f1  # v0.9.2
