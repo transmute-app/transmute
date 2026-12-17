@@ -1,0 +1,68 @@
+version: 2
+
+# Check every day, including weekends. Keep major upgrades and container
+# image changes in individual pull requests.
+updates:
+  - package-ecosystem: pip
+    directory: /
+    schedule:
+      interval: cron
+      cronjob: "7 6 * * *"
+    commit-message:
+      prefix: "chore(deps)"
+    groups:
+      python:
+        patterns: ["*"]
+        update-types: [minor, patch]
+    cooldown:
+      default-days: 7
+
+  - package-ecosystem: npm
+    directory: /frontend
+    schedule:
+      interval: cron
+      cronjob: "12 6 * * *"
+    commit-message:
+      prefix: "chore(deps)"
+    groups:
+      frontend:
+        patterns: ["*"]
+        update-types: [minor, patch]
+    cooldown:
+      default-days: 7
+
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: cron
+      cronjob: "22 6 * * *"
+    commit-message:
+      prefix: "chore(deps)"
+    groups:
+      actions:
+        patterns: ["*"]
+        update-types: [minor, patch]
+    cooldown:
+      default-days: 7
+
+  # Dependabot tracks FROM images. dockerfile-release-watch.yml handles
+  # the Calibre, Pandoc and Draw.io downloads and their per-architecture hashes.
+  - package-ecosystem: docker
+    directory: /docker
+    schedule:
+      interval: cron
+      cronjob: "27 6 * * *"
+    commit-message:
+      prefix: "chore(deps)"
+    cooldown:
+      default-days: 7
+
+  - package-ecosystem: docker-compose
+    directory: /
+    schedule:
+      interval: cron
+      cronjob: "32 6 * * *"
+    commit-message:
+      prefix: "chore(deps)"
+    cooldown:
+      default-days: 7
