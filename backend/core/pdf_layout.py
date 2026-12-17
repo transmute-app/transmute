@@ -6,9 +6,8 @@ import onnxruntime
 
 
 def load_pymupdf4llm():
-    # pymupdf-layout 1.27.2 eagerly creates two ONNX sessions without exposing
-    # session options. Automatic affinity can target CPUs unavailable inside a
-    # container. An explicit thread count disables that affinity behavior.
+    # Automatic affinity can target CPUs unavailable inside a container.
+    # An explicit thread count disables that affinity behavior.
     # Keep this workaround scoped to startup imports, before workers start.
     inference_session = onnxruntime.InferenceSession
 
@@ -21,6 +20,9 @@ def load_pymupdf4llm():
 
     onnxruntime.InferenceSession = create_session
     try:
+        # PyMuPDF 2.2 defers layout initialization until the first extraction.
+        # Load the models while the thread override is still active.
+        importlib.import_module("pymupdf.layout")
         return importlib.import_module("pymupdf4llm")
     finally:
         onnxruntime.InferenceSession = inference_session

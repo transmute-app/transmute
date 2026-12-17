@@ -24,7 +24,7 @@ def record_session(*args, **kwargs):
 onnxruntime.InferenceSession = record_session
 extractor = load_pymupdf4llm()
 assert onnxruntime.InferenceSession is record_session
-assert len(sessions) == 2
+assert len(sessions) == 3
 assert all(s.get_session_options().intra_op_num_threads == 1 for s in sessions)
 
 import pymupdf
