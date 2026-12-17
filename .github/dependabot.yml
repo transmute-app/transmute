@@ -14,6 +14,8 @@ updates:
       python:
         patterns: ["*"]
         update-types: [minor, patch]
+    cooldown:
+      default-days: 7
 
   - package-ecosystem: npm
     directory: /frontend
@@ -26,6 +28,8 @@ updates:
       frontend:
         patterns: ["*"]
         update-types: [minor, patch]
+    cooldown:
+      default-days: 7
 
   - package-ecosystem: github-actions
     directory: /
@@ -38,6 +42,8 @@ updates:
       actions:
         patterns: ["*"]
         update-types: [minor, patch]
+    cooldown:
+      default-days: 7
 
   # Dependabot tracks FROM images. dockerfile-release-watch.yml handles
   # the Calibre, Pandoc and Draw.io downloads and their per-architecture hashes.
@@ -48,6 +54,8 @@ updates:
       cronjob: "27 6 * * *"
     commit-message:
       prefix: "chore(deps)"
+    cooldown:
+      default-days: 7
 
   - package-ecosystem: docker-compose
     directory: /
@@ -56,3 +64,5 @@ updates:
       cronjob: "32 6 * * *"
     commit-message:
       prefix: "chore(deps)"
+    cooldown:
+      default-days: 7
