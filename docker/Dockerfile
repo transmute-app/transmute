@@ -9,7 +9,7 @@ COPY frontend/ .
 RUN npm run build
 
 # Stage 2: Build the TGS encoder natively for both amd64 and arm64.
-FROM rust:1.92.0-slim-bookworm AS sticker-builder
+FROM rust:1.100.1-slim-bookworm AS sticker-builder
 ADD --checksum=sha256:93c0a2cb9da6fd0a3356bfbad65c324deff9ba64cbaa1eb97af820dacf0abaa5 https://static.crates.io/crates/svg2lottie/svg2lottie-0.1.2.crate /tmp/svg2lottie.crate
 RUN tar -xzf /tmp/svg2lottie.crate && cd svg2lottie-0.1.2 && \
     cargo build --release --locked && cp target/release/svg2lottie /usr/local/bin/
