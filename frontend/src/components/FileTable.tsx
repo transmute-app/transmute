@@ -68,6 +68,8 @@ interface FileTableProps {
   selectedIds?: Set<string>
   onToggleSelect?: (id: string) => void
   onToggleSelectAll?: () => void
+  selectionDisabled?: boolean
+  pageSelection?: boolean
   converting?: boolean
   className?: string
   bulkFormats?: string[]
@@ -119,6 +121,8 @@ function FileTable({
   selectedIds,
   onToggleSelect,
   onToggleSelectAll,
+  selectionDisabled = false,
+  pageSelection = false,
   converting = false,
   className,
   bulkFormats,
@@ -191,6 +195,10 @@ function FileTable({
   const selectableRows = rows.filter(row => row.selectable !== false)
   const allSelected = selectableRows.length > 0 && selectableRows.every(row => selectedIds?.has(row.id))
 
+  const selectionLabel = pageSelection
+    ? (allSelected ? t('table.deselectPage') : t('table.selectPage'))
+    : (allSelected ? t('table.deselectAll') : t('table.selectAll'))
+
   const getDisplayFilename = (row: FileTableRow) => {
     const name = row.file.original_filename || 'download'
     if (isPending || !row.conversion) return name
@@ -244,7 +252,9 @@ function FileTable({
                   <button
                     onClick={onToggleSelectAll}
                     className="text-primary hover:text-primary-light text-lg transition duration-200"
-                    aria-label={allSelected ? t('table.deselectAll') : t('table.selectAll')}
+                    disabled={selectionDisabled}
+                    title={selectionLabel}
+                    aria-label={selectionLabel}
                   >
                     {allSelected ? <FaCheckSquare /> : <FaSquare />}
                   </button>
@@ -361,6 +371,7 @@ function FileTable({
                 <td className="px-2 sm:px-3 py-3">
                   {onToggleSelect && row.selectable !== false && (
                     <button
+                      disabled={selectionDisabled}
                       onClick={() => onToggleSelect(row.id)}
                       className="text-primary hover:text-primary-light text-lg transition duration-200"
                       aria-label={selectedIds?.has(row.id) ? t('table.deselect') : t('table.select')}

@@ -94,7 +94,8 @@ def test_recover_reserved_output(
     assert job["attempt_id"] is None
     assert job["output_file_id"] == (output_id if completed else None)
     assert job["status"] == ("completed" if completed else "failed")
-    rows, total, active = list_history(jobs, outputs, relations, "owner", 1, 20, "date", "desc")
+    rows, total, completed_count, active = list_history(jobs, outputs, relations, "owner", 1, 20, "date", "desc")
+    assert completed_count == int(completed)
     assert total == 1 and not active
     assert rows[0]["id"] == (output_id if completed else "job")
     assert rows[0]["source_filename"] == "source.png"

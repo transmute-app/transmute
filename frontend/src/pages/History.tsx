@@ -1,4 +1,4 @@
-import { lazy, Suspense, useState, useEffect } from 'react'
+import { lazy, Suspense, useState, useEffect, useEffectEvent } from 'react'
 import { useTranslation } from 'react-i18next'
 import FileTable, { type ConversionInfo, type FileTableRow, type JobStatus, type SortColumn, type SortDirection } from '../components/FileTable'
 import Pagination from '../components/Pagination'
@@ -10,6 +10,7 @@ import { cancelJob, deleteJob, retryJob, cancelCompressionJob, deleteCompression
 
 const PreviewModal = lazy(() => import('../components/PreviewModal'))
 const POLL_INTERVAL_MS = 2500
+const DELETE_CONCURRENCY = 6
 
 type HistoryMode = 'convert' | 'compress'
 
@@ -34,7 +35,12 @@ interface HistoryEntry {
 interface HistoryPage {
   entries: HistoryEntry[]
   pagination: { current_page: number; total_pages: number }
+  completed_count: number
   has_active_jobs: boolean
+}
+
+function completedIds(entries: HistoryEntry[]) {
+  return entries.filter(entry => entry.status === 'completed').map(entry => entry.id)
 }
 
 function History() {
@@ -51,6 +57,7 @@ function History() {
   const [cancellingId, setCancellingId] = useState<string | null>(null)
   const [retryingId, setRetryingId] = useState<string | null>(null)
   const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set())
+  const [selectingAll, setSelectingAll] = useState(false)
   const [deletingSelected, setDeletingSelected] = useState(false)
   const [downloadingSelected, setDownloadingSelected] = useState(false)
   const [previewConversion, setPreviewConversion] = useState<ConversionInfo | null>(null)
@@ -58,8 +65,36 @@ function History() {
   const { t } = useTranslation()
   const url = `/api/history/${mode}?page=${page}&limit=20&sort=${sortColumn}&order=${sortDirection}`
   const data = result?.url === url ? result.data : null
+  const multiplePages = (data?.pagination.total_pages ?? 0) > 1
+  const selectionBusy = selectingAll || deletingSelected
+  const bulkDisabled = selectionBusy || downloadingSelected || deletingId !== null
+  const pageIds = data ? completedIds(data.entries) : []
   const loading = !data && !loadError
   const reload = () => setRevision(value => value + 1)
+
+  const fetchOutputIds = async (signal?: AbortSignal): Promise<Set<string>> => {
+    const response = await fetch(`/api/history/${mode}/output-ids`, { signal })
+    if (!response.ok) throw new Error(t('history.fetchFailed'))
+    return new Set(await response.json())
+  }
+
+  const revalidateSelection = useEffectEvent(async (next: HistoryPage, signal: AbortSignal) => {
+    if (!selectedIds.size) return
+    const visible = new Set(completedIds(next.entries))
+    const missing = [...selectedIds].filter(id => !visible.has(id))
+    if (!missing.length) return
+
+    // Only off-page selections need a lookup. A completion can mask a deletion in the count.
+    const available = visible.size === next.completed_count ? visible : await fetchOutputIds(signal)
+    if (signal.aborted) return
+    const expired = missing.filter(id => !available.has(id))
+    if (!expired.length) return
+    setSelectedIds(prev => {
+      const updated = new Set(prev)
+      for (const id of expired) updated.delete(id)
+      return updated
+    })
+  })
 
   useEffect(() => {
     const controller = new AbortController()
@@ -72,15 +107,13 @@ function History() {
         const next: HistoryPage = await response.json()
         if (controller.signal.aborted) return
         if (page > Math.max(1, next.pagination.total_pages)) {
-          setSelectedIds(new Set())
           setPage(Math.max(1, next.pagination.total_pages))
           return
         }
-        const selectable = new Set(next.entries.filter(entry => entry.status === 'completed').map(entry => entry.id))
-        setSelectedIds(prev => new Set([...prev].filter(id => selectable.has(id))))
         setResult({ url, data: next })
         setLoadError(null)
         poll = next.has_active_jobs
+        await revalidateSelection(next, controller.signal)
       } catch (err) {
         if (controller.signal.aborted) return
         setLoadError(err instanceof Error ? err.message : t('history.loadFailed'))
@@ -101,7 +134,6 @@ function History() {
   }, [])
 
   const goToPage = (next: number) => {
-    setSelectedIds(new Set())
     setError(null)
     setLoadError(null)
     setPage(next)
@@ -109,6 +141,7 @@ function History() {
 
   const handleModeChange = (next: HistoryMode) => {
     if (next === mode) return
+    setSelectedIds(new Set())
     setMode(next)
     goToPage(1)
   }
@@ -128,23 +161,50 @@ function History() {
     })
   }
 
-  const toggleSelectAll = () => {
-    const completed = data?.entries.filter(entry => entry.status === 'completed') ?? []
-    setSelectedIds(selectedIds.size === completed.length ? new Set() : new Set(completed.map(entry => entry.id)))
+  const togglePage = () => {
+    setSelectedIds(prev => {
+      const next = new Set(prev)
+      const deselect = pageIds.every(id => prev.has(id))
+      for (const id of pageIds) {
+        if (deselect) next.delete(id)
+        else next.add(id)
+      }
+      return next
+    })
+  }
+
+  const selectAllCompleted = async () => {
+    setSelectingAll(true)
+    setError(null)
+    try {
+      const ids = await fetchOutputIds()
+      setSelectedIds(ids)
+      if (ids.size !== data?.completed_count) reload()
+    } catch (err) {
+      setError(err instanceof Error ? err.message : t('history.fetchFailed'))
+    } finally {
+      setSelectingAll(false)
+    }
   }
 
   const deleteOutput = async (id: string) => {
     const resource = mode === 'compress' ? 'compressions' : 'conversions'
     const response = await fetch(`/api/${resource}/${id}`, { method: 'DELETE' })
-    if (!response.ok) throw new Error(t('history.deleteFailed'))
+    if (!response.ok && response.status !== 404) throw new Error(t('history.deleteFailed'))
   }
 
   const handleDelete = async (entry: HistoryEntry) => {
     setDeletingId(entry.id)
     setError(null)
     try {
-      if (entry.status === 'completed') await deleteOutput(entry.id)
-      else if (mode === 'compress') await deleteCompressionJob(entry.id)
+      if (entry.status === 'completed') {
+        await deleteOutput(entry.id)
+        setSelectedIds(prev => {
+          const next = new Set(prev)
+          next.delete(entry.id)
+          return next
+        })
+      } else if (mode === 'compress') await deleteCompressionJob(entry.id)
       else await deleteJob(entry.id)
       reload()
     } catch (err) {
@@ -194,10 +254,18 @@ function History() {
   const handleDeleteSelected = async () => {
     setDeletingSelected(true)
     setError(null)
-    const results = await Promise.allSettled([...selectedIds].map(deleteOutput))
-    const errors = results.filter(r => r.status === 'rejected').map(r =>
-      r.reason instanceof Error ? r.reason.message : t('history.deleteFailed'))
-    if (errors.length) setError(errors.join('; '))
+    const ids = [...selectedIds]
+    const failed = new Set<string>()
+    // Bound concurrent requests even when the selection spans hundreds of pages.
+    for (let i = 0; i < ids.length; i += DELETE_CONCURRENCY) {
+      const batch = ids.slice(i, i + DELETE_CONCURRENCY)
+      const results = await Promise.allSettled(batch.map(deleteOutput))
+      results.forEach((result, index) => {
+        if (result.status === 'rejected') failed.add(batch[index])
+      })
+    }
+    setSelectedIds(failed)
+    if (failed.size) setError(t('history.deleteFailed'))
     reload()
     setDeletingSelected(false)
   }
@@ -218,6 +286,8 @@ function History() {
         })
       })
 
+      // Outputs can expire between the last refresh and the download.
+      if (response.status === 404) reload()
       if (!response.ok) throw new Error('Batch download failed')
 
       const filename = `transmute_batch_${new Date().toISOString().split('T')[0]}.zip`
@@ -266,31 +336,31 @@ function History() {
       onCancel: entry.status === 'queued' || entry.status === 'running' ? () => handleCancel(entry.id) : undefined,
       onRetry: retryable ? () => handleRetry(entry.id) : undefined,
       isDownloading: downloadingId === entry.id,
-      isDeleting: deletingId === entry.id,
+      isDeleting: bulkDisabled,
       isCancelling: cancellingId === entry.id,
       isRetrying: retryingId === entry.id,
     }
   })
 
   return (
-    <div className="min-h-full bg-gradient-to-br from-surface-dark to-surface-light p-8 pb-12">
+    <div className="min-h-full bg-gradient-to-br from-surface-dark to-surface-light p-4 sm:p-8 pb-12">
       <div className="max-w-6xl mx-auto">
-        <div className="flex justify-between items-center mb-6 min-h-[4rem]">
+        <div className="flex flex-wrap gap-3 justify-between items-center mb-6 min-h-[4rem]">
           <h1 className="text-3xl font-bold text-primary">{t('history.title')}</h1>
-          <div className="flex gap-3">
+          <div className="flex flex-wrap gap-3" aria-live="polite">
             {selectedIds.size > 0 && (
               <>
                 <button
                   onClick={handleDownloadSelected}
-                  disabled={downloadingSelected}
-                  className="bg-success hover:bg-success-dark text-white font-semibold py-2 px-6 rounded-lg transition duration-200 shadow-md hover:shadow-lg disabled:opacity-50 disabled:cursor-not-allowed"
+                  disabled={bulkDisabled}
+                  className="bg-success hover:bg-success-dark text-white font-semibold py-2 px-3 text-sm sm:px-6 sm:text-base rounded-lg transition duration-200 shadow-md hover:shadow-lg disabled:opacity-50 disabled:cursor-not-allowed"
                 >
                   {downloadingSelected ? t('history.downloadingSelected') : t('history.downloadSelected', { count: selectedIds.size })}
                 </button>
                 <button
                   onClick={handleDeleteSelected}
-                  disabled={deletingSelected}
-                  className="bg-primary/20 hover:bg-primary/40 text-primary-light font-semibold py-2 px-6 rounded-lg transition duration-200 shadow-md hover:shadow-lg disabled:opacity-50 disabled:cursor-not-allowed"
+                  disabled={bulkDisabled}
+                  className="bg-primary/20 hover:bg-primary/40 text-primary-light font-semibold py-2 px-3 text-sm sm:px-6 sm:text-base rounded-lg transition duration-200 shadow-md hover:shadow-lg disabled:opacity-50 disabled:cursor-not-allowed"
                 >
                   {deletingSelected ? t('history.deleting') : t('history.deleteSelected', { count: selectedIds.size })}
                 </button>
@@ -299,27 +369,51 @@ function History() {
           </div>
         </div>
 
-        <div className="mb-6 inline-flex rounded-lg border border-surface-dark bg-surface-dark/40 p-1" role="tablist">
-          <button
-            role="tab"
-            aria-selected={mode === 'convert'}
-            onClick={() => handleModeChange('convert')}
-            className={`px-4 py-1.5 text-sm font-medium rounded-md transition duration-150 ${
-              mode === 'convert' ? 'bg-primary text-text shadow' : 'text-text-muted hover:text-text'
-            }`}
-          >
-            {t('history.tabConvert')}
-          </button>
-          <button
-            role="tab"
-            aria-selected={mode === 'compress'}
-            onClick={() => handleModeChange('compress')}
-            className={`px-4 py-1.5 text-sm font-medium rounded-md transition duration-150 ${
-              mode === 'compress' ? 'bg-primary text-text shadow' : 'text-text-muted hover:text-text'
-            }`}
-          >
-            {t('history.tabCompress')}
-          </button>
+        <div className="mb-6 flex flex-wrap items-center justify-between gap-3">
+          <div className="inline-flex rounded-lg border border-surface-dark bg-surface-dark/40 p-1" role="tablist">
+            <button
+              role="tab"
+              disabled={selectionBusy}
+              aria-selected={mode === 'convert'}
+              onClick={() => handleModeChange('convert')}
+              className={`px-4 py-1.5 text-sm font-medium rounded-md transition duration-150 ${
+                mode === 'convert' ? 'bg-primary text-text shadow' : 'text-text-muted hover:text-text'
+              }`}
+            >
+              {t('history.tabConvert')}
+            </button>
+            <button
+              role="tab"
+              disabled={selectionBusy}
+              aria-selected={mode === 'compress'}
+              onClick={() => handleModeChange('compress')}
+              className={`px-4 py-1.5 text-sm font-medium rounded-md transition duration-150 ${
+                mode === 'compress' ? 'bg-primary text-text shadow' : 'text-text-muted hover:text-text'
+              }`}
+            >
+              {t('history.tabCompress')}
+            </button>
+          </div>
+          <div className="flex flex-wrap items-center gap-3 text-sm font-medium">
+            {data && multiplePages && data.completed_count > selectedIds.size && (
+              <button
+                onClick={selectAllCompleted}
+                disabled={bulkDisabled}
+                className="rounded-lg bg-primary/20 px-4 py-2 text-primary-light hover:bg-primary/40 disabled:opacity-50"
+              >
+                {selectingAll ? t('history.loading') : t('history.selectAllCompleted', { count: data.completed_count })}
+              </button>
+            )}
+            {selectedIds.size > 0 && (!data || multiplePages || selectedIds.size < pageIds.length) && (
+              <button
+                onClick={() => setSelectedIds(new Set())}
+                disabled={selectionBusy}
+                className="py-2 text-text-muted hover:text-text disabled:opacity-50"
+              >
+                {t('table.deselectAll')}
+              </button>
+            )}
+          </div>
         </div>
 
         {(error || loadError) && (
@@ -349,7 +443,9 @@ function History() {
             typeColumnLabel={mode === 'compress' ? t('table.compressionLevel') : undefined}
             selectedIds={selectedIds}
             onToggleSelect={toggleSelection}
-            onToggleSelectAll={toggleSelectAll}
+            onToggleSelectAll={pageIds.length ? togglePage : undefined}
+            selectionDisabled={selectionBusy}
+            pageSelection={multiplePages}
           />
         )}
 
