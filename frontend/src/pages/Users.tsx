@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useEffectEvent, useState } from 'react'
 import { useAuth, type AuthUser, type UserRole } from '../AuthContext'
 import { useTranslation } from 'react-i18next'
 import PasswordField from '../components/PasswordField'
@@ -52,22 +52,19 @@ function Users() {
     setDrafts(Object.fromEntries(nextUsers.map(user => [user.uuid, makeDraft(user)])))
   }
 
-  const loadUsers = async () => {
-    setLoading(true)
-    setError(null)
-    try {
-      const payload = await apiJson<{ users: AuthUser[] }>('/api/users')
-      setUsers(payload.users)
-      syncDrafts(payload.users)
-    } catch (err) {
-      setError(err instanceof Error ? err.message : t('users.loadFailed'))
-    } finally {
-      setLoading(false)
-    }
-  }
+  const loadUsers = () =>
+    apiJson<{ users: AuthUser[] }>('/api/users')
+      .then(({ users }) => {
+        setUsers(users)
+        syncDrafts(users)
+      })
+      .catch(err => setError(err instanceof Error ? err.message : t('users.loadFailed')))
+      .finally(() => setLoading(false))
 
+  // Changing language should not reload the list and discard unsaved edits.
+  const loadInitialUsers = useEffectEvent(loadUsers)
   useEffect(() => {
-    loadUsers()
+    void loadInitialUsers()
   }, [])
 
   const updateDraft = (userId: string, field: keyof UserDraft, value: string | boolean) => {
@@ -100,6 +97,8 @@ function Users() {
       })
       setCreateDraft(EMPTY_CREATE_DRAFT)
       setMessage(t('users.created'))
+      setLoading(true)
+      setError(null)
       await loadUsers()
     } catch (err) {
       setError(err instanceof Error ? err.message : t('users.createFailed'))
