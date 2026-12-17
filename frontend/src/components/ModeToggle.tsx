@@ -21,7 +21,7 @@ export default function ModeToggle({ mode, onChange, disabled, history }: ModeTo
     >
       <span
         aria-hidden="true"
-        className={`col-start-1 row-start-1 rounded-md bg-primary shadow-sm transition-transform duration-200 ease-out ${mode === 'compress' ? 'translate-x-full' : ''} ${disabled ? 'opacity-60' : ''}`}
+        className={`col-start-1 row-start-1 rounded-md bg-primary shadow-xs transition-transform duration-200 ease-out ${mode === 'compress' ? 'translate-x-full' : ''} ${disabled ? 'opacity-60' : ''}`}
       />
       {(['convert', 'compress'] as const).map(option => (
         <button

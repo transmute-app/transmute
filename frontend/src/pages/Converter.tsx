@@ -98,7 +98,7 @@ function UploadProgressBar({ percent }: { percent: number }) {
         className="h-1.5 w-40 overflow-hidden rounded-full bg-text-muted/30"
       >
         <div
-          className="h-full rounded-full bg-gradient-to-r from-primary via-primary-light to-primary bg-[length:200%_100%] animate-shimmer motion-reduce:animate-none transition-[width] duration-200"
+          className="h-full rounded-full bg-linear-to-r/srgb from-primary via-primary-light to-primary bg-[length:200%_100%] animate-shimmer motion-reduce:animate-none transition-[width] duration-200"
           style={{ width: `${Math.max(percent, 3)}%` }}
         />
       </div>
@@ -132,7 +132,7 @@ function UrlUpload({
         aria-label={t('converter.urlUploadHint')}
         placeholder={t('converter.urlUploadHint')}
         disabled={disabled}
-        className="w-full min-w-0 rounded-lg border border-text-muted/25 bg-surface-dark/20 px-3 py-2 text-base sm:text-sm text-text outline-none transition duration-200 placeholder:text-text-muted/80 focus:border-primary/60 focus:ring-2 focus:ring-primary/20 disabled:cursor-not-allowed disabled:opacity-60"
+        className="w-full min-w-0 rounded-lg border border-text-muted/25 bg-surface-dark/20 px-3 py-2 text-base sm:text-sm text-text outline-hidden transition duration-200 placeholder:text-text-muted/80 focus:border-primary/60 focus:ring-2 focus:ring-primary/20 disabled:cursor-not-allowed disabled:opacity-60"
       />
       <button
         type="button"
@@ -1153,7 +1153,7 @@ function Converter() {
   // Initial landing page - shown before any files are selected
   if (!hasStarted) {
     return (
-      <div className="min-h-full bg-gradient-to-br from-surface-dark to-surface-light flex items-center justify-center p-4">
+      <div className="min-h-full bg-linear-to-br/srgb from-surface-dark to-surface-light flex items-center justify-center p-4">
         <div className="bg-surface-light rounded-lg shadow-xl p-5 sm:p-8 max-w-xl w-full border border-surface-dark">
           <h1 className="text-4xl font-bold text-center text-primary mb-2">
             {t('app.name')}
@@ -1188,7 +1188,7 @@ function Converter() {
 
   // File list view - shown once files have been selected
   return (
-    <div className="min-h-full bg-gradient-to-br from-surface-dark to-surface-light p-4 max-[359px]:px-2 sm:p-8">
+    <div className="min-h-full bg-linear-to-br/srgb from-surface-dark to-surface-light p-4 max-[359px]:px-2 sm:p-8">
       <div className="max-w-4xl mx-auto">
         <div className="flex flex-wrap items-center justify-between gap-3 mb-6">
           <h1 className="text-xl min-[360px]:text-2xl sm:text-3xl font-bold text-primary">{t('app.name')}</h1>

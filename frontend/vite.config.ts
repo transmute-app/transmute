@@ -1,5 +1,6 @@
 /// <reference types="vitest/config" />
 import { defineConfig } from 'vite'
+import tailwindcss from '@tailwindcss/vite'
 import react from '@vitejs/plugin-react'
 
 // https://vitejs.dev/config/
@@ -7,7 +8,7 @@ export default defineConfig({
   // Relative asset URLs so the app can be served under a runtime sub-path
   // (resolved via the <base> tag injected by the backend). See index.html.
   base: './',
-  plugins: [react()],
+  plugins: [react(), tailwindcss()],
   build: {
     outDir: 'dist',
     rollupOptions: {

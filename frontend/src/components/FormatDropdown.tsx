@@ -163,7 +163,7 @@ function FormatDropdown({
               if (listRef.current) listRef.current.scrollTop = 0
             }}
             aria-label={t('dropdown.search')}
-            className="bg-transparent text-[16px] sm:text-xs text-text placeholder-text-muted/50 outline-none w-full font-mono"
+            className="bg-transparent text-[16px] sm:text-xs text-text placeholder-text-muted/50 outline-hidden w-full font-mono"
             placeholder={t('dropdown.search')}
           />
         </div>

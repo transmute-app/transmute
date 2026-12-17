@@ -7,7 +7,7 @@
     the Settings UI can render swatches without parsing the stylesheet.
   - Custom themes are fetched from `GET /api/settings/themes` and injected
     into the DOM at runtime by creating a `<style>` tag whose contents are
-    `[data-theme="<key>"] { --color-...: r g b; ... }` rules. Tailwind
+    `[data-theme="<key>"] { --color-...: rgb(r g b); ... }` rules. Tailwind
     utility classes already resolve those CSS variables, so no rebuild is
     needed for newly registered themes.
   - The registry is cached to localStorage so the pre-paint blocking
@@ -127,18 +127,13 @@ export function tokenToCssVar(token: string): string {
 
 /** Build a single `:root[data-theme="…"] { … }` CSS block for one theme.
  *
- * NOTE: we use `:root[data-theme="…"]` rather than just `[data-theme="…"]`
- * so that the rule has specificity (0,2,0) — high enough to win against
- * the built-in `[data-theme="rubedo"], :root` rule in index.css, which
- * applies `:root` (specificity 0,1,0) as the universal fallback. Without
- * the bump, source order decides and the bundled stylesheet (loaded
- * after this <style> element) wins, leaving custom themes overridden
- * by rubedo's `:root` values.
+ * Use the same selector as the cached theme in index.html so the two
+ * agree when the bundled stylesheet loads.
  */
 function buildThemeRule(theme: CustomTheme): string {
   const declarations = THEME_COLOR_TOKENS.map(tok => {
     const hex = theme.colors[tok]
-    return `  ${tokenToCssVar(tok)}: ${hexToRgbChannels(hex)};`
+    return `  ${tokenToCssVar(tok)}: rgb(${hexToRgbChannels(hex)});`
   }).join('\n')
   // Escape backslashes and double quotes in the key, though the backend slug regex
   // forbids them. This keeps the selector safe even for hand-edited cache.

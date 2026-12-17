@@ -162,7 +162,7 @@ function Users() {
   }
 
   return (
-    <div className="min-h-full bg-gradient-to-br from-surface-dark to-surface-light p-8 pb-12">
+    <div className="min-h-full bg-linear-to-br/srgb from-surface-dark to-surface-light p-8 pb-12">
       <div className="max-w-4xl mx-auto">
         <div className="flex justify-between items-center mb-6 min-h-[4rem]">
           <h1 className="text-3xl font-bold text-primary">{t('users.title')}</h1>
@@ -180,19 +180,19 @@ function Users() {
               {t('fields.username')}
               <span aria-hidden="true" className="text-red-500 text-lg font-semibold leading-none">*</span>
             </label>
-            <input value={createDraft.username} onChange={event => setCreateDraft(prev => ({ ...prev, username: event.target.value }))} className="w-full rounded-lg border border-surface-light bg-surface-dark px-4 py-3 text-sm text-text outline-none focus:ring-2 focus:ring-primary/20" required />
+            <input value={createDraft.username} onChange={event => setCreateDraft(prev => ({ ...prev, username: event.target.value }))} className="w-full rounded-lg border border-surface-light bg-surface-dark px-4 py-3 text-sm text-text outline-hidden focus:ring-2 focus:ring-primary/20" required />
           </div>
           <div>
             <label className="mb-2 block text-sm font-medium text-text">{t('fields.email')}</label>
-            <input value={createDraft.email} onChange={event => setCreateDraft(prev => ({ ...prev, email: event.target.value }))} className="w-full rounded-lg border border-surface-light bg-surface-dark px-4 py-3 text-sm text-text outline-none focus:ring-2 focus:ring-primary/20" type="email" />
+            <input value={createDraft.email} onChange={event => setCreateDraft(prev => ({ ...prev, email: event.target.value }))} className="w-full rounded-lg border border-surface-light bg-surface-dark px-4 py-3 text-sm text-text outline-hidden focus:ring-2 focus:ring-primary/20" type="email" />
           </div>
           <div>
             <label className="mb-2 block text-sm font-medium text-text">{t('fields.fullName')}</label>
-            <input value={createDraft.full_name} onChange={event => setCreateDraft(prev => ({ ...prev, full_name: event.target.value }))} className="w-full rounded-lg border border-surface-light bg-surface-dark px-4 py-3 text-sm text-text outline-none focus:ring-2 focus:ring-primary/20" />
+            <input value={createDraft.full_name} onChange={event => setCreateDraft(prev => ({ ...prev, full_name: event.target.value }))} className="w-full rounded-lg border border-surface-light bg-surface-dark px-4 py-3 text-sm text-text outline-hidden focus:ring-2 focus:ring-primary/20" />
           </div>
           <div>
             <label className="mb-2 block text-sm font-medium text-text">{t('fields.role')}</label>
-            <select value={createDraft.role} onChange={event => setCreateDraft(prev => ({ ...prev, role: event.target.value as UserRole }))} className="w-full rounded-lg border border-surface-light bg-surface-dark px-4 py-3 text-sm text-text outline-none focus:ring-2 focus:ring-primary/20">
+            <select value={createDraft.role} onChange={event => setCreateDraft(prev => ({ ...prev, role: event.target.value as UserRole }))} className="w-full rounded-lg border border-surface-light bg-surface-dark px-4 py-3 text-sm text-text outline-hidden focus:ring-2 focus:ring-primary/20">
               <option value="member">{t('users.member')}</option>
               <option value="admin">{t('users.admin')}</option>
             </select>
@@ -202,7 +202,7 @@ function Users() {
               {t('fields.password')}
               <span aria-hidden="true" className="text-red-500 text-lg font-semibold leading-none">*</span>
             </label>
-            <PasswordField value={createDraft.password} onChange={event => setCreateDraft(prev => ({ ...prev, password: event.target.value }))} inputClassName="rounded-lg border border-surface-light bg-surface-dark px-4 py-3 text-sm text-text outline-none focus:ring-2 focus:ring-primary/20" toggleButtonClassName="rounded-lg border border-surface-light bg-surface-dark px-4 text-text-muted transition hover:bg-primary/20 hover:text-primary-light focus:outline-none focus:ring-2 focus:ring-primary/20" required minLength={8} />
+            <PasswordField value={createDraft.password} onChange={event => setCreateDraft(prev => ({ ...prev, password: event.target.value }))} inputClassName="rounded-lg border border-surface-light bg-surface-dark px-4 py-3 text-sm text-text outline-hidden focus:ring-2 focus:ring-primary/20" toggleButtonClassName="rounded-lg border border-surface-light bg-surface-dark px-4 text-text-muted transition hover:bg-primary/20 hover:text-primary-light focus:outline-hidden focus:ring-2 focus:ring-primary/20" required minLength={8} />
             <p className="mt-1 text-xs text-text-muted">{t('users.passwordMustBe8')}</p>
           </div>
           <div className="flex items-end gap-4 md:col-span-2">
@@ -238,26 +238,26 @@ function Users() {
                   <div className="grid gap-4 md:grid-cols-2">
                     <label>
                       <span className="mb-2 block text-sm font-medium text-text">{t('fields.username')}</span>
-                      <input value={draft.username} onChange={event => updateDraft(user.uuid, 'username', event.target.value)} className="w-full rounded-lg border border-surface-light bg-surface-dark px-4 py-3 text-sm text-text outline-none focus:ring-2 focus:ring-primary/20" />
+                      <input value={draft.username} onChange={event => updateDraft(user.uuid, 'username', event.target.value)} className="w-full rounded-lg border border-surface-light bg-surface-dark px-4 py-3 text-sm text-text outline-hidden focus:ring-2 focus:ring-primary/20" />
                     </label>
                     <label>
                       <span className="mb-2 block text-sm font-medium text-text">{t('fields.email')}</span>
-                      <input value={draft.email} onChange={event => updateDraft(user.uuid, 'email', event.target.value)} className="w-full rounded-lg border border-surface-light bg-surface-dark px-4 py-3 text-sm text-text outline-none focus:ring-2 focus:ring-primary/20" type="email" />
+                      <input value={draft.email} onChange={event => updateDraft(user.uuid, 'email', event.target.value)} className="w-full rounded-lg border border-surface-light bg-surface-dark px-4 py-3 text-sm text-text outline-hidden focus:ring-2 focus:ring-primary/20" type="email" />
                     </label>
                     <label>
                       <span className="mb-2 block text-sm font-medium text-text">{t('fields.fullName')}</span>
-                      <input value={draft.full_name} onChange={event => updateDraft(user.uuid, 'full_name', event.target.value)} className="w-full rounded-lg border border-surface-light bg-surface-dark px-4 py-3 text-sm text-text outline-none focus:ring-2 focus:ring-primary/20" />
+                      <input value={draft.full_name} onChange={event => updateDraft(user.uuid, 'full_name', event.target.value)} className="w-full rounded-lg border border-surface-light bg-surface-dark px-4 py-3 text-sm text-text outline-hidden focus:ring-2 focus:ring-primary/20" />
                     </label>
                     {user.has_usable_password && (
                     <label className="min-w-0">
                       <span className="mb-2 block text-sm font-medium text-text">{t('fields.newPassword')}</span>
-                      <PasswordField value={draft.password} onChange={event => updateDraft(user.uuid, 'password', event.target.value)} containerClassName="flex min-w-0 items-stretch gap-2" inputClassName="min-w-0 rounded-lg border border-surface-light bg-surface-dark px-4 py-3 text-sm text-text outline-none focus:ring-2 focus:ring-primary/20" toggleButtonClassName="shrink-0 rounded-lg border border-surface-light bg-surface-dark px-4 text-text-muted transition hover:bg-primary/20 hover:text-primary-light focus:outline-none focus:ring-2 focus:ring-primary/20" placeholder={t('users.passwordPlaceholder')} minLength={8} />
+                      <PasswordField value={draft.password} onChange={event => updateDraft(user.uuid, 'password', event.target.value)} containerClassName="flex min-w-0 items-stretch gap-2" inputClassName="min-w-0 rounded-lg border border-surface-light bg-surface-dark px-4 py-3 text-sm text-text outline-hidden focus:ring-2 focus:ring-primary/20" toggleButtonClassName="shrink-0 rounded-lg border border-surface-light bg-surface-dark px-4 text-text-muted transition hover:bg-primary/20 hover:text-primary-light focus:outline-hidden focus:ring-2 focus:ring-primary/20" placeholder={t('users.passwordPlaceholder')} minLength={8} />
                       <p className="mt-1 text-xs text-text-muted">{t('users.passwordHint')}</p>
                     </label>
                     )}
                     <label>
                       <span className="mb-2 block text-sm font-medium text-text">{t('fields.role')}</span>
-                      <select value={draft.role} onChange={event => updateDraft(user.uuid, 'role', event.target.value)} disabled={currentUser?.uuid === user.uuid} className={`w-full rounded-lg border border-surface-light bg-surface-dark px-4 py-3 text-sm text-text outline-none focus:ring-2 focus:ring-primary/20${currentUser?.uuid === user.uuid ? ' opacity-50 cursor-not-allowed' : ''}`} title={currentUser?.uuid === user.uuid ? t('users.cannotChangeOwnRole') : undefined}>
+                      <select value={draft.role} onChange={event => updateDraft(user.uuid, 'role', event.target.value)} disabled={currentUser?.uuid === user.uuid} className={`w-full rounded-lg border border-surface-light bg-surface-dark px-4 py-3 text-sm text-text outline-hidden focus:ring-2 focus:ring-primary/20${currentUser?.uuid === user.uuid ? ' opacity-50 cursor-not-allowed' : ''}`} title={currentUser?.uuid === user.uuid ? t('users.cannotChangeOwnRole') : undefined}>
                         <option value="member">{t('users.member')}</option>
                         <option value="admin">{t('users.admin')}</option>
                       </select>

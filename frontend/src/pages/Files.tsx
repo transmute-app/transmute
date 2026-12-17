@@ -182,7 +182,7 @@ function Files() {
   }
 
   return (
-    <div className="min-h-full bg-gradient-to-br from-surface-dark to-surface-light p-4 max-[359px]:px-2 sm:p-8 pb-12">
+    <div className="min-h-full bg-linear-to-br/srgb from-surface-dark to-surface-light p-4 max-[359px]:px-2 sm:p-8 pb-12">
       <div className="max-w-6xl mx-auto">
         <div className="flex gap-3 justify-between items-center mb-6 min-h-[4rem] [overflow-wrap:anywhere]">
           <h1 className="shrink-0 max-w-[40%] text-2xl sm:text-3xl font-bold text-primary">{t('files.title')}</h1>

@@ -43,7 +43,7 @@ export function ConfirmDialog({
     <div className="fixed inset-0 z-50 flex items-center justify-center">
       {/* Backdrop */}
       <div
-        className="absolute inset-0 bg-black/60 backdrop-blur-sm transition-opacity"
+        className="absolute inset-0 bg-black/60 backdrop-blur-xs transition-opacity"
         onClick={onCancel}
       />
       
@@ -55,7 +55,7 @@ export function ConfirmDialog({
         aria-modal="true"
         aria-labelledby="dialog-title"
         aria-describedby="dialog-message"
-        className="dialog-panel relative bg-surface-light rounded-xl shadow-2xl p-6 max-h-[90dvh] overflow-auto max-w-md w-full mx-4 border border-surface-dark focus:outline-none"
+        className="dialog-panel relative bg-surface-light rounded-xl shadow-2xl p-6 max-h-[90dvh] overflow-auto max-w-md w-full mx-4 border border-surface-dark focus:outline-hidden"
       >
         {/* Icon */}
         <div className="flex items-center gap-3 mb-4">

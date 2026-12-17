@@ -122,7 +122,7 @@ function Account() {
   }
 
   return (
-    <div className="min-h-full bg-gradient-to-br from-surface-dark to-surface-light p-8 pb-12">
+    <div className="min-h-full bg-linear-to-br/srgb from-surface-dark to-surface-light p-8 pb-12">
       <div className="max-w-4xl mx-auto">
         <div className="flex justify-between items-center mb-6 min-h-[4rem]">
           <h1 className="text-3xl font-bold text-primary">{t('account.title')}</h1>
@@ -141,27 +141,27 @@ function Account() {
                 {t('fields.username')}
                 <span aria-hidden="true" className="text-red-500 text-lg font-semibold leading-none">*</span>
               </span>
-              <input value={username} onChange={event => setUsername(event.target.value)} className="w-full rounded-lg border border-surface-light bg-surface-dark px-4 py-3 text-sm text-text outline-none focus:ring-2 focus:ring-primary/20" required />
+              <input value={username} onChange={event => setUsername(event.target.value)} className="w-full rounded-lg border border-surface-light bg-surface-dark px-4 py-3 text-sm text-text outline-hidden focus:ring-2 focus:ring-primary/20" required />
             </label>
             <label className="block">
               <span className="mb-2 block text-sm font-medium text-text">{t('fields.email')}</span>
-              <input value={email} onChange={event => setEmail(event.target.value)} className="w-full rounded-lg border border-surface-light bg-surface-dark px-4 py-3 text-sm text-text outline-none focus:ring-2 focus:ring-primary/20" type="email" />
+              <input value={email} onChange={event => setEmail(event.target.value)} className="w-full rounded-lg border border-surface-light bg-surface-dark px-4 py-3 text-sm text-text outline-hidden focus:ring-2 focus:ring-primary/20" type="email" />
             </label>
             <label className="block md:col-span-2">
               <span className="mb-2 block text-sm font-medium text-text">{t('fields.fullName')}</span>
-              <input value={fullName} onChange={event => setFullName(event.target.value)} className="w-full rounded-lg border border-surface-light bg-surface-dark px-4 py-3 text-sm text-text outline-none focus:ring-2 focus:ring-primary/20" />
+              <input value={fullName} onChange={event => setFullName(event.target.value)} className="w-full rounded-lg border border-surface-light bg-surface-dark px-4 py-3 text-sm text-text outline-hidden focus:ring-2 focus:ring-primary/20" />
             </label>
             {user.has_usable_password && (
             <label className="block md:col-span-2">
               <span className="mb-2 block text-sm font-medium text-text">{t('fields.newPassword')}</span>
-              <PasswordField value={password} onChange={event => setPassword(event.target.value)} inputClassName="rounded-lg border border-surface-light bg-surface-dark px-4 py-3 text-sm text-text outline-none focus:ring-2 focus:ring-primary/20" toggleButtonClassName="rounded-lg border border-surface-light bg-surface-dark px-4 text-text-muted transition hover:bg-primary/20 hover:text-primary-light focus:outline-none focus:ring-2 focus:ring-primary/20" placeholder={t('account.passwordPlaceholder')} minLength={8} />
+              <PasswordField value={password} onChange={event => setPassword(event.target.value)} inputClassName="rounded-lg border border-surface-light bg-surface-dark px-4 py-3 text-sm text-text outline-hidden focus:ring-2 focus:ring-primary/20" toggleButtonClassName="rounded-lg border border-surface-light bg-surface-dark px-4 text-text-muted transition hover:bg-primary/20 hover:text-primary-light focus:outline-hidden focus:ring-2 focus:ring-primary/20" placeholder={t('account.passwordPlaceholder')} minLength={8} />
               <p className="mt-1 text-xs text-text-muted">{t('account.passwordHint')}</p>
             </label>
             )}
             {user.has_usable_password && password && (
             <label className="block md:col-span-2">
               <span className="mb-2 block text-sm font-medium text-text">{t('fields.currentPassword')}</span>
-              <PasswordField value={currentPassword} onChange={event => setCurrentPassword(event.target.value)} inputClassName="rounded-lg border border-surface-light bg-surface-dark px-4 py-3 text-sm text-text outline-none focus:ring-2 focus:ring-primary/20" toggleButtonClassName="rounded-lg border border-surface-light bg-surface-dark px-4 text-text-muted transition hover:bg-primary/20 hover:text-primary-light focus:outline-none focus:ring-2 focus:ring-primary/20" placeholder={t('account.currentPasswordPlaceholder')} required autoComplete="current-password" />
+              <PasswordField value={currentPassword} onChange={event => setCurrentPassword(event.target.value)} inputClassName="rounded-lg border border-surface-light bg-surface-dark px-4 py-3 text-sm text-text outline-hidden focus:ring-2 focus:ring-primary/20" toggleButtonClassName="rounded-lg border border-surface-light bg-surface-dark px-4 text-text-muted transition hover:bg-primary/20 hover:text-primary-light focus:outline-hidden focus:ring-2 focus:ring-primary/20" placeholder={t('account.currentPasswordPlaceholder')} required autoComplete="current-password" />
               <p className="mt-1 text-xs text-text-muted">{t('account.currentPasswordHint')}</p>
             </label>
             )}
@@ -209,7 +209,7 @@ function Account() {
               value={newKeyName}
               onChange={e => setNewKeyName(e.target.value)}
               placeholder={t('apiKeys.namePlaceholder')}
-              className="flex-1 rounded-lg border border-surface-light bg-surface-dark px-4 py-2 text-sm text-text outline-none focus:ring-2 focus:ring-primary/20"
+              className="flex-1 rounded-lg border border-surface-light bg-surface-dark px-4 py-2 text-sm text-text outline-hidden focus:ring-2 focus:ring-primary/20"
               onKeyDown={e => e.key === 'Enter' && handleCreateKey()}
             />
             <button onClick={handleCreateKey} disabled={creatingKey || !newKeyName.trim()} className="flex items-center gap-2 bg-success hover:bg-success-dark text-white font-semibold py-2 px-4 rounded-lg transition duration-200 shadow-md hover:shadow-lg disabled:opacity-50 disabled:cursor-not-allowed text-sm">

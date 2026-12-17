@@ -62,7 +62,7 @@ type FetchOptions = {
 
 async function buildApiError(response: Response) {
   const contentType = response.headers.get('content-type') || ''
-  let payload: unknown = null
+  let payload: unknown
 
   try {
     if (contentType.includes('application/json')) {

@@ -1,7 +1,8 @@
 import { lazy, Suspense, type ReactNode, useEffect } from 'react'
 import { BrowserRouter as Router, Routes, Route, Navigate, useLocation } from 'react-router-dom'
 import { useTranslation } from 'react-i18next'
-import { AuthProvider, useAuth } from './AuthContext'
+import { useAuth } from './AuthContext'
+import { AuthProvider } from './AuthProvider'
 import { ThemeProvider, useTheme } from './ThemeContext'
 import Header from './components/Header'
 import Footer from './components/Footer'
@@ -43,8 +44,8 @@ function LoadingScreen() {
   const { t } = useTranslation()
 
   return (
-    <div className="flex min-h-full items-center justify-center bg-gradient-to-br from-surface-dark to-surface-light px-6 text-text">
-      <div className="rounded-3xl border border-white/10 bg-surface-light/70 px-8 py-6 shadow-xl backdrop-blur">
+    <div className="flex min-h-full items-center justify-center bg-linear-to-br/srgb from-surface-dark to-surface-light px-6 text-text">
+      <div className="rounded-3xl border border-white/10 bg-surface-light/70 px-8 py-6 shadow-xl backdrop-blur-sm">
         <p className="text-sm uppercase tracking-[0.2em] text-text-muted">{t('loading.session')}</p>
         <p className="mt-3 text-xl font-semibold text-primary">{t('loading.restoring')}</p>
       </div>

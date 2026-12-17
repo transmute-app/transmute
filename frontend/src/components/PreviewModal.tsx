@@ -350,7 +350,7 @@ function CopyButton({ text }: { text: string }) {
   return (
     <button
       onClick={handleCopy}
-      className="absolute top-3 right-3 z-10 p-2 rounded-lg bg-surface-light/80 hover:bg-surface-light text-text-muted hover:text-text transition duration-200 backdrop-blur-sm"
+      className="absolute top-3 right-3 z-10 p-2 rounded-lg bg-surface-light/80 hover:bg-surface-light text-text-muted hover:text-text transition duration-200 backdrop-blur-xs"
       title={copied ? 'Copied!' : 'Copy to clipboard'}
     >
       {copied ? <FaCheck className="text-success text-sm" /> : <FaCopy className="text-sm" />}
@@ -618,7 +618,7 @@ function PreviewModal({ fileId, filename, mediaType, onClose }: PreviewModalProp
     <dialog
       ref={dialogRef}
       aria-label={filename}
-      className="m-auto overflow-visible bg-transparent p-0 text-text backdrop:bg-black/70 backdrop:backdrop-blur-sm"
+      className="m-auto overflow-visible bg-transparent p-0 text-text backdrop:bg-black/70 backdrop:backdrop-blur-xs"
       onCancel={onClose}
       onClick={onClose}
     >

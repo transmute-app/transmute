@@ -3,6 +3,7 @@ import { FaCheckSquare, FaSquare, FaSort, FaSortUp, FaSortDown, FaDownload, FaTr
 import { useTranslation } from 'react-i18next'
 import { formatUtcTimestamp, parseUtcTimestamp } from '../utils/datetime'
 import { stripExtension } from '../utils/filename'
+import { formatFileSize } from '../utils/fileSize'
 import FormatDropdown from './FormatDropdown'
 
 export interface FileInfo {
@@ -99,17 +100,6 @@ const COMPRESSION_LEVEL_ORDER: Record<string, number> = { light: 0, balanced: 1,
 
 function sortCompressionLevels(levels: string[]): string[] {
   return [...levels].sort((a, b) => (COMPRESSION_LEVEL_ORDER[a] ?? 99) - (COMPRESSION_LEVEL_ORDER[b] ?? 99))
-}
-
-export function formatFileSize(bytes: number): string {
-  if (bytes < 1024) return `${bytes} B`
-  const kb = bytes / 1024
-  if (kb < 1024) return `${kb.toFixed(1)} KB`
-  const mb = kb / 1024
-  if (mb < 1024) return `${mb.toFixed(1)} MB`
-  const gb = mb / 1024
-  if (gb < 1024) return `${gb.toFixed(1)} GB`
-  return `${(gb / 1024).toFixed(1)} TB`
 }
 
 function FileTable({
