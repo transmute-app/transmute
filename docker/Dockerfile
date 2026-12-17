@@ -1,4 +1,4 @@
-# Stage 1: Build frontend
+# Stage 1: Build frontend (production only; dev uses node directly via compose)
 FROM node:25-alpine AS frontend-builder
 
 WORKDIR /app/frontend
@@ -184,6 +184,23 @@ RUN apt-get update && \
     && rm -rf /var/lib/apt/lists/*
 
 COPY --from=sticker-builder /usr/local/bin/svg2lottie /usr/local/bin/
+
+# Development backend (selected explicitly by dev Compose)
+FROM backend-deps AS backend-dev
+
+COPY requirements-dev.txt .
+RUN pip install --no-cache-dir -r requirements-dev.txt
+ENV XDG_CACHE_HOME=/tmp/transmute-cache
+
+# Mirrors the production Xvfb setup, but wraps
+# `python backend/main.py` so the whole process restarts on code changes
+COPY --chmod=755 docker/entrypoint.dev.sh /app/entrypoint.dev.sh
+
+# Expose port
+EXPOSE 3313
+
+# Start the application in dev mode
+ENTRYPOINT ["/bin/bash", "/app/entrypoint.dev.sh"]
 
 # Stage 4: Runtime
 FROM backend-deps AS runtime
