@@ -1,9 +1,9 @@
 Pillow==13.0.0
 PyJWT==2.15.1
 PyMuPDF==2.2
-# pyrender pins PyOpenGL==3.1.0; the Docker image force-reinstalls 3.1.7 for the
+# pyrender pins PyOpenGL==3.1.10; the Docker image force-reinstalls 3.1.7 for the
 # OSMesa OSMesaCreateContextAttribs symbol (see docker/Dockerfile).
-PyOpenGL==3.1.0
+PyOpenGL==3.1.10
 asn1crypto==1.5.1
 authlib==1.9.11
 bcrypt==5.1.0
@@ -50,7 +50,7 @@ pyyaml==6.0.4
 rarfile==4.5
 tomli_w==1.2.0
 toons==0.9.0   # See https://github.com/alesanfra/toons/issues/10
-trimesh==5.2.3
+trimesh==5.2.4
 uvicorn==0.56.0
 vobject==0.9.12
 vtracer==1.0.0
