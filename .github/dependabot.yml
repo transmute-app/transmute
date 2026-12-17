@@ -14,6 +14,13 @@ updates:
       python:
         patterns: ["*"]
         update-types: [minor, patch]
+    # pyrender requires PyOpenGL 3.1.0. Revisit when upstream relaxes the pin.
+    ignore:
+      - dependency-name: "PyOpenGL"
+        update-types:
+          - "version-update:semver-major"
+          - "version-update:semver-minor"
+          - "version-update:semver-patch"
     cooldown:
       default-days: 7
 
