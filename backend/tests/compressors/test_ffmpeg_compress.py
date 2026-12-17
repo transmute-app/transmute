@@ -233,3 +233,142 @@ def test_compress_video_with_odd_dimensions(monkeypatch, safe_path_test_settings
         text=True,
     )
     assert probe.stdout.strip() == '322,242'
+
+
+@pytest.mark.parametrize("media_type", sorted(FFmpegCompressor._multi_stream_video_formats))
+def test_multi_stream_video_formats_map_all_video_and_audio_tracks(tmp_path, media_type):
+    """Multi-track containers must explicitly map all video and audio streams."""
+    args = _make_compressor(tmp_path, media_type)._build_codec_args('balanced')
+
+    map_values = [args[i + 1] for i, token in enumerate(args) if token == '-map']
+    if media_type == 'mkv':
+        assert map_values == ['0:V?', '0:a?', '0:s?']
+        assert args[args.index('-c:s') + 1] == 'copy'
+    else:
+        assert map_values == ['0:V?', '0:a?']
+        assert '-c:s' not in args
+
+
+@pytest.mark.parametrize(
+    ("media_type", "subtitle_streams", "expected_sub_maps"),
+    [
+        (
+            "mp4",
+            [
+                {"index": 2, "codec_type": "subtitle", "codec_name": "mov_text"},
+                {"index": 3, "codec_type": "subtitle", "codec_name": "subrip"},
+            ],
+            ["0:2"],
+        ),
+        (
+            "mp4",
+            [{"index": 2, "codec_type": "subtitle", "codec_name": "hdmv_pgs_subtitle"}],
+            [],
+        ),
+        (
+            "webm",
+            [
+                {"index": 2, "codec_type": "subtitle", "codec_name": "webvtt"},
+                {"index": 3, "codec_type": "subtitle", "codec_name": "ass"},
+            ],
+            ["0:2"],
+        ),
+        (
+            "mkv",
+            [
+                {"index": 3, "codec_type": "subtitle", "codec_name": "subrip"},
+                {"index": 4, "codec_type": "subtitle", "codec_name": "ass"},
+                {"index": 5, "codec_type": "subtitle", "codec_name": "mov_text"},
+            ],
+            ["0:3", "0:4"],
+        ),
+        (
+            "avi",
+            [{"index": 2, "codec_type": "subtitle", "codec_name": "subrip"}],
+            [],
+        ),
+    ],
+)
+def test_subtitle_stream_mapping_filters_by_container_compatibility(
+    tmp_path, media_type, subtitle_streams, expected_sub_maps
+):
+    """Only muxer-compatible subtitle codecs are mapped with -c:s copy."""
+    probe_data = {
+        "streams": [
+            {"index": 0, "codec_type": "video", "codec_name": "h264"},
+            {"index": 1, "codec_type": "audio", "codec_name": "aac"},
+            *subtitle_streams,
+        ]
+    }
+    args = _make_compressor(tmp_path, media_type)._build_codec_args(
+        'balanced', probe_data=probe_data
+    )
+
+    map_values = [args[i + 1] for i, token in enumerate(args) if token == '-map']
+    assert map_values == ['0:V?', '0:a?', *expected_sub_maps]
+    if expected_sub_maps:
+        assert args[args.index('-c:s') + 1] == 'copy'
+    else:
+        assert '-c:s' not in args
+
+
+@pytest.mark.parametrize("media_type", ["3gp", "f4v", "flv", "gif", "mp3"])
+def test_non_multi_stream_formats_do_not_add_stream_mapping(tmp_path, media_type):
+    args = _make_compressor(tmp_path, media_type)._build_codec_args('balanced')
+
+    assert '-map' not in args
+    assert '-c:s' not in args
+
+
+@requires_ffmpeg
+def test_compress_mkv_preserves_multiple_audio_tracks_and_language_metadata(
+    monkeypatch, safe_path_test_settings
+):
+    """Regression for #400: compressing an MKV must keep all audio tracks and language tags."""
+    monkeypatch.setattr(
+        'compressors.ffmpeg_compress.get_settings', lambda: safe_path_test_settings
+    )
+    input_file = safe_path_test_settings.upload_dir / f"{'a' * 32}.mkv"
+    subprocess.run(  # nosec B603
+        [
+            FFmpegCompressor.ffmpeg_path,
+            '-v', 'error', '-y',
+            '-f', 'lavfi', '-i', 'testsrc2=size=320x240:rate=25:duration=2',
+            '-f', 'lavfi', '-i', 'sine=frequency=440:sample_rate=48000:duration=2',
+            '-f', 'lavfi', '-i', 'sine=frequency=880:sample_rate=48000:duration=2',
+            '-map', '0:v', '-map', '1:a', '-map', '2:a',
+            '-c:v', 'libx264', '-crf', '5', '-preset', 'ultrafast',
+            '-c:a', 'aac', '-b:a', '256k',
+            '-metadata:s:a:0', 'language=eng',
+            '-metadata:s:a:1', 'language=spa',
+            str(input_file),
+        ],
+        check=True,
+        stdout=subprocess.PIPE,
+        stderr=subprocess.PIPE,
+    )
+
+    compressor = FFmpegCompressor(
+        input_file=str(input_file),
+        output_dir=str(safe_path_test_settings.output_dir),
+        media_type='mkv',
+    )
+    output = Path(compressor.compress(compression_level='balanced')[0])
+    assert output.exists()
+    assert output.stat().st_size < input_file.stat().st_size
+
+    probe = subprocess.run(  # nosec B603
+        [
+            FFmpegCompressor.ffprobe_path,
+            '-v', 'error',
+            '-select_streams', 'a',
+            '-show_entries', 'stream_tags=language',
+            '-of', 'csv=p=0',
+            str(output),
+        ],
+        check=True,
+        stdout=subprocess.PIPE,
+        text=True,
+    )
+    languages = [line.strip() for line in probe.stdout.splitlines() if line.strip()]
+    assert languages == ['eng', 'spa']
