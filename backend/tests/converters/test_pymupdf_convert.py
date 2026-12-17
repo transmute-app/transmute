@@ -1,7 +1,7 @@
 from io import BytesIO
 from pathlib import Path
 
-import fitz
+import pymupdf
 import pytest
 from PIL import Image
 
@@ -31,7 +31,7 @@ def test_png_to_pdf_uses_pymupdf_and_creates_pdf(tmp_path):
     assert output_path.exists()
     assert output_path.suffix == '.pdf'
 
-    with fitz.open(output_path) as document:
+    with pymupdf.open(output_path) as document:
         assert document.page_count == 1
         assert document[0].rect.width > 0
         assert document[0].rect.height > 0
@@ -39,7 +39,7 @@ def test_png_to_pdf_uses_pymupdf_and_creates_pdf(tmp_path):
 
 def test_pdfa_to_pdf_is_supported_and_creates_pdf(tmp_path):
     source = tmp_path / 'sample.pdf'
-    with fitz.open() as document:
+    with pymupdf.open() as document:
         document.new_page(width=72, height=72)
         document.save(source)
 
@@ -60,7 +60,7 @@ def test_pdfa_to_pdf_is_supported_and_creates_pdf(tmp_path):
     assert output_path.exists()
     assert output_path.suffix == '.pdf'
 
-    with fitz.open(output_path) as document:
+    with pymupdf.open(output_path) as document:
         assert document.page_count == 1
 
 
@@ -73,7 +73,7 @@ def test_registry_prefers_pymupdf_for_pdfa_to_pdf():
 @pytest.mark.parametrize(('fmt', 'quality', 'dpi'), [('png', 'low', 100), ('jpeg', 'high', 300)])
 def test_pdf_raster_preserves_translucent_colors(tmp_path, fmt, quality, dpi):
     source = tmp_path / 'layers.pdf'
-    with fitz.open() as doc:
+    with pymupdf.open() as doc:
         for color in [(1, 0.5, 0), (0.2, 0.4, 1)]:
             page = doc.new_page(width=54, height=36)
             page.draw_circle((24, 18), 12, color=None, fill=color, fill_opacity=0.5)
@@ -82,7 +82,7 @@ def test_pdf_raster_preserves_translucent_colors(tmp_path, fmt, quality, dpi):
     converter = registry.get_converter('PyMuPDFConverter')(str(source), str(tmp_path), 'pdf', fmt)
     paths = converter.convert(quality=quality)
     assert [Path(p).name for p in paths] == [f'layers-page-001.{fmt}', f'layers-page-002.{fmt}']
-    with fitz.open(source) as doc:
+    with pymupdf.open(source) as doc:
         for page, path in zip(doc, paths, strict=True):
             pixmap = page.get_pixmap(dpi=dpi, alpha=True)
             with Image.open(BytesIO(pixmap.tobytes('png'))) as reference, Image.open(path) as actual:

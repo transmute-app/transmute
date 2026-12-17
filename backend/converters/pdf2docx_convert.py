@@ -1,5 +1,6 @@
 import logging
 import os
+import warnings
 from pathlib import Path
 from typing import Optional
 
@@ -28,7 +29,15 @@ class PDF2DOCXConverter(ConverterInterface):
     @staticmethod
     def _load_pdf_converter_class():
         try:
-            from pdf2docx import Converter
+            # pdf2docx 0.5.13 still imports PyMuPDF through its legacy name.
+            with warnings.catch_warnings():
+                warnings.filterwarnings(
+                    "ignore",
+                    message=r"The `fitz` API is deprecated",
+                    category=FutureWarning,
+                    module=r"^fitz$",
+                )
+                from pdf2docx import Converter
         except ImportError as exc:
             raise RuntimeError(
                 "pdf2docx is not installed; PDF to DOCX conversion is unavailable."

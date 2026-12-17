@@ -1,6 +1,6 @@
 import os
 import shutil
-import fitz  # PyMuPDF
+import pymupdf
 import markdown
 from io import BytesIO
 from pathlib import Path
@@ -174,7 +174,7 @@ class PyMuPDFConverter(ConverterInterface):
             return {'pdf'}
         return cls.supported_output_formats - {fmt}
 
-    def _extract_text(self, doc: fitz.Document) -> str:
+    def _extract_text(self, doc: pymupdf.Document) -> str:
         """
         Extract plain text from all pages of the PDF.
 
@@ -271,7 +271,7 @@ class PyMuPDFConverter(ConverterInterface):
             return [output_file]
 
         try:
-            doc = fitz.open(self.input_file)
+            doc = pymupdf.open(self.input_file)
 
             if self.output_type == 'txt':
                 content = self._extract_text(doc)
@@ -318,7 +318,7 @@ class PyMuPDFConverter(ConverterInterface):
             image_buffer = BytesIO()
             image.save(image_buffer, format='PNG')
 
-            doc = fitz.open()
+            doc = pymupdf.open()
             try:
                 page = doc.new_page(width=width_pt, height=height_pt)
                 page.insert_image(page.rect, stream=image_buffer.getvalue())
@@ -345,7 +345,7 @@ class PyMuPDFConverter(ConverterInterface):
             return [output_file]
 
         try:
-            with fitz.open(self.input_file) as doc:
+            with pymupdf.open(self.input_file) as doc:
                 doc.save(output_file)
         except Exception:
             shutil.copy2(self.input_file, output_file)
@@ -396,7 +396,7 @@ class PyMuPDFConverter(ConverterInterface):
         output_paths: list[str] = []
 
         try:
-            doc = fitz.open(self.input_file)
+            doc = pymupdf.open(self.input_file)
         except Exception as exc:
             raise RuntimeError(f"Failed to open PDF: {exc}") from exc
 
@@ -438,8 +438,8 @@ class PyMuPDFConverter(ConverterInterface):
         return output_paths
 
     @staticmethod
-    def _render_page_image(page: fitz.Page, dpi: int) -> Image.Image:
-        pixmap = page.get_pixmap(dpi=dpi, colorspace=fitz.csRGB, alpha=True)
+    def _render_page_image(page: pymupdf.Page, dpi: int) -> Image.Image:
+        pixmap = page.get_pixmap(dpi=dpi, colorspace=pymupdf.csRGB, alpha=True)
         # MuPDF stores premultiplied colors. Its PAM writer unpremultiplies
         # just like its PNG writer, but leaves the RGBA rows uncompressed.
         pam = pixmap.tobytes("pam")
