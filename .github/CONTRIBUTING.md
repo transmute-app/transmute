@@ -93,7 +93,11 @@ Examples:
 
 #### 4.1. Install Python dependencies
 
-`pip3 install requirements.txt`
+If you're upgrading an environment that has the original `pdf2docx` installed,
+run `python3 -m pip uninstall pdf2docx` first. It shares the `pdf2docx` module
+and command with `transmute-pdf2docx`.
+
+`python3 -m pip install -r requirements.txt`
 
 #### 4.2. Build the Frontend
 

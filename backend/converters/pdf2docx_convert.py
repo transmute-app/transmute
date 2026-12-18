@@ -1,6 +1,6 @@
 import logging
 import os
-import warnings
+from contextlib import closing
 from pathlib import Path
 from typing import Optional
 
@@ -9,7 +9,7 @@ from .converter_interface import ConverterInterface
 
 
 class PDF2DOCXConverter(ConverterInterface):
-    """Convert PDF-family inputs into DOCX using the pdf2docx package."""
+    """Convert PDF-family inputs into DOCX using transmute-pdf2docx."""
 
     supported_input_formats: set = {
         'pdf',
@@ -23,25 +23,18 @@ class PDF2DOCXConverter(ConverterInterface):
         'docx',
     }
 
-    def __init__(self, input_file: str, output_dir: str, input_type: str, output_type: str):
-        super().__init__(input_file, output_dir, input_type, output_type)
-
     @staticmethod
     def _load_pdf_converter_class():
         try:
-            # pdf2docx 0.5.13 still imports PyMuPDF through its legacy name.
-            with warnings.catch_warnings():
-                warnings.filterwarnings(
-                    "ignore",
-                    message=r"The `fitz` API is deprecated",
-                    category=FutureWarning,
-                    module=r"^fitz$",
-                )
-                from pdf2docx import Converter
+            from pdf2docx import Converter
         except ImportError as exc:
             raise RuntimeError(
-                "pdf2docx is not installed; PDF to DOCX conversion is unavailable."
+                "Could not load transmute-pdf2docx; PDF to DOCX conversion is unavailable."
             ) from exc
+
+        # The original pdf2docx distribution shares the same import name.
+        if not callable(getattr(Converter, "convert_batched", None)):
+            raise RuntimeError("PDF to DOCX conversion requires transmute-pdf2docx.")
 
         return Converter
 
@@ -100,24 +93,17 @@ class PDF2DOCXConverter(ConverterInterface):
             return [output_file]
 
         converter_class = self._load_pdf_converter_class()
-        converter = None
-
         try:
-            converter = converter_class(self.input_file)
             batch_size = get_settings().pdf2docx_batch_size
-            if len(converter.fitz_doc) <= batch_size:
-                self._run_quietly(converter.convert, output_file, raw_exceptions=True)
-            else:
-                from .docx_batches import convert_batches
-
-                self._run_quietly(convert_batches, converter, Path(output_file), batch_size)
+            with closing(converter_class(self.input_file)) as converter:
+                if len(converter.fitz_doc) <= batch_size:
+                    self._run_quietly(converter.convert, output_file, raw_exceptions=True)
+                else:
+                    self._run_quietly(converter.convert_batched, output_file, batch_size=batch_size)
         except (ValueError, RuntimeError, FileNotFoundError):
             raise
         except Exception as exc:
             raise RuntimeError(f"PDF to DOCX conversion failed: {exc}") from exc
-        finally:
-            if converter is not None:
-                converter.close()
 
         if not os.path.exists(output_file):
             raise RuntimeError(f"Output file was not created: {output_file}")
