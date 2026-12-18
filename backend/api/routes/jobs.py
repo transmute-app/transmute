@@ -31,6 +31,7 @@ def _serialize_job(job: dict) -> dict:
     """Convert a DB row into the API shape expected by ``ConversionJobResponse``."""
     serialized = {
         "id": job["id"],
+        "batch_id": job.get("batch_id"),
         "user_id": job["user_id"],
         "source_file_id": job["source_file_id"],
         "output_format": job["output_format"],
@@ -118,6 +119,7 @@ def create_job(
         )
 
     job = job_db.insert_job({
+        "batch_id": request.batch_id,
         "user_id": current_user["uuid"],
         "source_file_id": source_id,
         "output_format": output_format,

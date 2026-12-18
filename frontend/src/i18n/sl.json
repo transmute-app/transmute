@@ -150,6 +150,7 @@
     "deleteSelected_two": "Izbriši {{count}} datoteki",
     "deleteSelected_few": "Izbriši {{count}} datoteke",
     "deleteSelected_other": "Izbriši {{count}} datotek",
+    "confirmDelete": "Izbrisane bodo samo izbrane naložene datoteke. Tega dejanja ni mogoče razveljaviti.",
     "deleting": "Brisanje...",
     "loadFailed": "Nalaganje datotek ni uspelo",
     "fetchFailed": "Pridobivanje datotek ni uspelo",
@@ -162,6 +163,15 @@
     "pageOf": "Stran {{page}} od {{total}}"
   },
   "history": {
+    "groupByBatch": "Združi po paketih",
+    "batchFiles": "Paket · število datotek {{count}}",
+    "batchFiles_other": "Paket · število datotek {{count}}",
+    "confirmDelete": "Izbrisane bodo samo izbrane izhodne datoteke. Tega dejanja ni mogoče razveljaviti.",
+    "matchingFiles": "Ujemajoče se datoteke",
+    "selectBatch": "Izberi paket",
+    "deselectBatch": "Prekliči izbiro paketa",
+    "search": "Išči po imenih datotek",
+    "allStatuses": "Vsa stanja",
     "title": "Opravila",
     "loading": "Nalaganje pretvorb...",
     "noConversions": "Ni še pretvorjenih datotek.",

@@ -9,6 +9,7 @@ export const TERMINAL_JOB_STATUSES: ReadonlySet<ConversionJobStatus> = new Set([
 ])
 
 export interface ConversionJob {
+  batch_id?: string | null
   id: string
   user_id: string
   source_file_id: string
@@ -35,6 +36,7 @@ export interface ConversionJobListResponse {
 }
 
 export interface ConversionJobCreatePayload {
+  batch_id?: string | null
   id: string
   output_format: string
   quality?: string | null
@@ -119,6 +121,7 @@ export async function downloadJobOutput(job: ConversionJob): Promise<Blob> {
 // ============================================================================
 
 export interface CompressionJob {
+  batch_id?: string | null
   id: string
   user_id: string
   source_file_id: string
@@ -143,6 +146,7 @@ export interface CompressionJobListResponse {
 }
 
 export interface CompressionJobCreatePayload {
+  batch_id?: string | null
   id: string
   compression_level?: string | null
 }

@@ -133,6 +133,7 @@
     "convertSelected_other": "Convertir {{count}} fichiers",
     "deleteSelected": "Supprimer {{count}} fichier",
     "deleteSelected_other": "Supprimer {{count}} fichiers",
+    "confirmDelete": "Seuls les fichiers importés sélectionnés seront supprimés. Cette action est irréversible.",
     "deleting": "Suppression...",
     "loadFailed": "Le chargement des fichiers a échoué",
     "fetchFailed": "La récupération des fichiers a échoué",
@@ -145,6 +146,15 @@
     "pageOf": "Page {{page}} sur {{total}}"
   },
   "history": {
+    "groupByBatch": "Grouper par lot",
+    "batchFiles": "Lot de {{count}} fichier",
+    "batchFiles_other": "Lot de {{count}} fichiers",
+    "confirmDelete": "Seuls les fichiers de sortie sélectionnés seront supprimés. Cette action est irréversible.",
+    "matchingFiles": "Fichiers correspondants",
+    "selectBatch": "Sélectionner le lot",
+    "deselectBatch": "Désélectionner le lot",
+    "search": "Rechercher par nom de fichier",
+    "allStatuses": "Tous les statuts",
     "title": "Tâches",
     "loading": "Chargement des conversions...",
     "noConversions": "Aucun fichier converti pour le moment.",

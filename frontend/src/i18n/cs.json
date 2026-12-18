@@ -133,6 +133,7 @@
     "convertSelected_other": "Konvertovat {{count}} souborů",
     "deleteSelected": "Smazat {{count}} soubor",
     "deleteSelected_other": "Smazat {{count}} souborů",
+    "confirmDelete": "Smažou se pouze vybrané nahrané soubory. Tuto akci nelze vrátit zpět.",
     "deleting": "Mažu...",
     "loadFailed": "Načtení souborů se nezdařilo",
     "fetchFailed": "Získání souborů se nezdařilo",
@@ -145,6 +146,15 @@
     "pageOf": "Stránka {{page}} z {{total}}"
   },
   "history": {
+    "groupByBatch": "Seskupit podle dávky",
+    "batchFiles": "Dávka · počet souborů {{count}}",
+    "batchFiles_other": "Dávka · počet souborů {{count}}",
+    "confirmDelete": "Budou smazány pouze vybrané výstupní soubory. Tuto akci nelze vrátit zpět.",
+    "matchingFiles": "Odpovídající soubory",
+    "selectBatch": "Vybrat dávku",
+    "deselectBatch": "Zrušit výběr dávky",
+    "search": "Hledat v názvech souborů",
+    "allStatuses": "Všechny stavy",
     "title": "Úlohy",
     "loading": "Načítám konverze...",
     "noConversions": "Zatím žádné konvertované soubory.",

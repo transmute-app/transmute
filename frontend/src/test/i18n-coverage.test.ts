@@ -1,3 +1,4 @@
+import { execFileSync } from 'node:child_process'
 import { readdirSync, readFileSync } from 'fs'
 import { join, relative, dirname } from 'path'
 import { fileURLToPath } from 'url'
@@ -108,20 +109,8 @@ describe('i18n coverage', () => {
     expect(content).not.toMatch(/<RouteTitle\s+title="[^"]*"/)
   })
 
-  it('all translation files have the same top-level keys', () => {
-    const i18nDir = join(SRC_DIR, 'i18n')
-    const files = readdirSync(i18nDir).filter(f => f.endsWith('.json'))
-    expect(files.length).toBeGreaterThanOrEqual(2)
-
-    const keysByFile = new Map<string, string[]>()
-    for (const file of files) {
-      const data = JSON.parse(readFileSync(join(i18nDir, file), 'utf-8'))
-      keysByFile.set(file, Object.keys(data).sort())
-    }
-
-    const [reference, ...rest] = [...keysByFile.entries()]
-    for (const [file, keys] of rest) {
-      expect(keys, `${file} top-level keys should match ${reference[0]}`).toEqual(reference[1])
-    }
+  it('checks nested translation keys while allowing locale-specific plural forms', () => {
+    const checker = join(SRC_DIR, '../scripts/check-i18n-keys.mjs')
+    execFileSync(process.execPath, [checker])
   })
 })

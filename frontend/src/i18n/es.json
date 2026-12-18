@@ -133,6 +133,7 @@
     "convertSelected_other": "Convertir {{count}} Archivos",
     "deleteSelected": "Eliminar {{count}} Archivo",
     "deleteSelected_other": "Eliminar {{count}} Archivos",
+    "confirmDelete": "Solo se eliminarán los archivos subidos seleccionados. Esta acción no se puede deshacer.",
     "deleting": "Borrando...",
     "loadFailed": "Error al subir los archivos",
     "fetchFailed": "Error al obtener los archivos",
@@ -145,6 +146,15 @@
     "pageOf": "Página {{page}} de {{total}}"
   },
   "history": {
+    "groupByBatch": "Agrupar por lote",
+    "batchFiles": "Lote de {{count}} archivo",
+    "batchFiles_other": "Lote de {{count}} archivos",
+    "confirmDelete": "Solo se eliminarán los archivos de salida seleccionados. Esta acción no se puede deshacer.",
+    "matchingFiles": "Archivos coincidentes",
+    "selectBatch": "Seleccionar lote",
+    "deselectBatch": "Deseleccionar lote",
+    "search": "Buscar por nombre de archivo",
+    "allStatuses": "Todos los estados",
     "title": "Trabajos",
     "loading": "Cargando conversiones...",
     "noConversions": "Aún no hay archivos convertidos.",

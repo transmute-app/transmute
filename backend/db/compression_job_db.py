@@ -48,6 +48,7 @@ class CompressionJobDB(JobTransitions):
                 CREATE TABLE IF NOT EXISTS {self.TABLE_NAME} (
                     id TEXT PRIMARY KEY,
                     user_id TEXT NOT NULL,
+                    batch_id TEXT,
                     source_file_id TEXT NOT NULL,
                     compression_level TEXT,
                     status TEXT NOT NULL DEFAULT 'queued',
@@ -70,6 +71,7 @@ class CompressionJobDB(JobTransitions):
         # Tolerate older DBs by ensuring every expected column is present.
         migrate_table_columns(self.conn, self.TABLE_NAME, {
             "user_id":            "TEXT",
+            "batch_id":           "TEXT",
             "source_file_id":     "TEXT",
             "compression_level":  "TEXT",
             "status":             "TEXT",
@@ -98,6 +100,10 @@ class CompressionJobDB(JobTransitions):
                 f"ON {self.TABLE_NAME} (status, created_at)"
             )
             self.conn.execute(
+                f"CREATE INDEX IF NOT EXISTS idx_{self.TABLE_NAME}_batch "  # nosec B608
+                f"ON {self.TABLE_NAME} (user_id, batch_id, created_at) WHERE batch_id IS NOT NULL"
+            )
+            self.conn.execute(
                 f"CREATE INDEX IF NOT EXISTS idx_{self.TABLE_NAME}_output_file "  # nosec B608
                 f"ON {self.TABLE_NAME} (output_file_id)"
             )
@@ -108,7 +114,7 @@ class CompressionJobDB(JobTransitions):
         """Insert a queued compression job and return the stored row.
 
         Required keys: ``user_id``, ``source_file_id``.
-        Optional keys: ``id``, ``compression_level``, ``compressor_name``,
+        Optional keys: ``id``, ``batch_id``, ``compression_level``, ``compressor_name``,
         ``source_filename``, ``source_media_type``, ``source_extension``,
         ``source_size_bytes``.
         """
@@ -123,14 +129,15 @@ class CompressionJobDB(JobTransitions):
             self.conn.execute(
                 f"""
                 INSERT INTO {self.TABLE_NAME} (
-                    id, user_id, source_file_id, compression_level,
+                    id, user_id, batch_id, source_file_id, compression_level,
                     status, compressor_name,
                     source_filename, source_media_type, source_extension, source_size_bytes
-                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                 """,  # nosec B608
                 (
                     job_id,
                     metadata["user_id"],
+                    metadata.get("batch_id"),
                     metadata["source_file_id"],
                     metadata.get("compression_level"),
                     STATUS_QUEUED,

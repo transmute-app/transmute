@@ -133,6 +133,7 @@
     "convertSelected_other": "转换 {{count}} 个文件",
     "deleteSelected": "删除 {{count}} 个文件",
     "deleteSelected_other": "删除 {{count}} 个文件",
+    "confirmDelete": "只会删除选中的已上传文件。此操作无法撤销。",
     "deleting": "删除中...",
     "loadFailed": "加载文件失败",
     "fetchFailed": "获取文件失败",
@@ -145,6 +146,15 @@
     "pageOf": "第 {{page}} 页，共 {{total}} 页"
   },
   "history": {
+    "groupByBatch": "按批次分组",
+    "batchFiles": "批次 · {{count}} 个文件",
+    "batchFiles_other": "批次 · {{count}} 个文件",
+    "confirmDelete": "仅删除所选的输出文件。此操作无法撤销。",
+    "matchingFiles": "匹配的文件",
+    "selectBatch": "选择批次",
+    "deselectBatch": "取消选择批次",
+    "search": "搜索文件名",
+    "allStatuses": "所有状态",
     "title": "任务",
     "loading": "正在加载转换记录...",
     "noConversions": "暂无已转换文件。",

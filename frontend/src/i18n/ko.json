@@ -133,6 +133,7 @@
     "convertSelected_other": "선택한 파일 {{count}}개 변환",
     "deleteSelected": "선택한 파일 {{count}}개 삭제",
     "deleteSelected_other": "선택한 파일 {{count}}개 삭제",
+    "confirmDelete": "선택한 업로드 파일만 삭제됩니다. 이 작업은 되돌릴 수 없습니다.",
     "deleting": "삭제 중…",
     "loadFailed": "파일을 불러오지 못했습니다",
     "fetchFailed": "파일을 가져오지 못했습니다",
@@ -145,6 +146,15 @@
     "pageOf": "{{total}}페이지 중 {{page}}페이지"
   },
   "history": {
+    "groupByBatch": "일괄 작업별로 묶기",
+    "batchFiles": "일괄 작업 · 파일 {{count}}개",
+    "batchFiles_other": "일괄 작업 · 파일 {{count}}개",
+    "confirmDelete": "선택한 출력 파일만 삭제됩니다. 이 작업은 되돌릴 수 없습니다.",
+    "matchingFiles": "일치하는 파일",
+    "selectBatch": "일괄 작업 선택",
+    "deselectBatch": "일괄 작업 선택 해제",
+    "search": "파일 이름 검색",
+    "allStatuses": "모든 상태",
     "title": "작업 내역",
     "loading": "작업 내역 불러오는 중…",
     "noConversions": "변환 내역이 아직 없습니다.",

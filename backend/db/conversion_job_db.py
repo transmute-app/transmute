@@ -47,6 +47,7 @@ class ConversionJobDB(JobTransitions):
                 CREATE TABLE IF NOT EXISTS {self.TABLE_NAME} (
                     id TEXT PRIMARY KEY,
                     user_id TEXT NOT NULL,
+                    batch_id TEXT,
                     source_file_id TEXT NOT NULL,
                     output_format TEXT NOT NULL,
                     quality TEXT,
@@ -70,6 +71,7 @@ class ConversionJobDB(JobTransitions):
         # Tolerate older DBs by ensuring every expected column is present.
         migrate_table_columns(self.conn, self.TABLE_NAME, {
             "user_id":            "TEXT",
+            "batch_id":           "TEXT",
             "source_file_id":     "TEXT",
             "output_format":      "TEXT",
             "quality":            "TEXT",
@@ -99,6 +101,10 @@ class ConversionJobDB(JobTransitions):
                 f"ON {self.TABLE_NAME} (status, created_at)"
             )
             self.conn.execute(
+                f"CREATE INDEX IF NOT EXISTS idx_{self.TABLE_NAME}_batch "  # nosec B608
+                f"ON {self.TABLE_NAME} (user_id, batch_id, created_at) WHERE batch_id IS NOT NULL"
+            )
+            self.conn.execute(
                 f"CREATE INDEX IF NOT EXISTS idx_{self.TABLE_NAME}_output_file "  # nosec B608
                 f"ON {self.TABLE_NAME} (output_file_id)"
             )
@@ -109,7 +115,7 @@ class ConversionJobDB(JobTransitions):
         """Insert a queued conversion job and return the stored row.
 
         Required keys: ``user_id``, ``source_file_id``, ``output_format``.
-        Optional keys: ``id``, ``quality``, ``converter_name``,
+        Optional keys: ``id``, ``batch_id``, ``quality``, ``converter_name``,
         ``source_filename``, ``source_media_type``, ``source_extension``,
         ``source_size_bytes``.
         """
@@ -124,14 +130,15 @@ class ConversionJobDB(JobTransitions):
             self.conn.execute(
                 f"""
                 INSERT INTO {self.TABLE_NAME} (
-                    id, user_id, source_file_id, output_format, quality,
+                    id, user_id, batch_id, source_file_id, output_format, quality,
                     status, converter_name,
                     source_filename, source_media_type, source_extension, source_size_bytes
-                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                 """,  # nosec B608
                 (
                     job_id,
                     metadata["user_id"],
+                    metadata.get("batch_id"),
                     metadata["source_file_id"],
                     metadata["output_format"],
                     metadata.get("quality"),

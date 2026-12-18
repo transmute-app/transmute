@@ -133,6 +133,7 @@
     "convertSelected_other": "{{count}} Dateien konvertieren",
     "deleteSelected": "{{count}} Datei löschen",
     "deleteSelected_other": "{{count}} Dateien löschen",
+    "confirmDelete": "Nur die ausgewählten Uploads werden gelöscht. Dies kann nicht rückgängig gemacht werden.",
     "deleting": "Löschen...",
     "loadFailed": "Dateien konnten nicht geladen werden",
     "fetchFailed": "Dateien konnten nicht abgerufen werden",
@@ -145,6 +146,15 @@
     "pageOf": "Seite {{page}} von {{total}}"
   },
   "history": {
+    "groupByBatch": "Nach Stapel gruppieren",
+    "batchFiles": "Stapel mit {{count}} Datei",
+    "batchFiles_other": "Stapel mit {{count}} Dateien",
+    "confirmDelete": "Nur die ausgewählten Ausgabedateien werden gelöscht. Dies kann nicht rückgängig gemacht werden.",
+    "matchingFiles": "Passende Dateien",
+    "selectBatch": "Stapel auswählen",
+    "deselectBatch": "Stapelauswahl aufheben",
+    "search": "Dateinamen suchen",
+    "allStatuses": "Alle Status",
     "title": "Jobs",
     "loading": "Konvertierungen werden geladen...",
     "noConversions": "Noch keine konvertierten Dateien.",

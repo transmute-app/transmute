@@ -1,10 +1,11 @@
-import { useState } from 'react'
-import { FaCheckSquare, FaSquare, FaSort, FaSortUp, FaSortDown, FaDownload, FaTrash, FaEye, FaTimes, FaRedo, FaCheckCircle, FaSpinner, FaHourglassHalf, FaTimesCircle, FaBan } from 'react-icons/fa'
+import { Fragment, type ReactNode, useState } from 'react'
+import { FaSort, FaSortUp, FaSortDown, FaDownload, FaTrash, FaEye, FaTimes, FaRedo, FaCheckCircle, FaSpinner, FaHourglassHalf, FaTimesCircle, FaBan } from 'react-icons/fa'
 import { useTranslation } from 'react-i18next'
 import { formatUtcTimestamp, parseUtcTimestamp } from '../utils/datetime'
 import { stripExtension } from '../utils/filename'
 import { formatFileSize } from '../utils/fileSize'
 import FormatDropdown from './FormatDropdown'
+import SelectionButton from './SelectionButton'
 
 export interface FileInfo {
   id: string
@@ -59,8 +60,15 @@ export interface FileTableRow {
   isRetrying?: boolean
 }
 
+/** One summary row and its optional details in a server-ordered Jobs table. */
+export interface FileTableGroup {
+  id: string
+  selectionIds: string[]
+  content: ReactNode
+}
+
 interface FileTableProps {
-  rows: FileTableRow[]
+  rows: (FileTableRow | FileTableGroup)[]
   isPending?: boolean
   showCheckbox?: boolean
   showDate?: boolean
@@ -148,7 +156,9 @@ function FileTable({
     setLocalSortDirection(nextDirection)
   }
 
-  const sortedRows = isControlledSort ? rows : [...rows].sort((a, b) => {
+  const files = rows.filter(row => 'file' in row)
+  const hasGroups = files.length !== rows.length
+  const sortedRows = isControlledSort || hasGroups ? rows : files.sort((a, b) => {
     let cmp = 0
     switch (sortColumn) {
       case 'filename':
@@ -184,12 +194,14 @@ function FileTable({
       : <FaSortDown className="inline sm:ml-1 text-[0.6rem]" />
   }
 
-  const selectableRows = rows.filter(row => row.selectable !== false)
-  const allSelected = selectableRows.length > 0 && selectableRows.every(row => selectedIds?.has(row.id))
+  const selectableIds = rows.flatMap(row => 'selectionIds' in row
+    ? row.selectionIds : row.selectable === false ? [] : [row.id])
+  const allSelected = selectableIds.length > 0 && selectableIds.every(id => selectedIds?.has(id))
 
-  const selectionLabel = pageSelection
-    ? (allSelected ? t('table.deselectPage') : t('table.selectPage'))
-    : (allSelected ? t('table.deselectAll') : t('table.selectAll'))
+  const dateOptions: Intl.DateTimeFormatOptions = {
+    year: hasGroups ? 'numeric' : undefined,
+    month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit',
+  }
 
   const getDisplayFilename = (row: FileTableRow) => {
     const name = row.file.original_filename || 'download'
@@ -198,16 +210,16 @@ function FileTable({
     return base + (row.conversion.extension || '')
   }
 
-  const hasActions = rows.some(r => r.onDownload || r.onDelete || r.onPreview || r.onCancel || r.onRetry)
-  const hasQuality = isPending
-    ? rows.some(r => r.jobType !== 'compression' && r.selectedFormat && (
+  const hasActions = hasGroups || files.some(r => r.onDownload || r.onDelete || r.onPreview || r.onCancel || r.onRetry)
+  const hasQuality = !hasGroups && (isPending
+    ? files.some(r => r.jobType !== 'compression' && r.selectedFormat && (
       alwaysShowQuality
         ? Object.values(r.file.compatible_formats ?? {}).some(options => options.length)
         : r.file.compatible_formats?.[r.selectedFormat]?.length
     ))
-    : rows.some(r => r.jobType !== 'compression' && r.conversion?.quality)
-  const hasAnyStatus = rows.some(r => r.jobStatus)
-  const showStatusColumn = showStatus && hasAnyStatus
+    : files.some(r => r.jobType !== 'compression' && r.conversion?.quality))
+  const hasAnyStatus = files.some(r => r.jobStatus)
+  const showStatusColumn = hasGroups || (showStatus && hasAnyStatus)
   const stickerDescriptions = {
     tgs: t('table.tgsDescription'),
     'telegram-webm': t('table.telegramWebmDescription'),
@@ -245,20 +257,16 @@ function FileTable({
             {showCheckbox && (
               <th className="px-2 sm:px-3 py-3 w-8 sm:w-10">
                 {onToggleSelectAll && (
-                  <button
-                    onClick={onToggleSelectAll}
-                    className="-m-1.5 rounded p-1.5 align-middle text-primary hover:text-primary-light text-lg transition duration-150"
+                  <SelectionButton
+                    scope={pageSelection ? 'page' : 'all'}
+                    selected={allSelected || (selectableIds.some(id => selectedIds?.has(id)) ? 'mixed' : false)}
                     disabled={rowsDisabled || selectionDisabled}
-                    title={selectionLabel}
-                    aria-label={selectionLabel}
-                    aria-pressed={allSelected}
-                  >
-                    {allSelected ? <FaCheckSquare /> : <FaSquare />}
-                  </button>
+                    onClick={onToggleSelectAll}
+                  />
                 )}
               </th>
             )}
-            <th 
+            <th
               className="px-2 sm:px-4 py-3"
               aria-sort={sortColumn === 'filename' ? (sortDirection === 'asc' ? 'ascending' : 'descending') : 'none'}
             >
@@ -270,6 +278,7 @@ function FileTable({
               </button>
             </th>
             <th
+              hidden={hasGroups}
               className="px-1 sm:px-4 py-3 sm:w-1/5"
               aria-sort={sortColumn=== 'type' ? (sortDirection === 'asc' ? 'ascending' : 'descending') : 'none'}
             >
@@ -325,7 +334,7 @@ function FileTable({
               </th>
             )}
             <th
-              className="hidden md:table-cell px-4 py-3"
+              className={hasGroups ? 'hidden' : 'hidden md:table-cell px-4 py-3'}
               aria-sort={sortColumn=== 'size' ? (sortDirection === 'asc' ? 'ascending' : 'descending') : 'none'}
             >
               <button
@@ -349,15 +358,21 @@ function FileTable({
               </th>
             )}
             {showStatusColumn && (
-              <th className="px-1 sm:px-4 py-3 text-center uppercase"><span className="sr-only sm:not-sr-only">{t('table.status')}</span></th>
+              <th className={hasGroups ? 'px-1 sm:px-4 py-3 sm:w-[32%]' : 'px-1 sm:px-4 py-3 text-center'}>
+                <span className="sr-only sm:not-sr-only">{t('table.status')}</span>
+              </th>
             )}
             {hasActions && (
-              <th className="px-1 sm:px-4 py-3 text-right"><span className="sr-only sm:not-sr-only">{t('table.actions')}</span></th>
+              <th className="px-1 sm:px-4 py-3 text-right">
+                <span className="sr-only sm:not-sr-only">{t('table.actions')}</span>
+              </th>
             )}
           </tr>
         </thead>
         <tbody>
-          {sortedRows.map(row => (
+          {sortedRows.map(row => 'content' in row ? (
+            <Fragment key={row.id}>{row.content}</Fragment>
+          ) : (
             <tr
               key={row.id}
               className={`border-t border-surface-dark ${row.status === 'failed' || selectedIds?.has(row.id) ? 'bg-primary/10 hover:bg-primary/15' : 'bg-surface-light hover:bg-surface-dark/50'} transition duration-100${
@@ -367,15 +382,11 @@ function FileTable({
               {showCheckbox && (
                 <td className="px-2 sm:px-3 py-3">
                   {onToggleSelect && row.selectable !== false && (
-                    <button
+                    <SelectionButton
+                      selected={selectedIds?.has(row.id) ?? false}
                       disabled={rowsDisabled || selectionDisabled}
                       onClick={() => onToggleSelect(row.id)}
-                      className="-m-1.5 rounded p-1.5 align-middle text-primary hover:text-primary-light text-lg transition duration-150"
-                      aria-pressed={selectedIds?.has(row.id)}
-                      aria-label={selectedIds?.has(row.id) ? t('table.deselect') : t('table.select')}
-                    >
-                      {selectedIds?.has(row.id) ? <FaCheckSquare /> : <FaSquare />}
-                    </button>
+                    />
                   )}
                 </td>
               )}
@@ -390,14 +401,15 @@ function FileTable({
                   {(() => {
                     const size = formatFileSize(row.conversion?.size_bytes ?? row.file.size_bytes)
                     const dateStr = (row.file.created_at || row.conversion?.created_at)
-                      ? formatUtcTimestamp(row.conversion?.created_at || row.file.created_at!, { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })
+                      ? formatUtcTimestamp(row.conversion?.created_at || row.file.created_at!, dateOptions)
                       : null
                     const quality = !isPending && row.conversion?.quality ? row.conversion.quality : null
                     return (
-                      <div className="lg:hidden text-[11px] leading-4 sm:text-xs normal-nums text-text-muted mt-0.5 flex flex-wrap gap-x-1.5">
-                        <span className="md:hidden">{size}</span>
-                        {quality && !alwaysShowQuality && <span className="xl:hidden uppercase">{quality}</span>}
-                        {showDate && dateStr && <span>{dateStr}</span>}
+                      <div className={`${hasGroups ? '' : 'lg:hidden'} text-[11px] leading-4 sm:text-xs normal-nums text-text-muted mt-0.5 flex flex-wrap gap-x-1.5`}>
+                        {hasGroups && <span className="uppercase">{row.conversion?.compression_level || row.conversion?.media_type}</span>}
+                        <span className={hasGroups ? '' : 'md:hidden'}>{size}</span>
+                        {quality && !alwaysShowQuality && <span className={hasGroups ? 'uppercase' : 'xl:hidden uppercase'}>{quality}</span>}
+                        {showDate && dateStr && <span className="lg:hidden">{dateStr}</span>}
                       </div>
                     )
                   })()}
@@ -428,7 +440,7 @@ function FileTable({
                   )}
                 </div>
               </td>
-              <td className="px-1 sm:px-4 py-3 whitespace-nowrap">
+              <td hidden={hasGroups} className="px-1 sm:px-4 py-3 whitespace-nowrap">
                   {row.jobType === 'compression' ? (
                     isPending && row.compressionLevels && row.compressionLevels.length > 0 && row.onCompressionLevelChange ? (
                       <FormatDropdown
@@ -511,7 +523,7 @@ function FileTable({
                 </td>
               )}
               <td
-                className="hidden md:table-cell px-4 py-3 text-text-muted whitespace-nowrap"
+                className={hasGroups ? 'hidden' : 'hidden md:table-cell px-4 py-3 text-text-muted whitespace-nowrap'}
                 title={row.conversion ? `${formatFileSize(row.file.size_bytes)} → ${formatFileSize(row.conversion.size_bytes)}` : undefined}
               >
                 {formatFileSize(row.conversion?.size_bytes ?? row.file.size_bytes)}
@@ -519,7 +531,7 @@ function FileTable({
               {showDate && (
                 <td className="hidden lg:table-cell px-4 py-3 text-text-muted whitespace-nowrap">
                   {(row.file.created_at || row.conversion?.created_at) &&
-                    formatUtcTimestamp(row.conversion?.created_at || row.file.created_at!, { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })
+                    formatUtcTimestamp(row.conversion?.created_at || row.file.created_at!, dateOptions)
                   }
                 </td>
               )}
@@ -535,8 +547,9 @@ function FileTable({
                       row.jobStatus === 'cancelled' ? <FaBan className="text-text-muted text-base" /> :
                       <FaTimesCircle className="text-primary-light text-base" />
                     return (
-                      <span className="inline-flex w-full justify-center" title={tooltip} aria-label={tooltip}>
+                      <span className={`inline-flex w-full items-center gap-2 ${hasGroups ? 'text-text' : 'justify-center'}`} title={tooltip} aria-label={tooltip}>
                         {icon}
+                        {hasGroups && <span className="hidden sm:inline">{label}</span>}
                       </span>
                     )
                   })() : null}
@@ -555,7 +568,7 @@ function FileTable({
                         <FaEye className="text-sm" />
                       </button>
                     )}
-                    {row.onDownload && row.conversion && (
+                    {row.onDownload && (
                       <button
                         onClick={row.onDownload}
                         disabled={rowsDisabled || row.isDownloading}

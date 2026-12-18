@@ -183,6 +183,7 @@
     "deleteSelected_few": "حذف {{count}} ملفات",
     "deleteSelected_many": "حذف {{count}} ملفًا",
     "deleteSelected_other": "حذف {{count}} ملف",
+    "confirmDelete": "سيتم حذف الملفات المرفوعة المحددة فقط. لا يمكن التراجع عن هذا الإجراء.",
     "deleting": "جارٍ الحذف...",
     "loadFailed": "تعذّر تحميل الملفات",
     "fetchFailed": "تعذّر جلب الملفات",
@@ -195,6 +196,15 @@
     "pageOf": "الصفحة {{page}} من {{total}}"
   },
   "history": {
+    "groupByBatch": "تجميع حسب الدفعة",
+    "batchFiles": "دفعة · عدد الملفات {{count}}",
+    "batchFiles_other": "دفعة · عدد الملفات {{count}}",
+    "confirmDelete": "ستُحذف ملفات الإخراج المحددة فقط. لا يمكن التراجع عن هذا الإجراء.",
+    "matchingFiles": "الملفات المطابقة",
+    "selectBatch": "تحديد الدفعة",
+    "deselectBatch": "إلغاء تحديد الدفعة",
+    "search": "البحث في أسماء الملفات",
+    "allStatuses": "كل الحالات",
     "title": "المهام",
     "loading": "جارٍ تحميل التحويلات...",
     "noConversions": "لا توجد ملفات محوّلة بعد.",

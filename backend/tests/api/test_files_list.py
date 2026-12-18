@@ -203,3 +203,27 @@ def test_list_files_filters_audio_targets_for_video_only_3gp(client, monkeypatch
 ])
 def test_invalid_parameters_are_rejected(client, params):
     assert client.get("/api/files", params=params).status_code == 422
+
+
+def test_search_and_select_all_share_literal_filter_and_owner(client, monkeypatch):
+    db = client.app.state.db
+    _add(db, "Photo_50%.png")
+    _add(db, "photo_50% edited.png")
+    _add(db, "photoX500.png")
+    _add(db, "photo_50%.png", user="user-b")
+
+    params = {"search": " PHOTO_50% ", "sort": "type", "limit": 1}
+    pages = [client.get("/api/files", params={**params, "page": n}).json() for n in (1, 2)]
+    assert pages[0]["pagination"]["total_items"] == 2
+    assert pages[0]["pagination"]["total_pages"] == 2
+    matches = [page["files"][0] for page in pages]
+    assert {file["original_filename"] for file in matches} == {"Photo_50%.png", "photo_50% edited.png"}
+
+    def unexpected_probe(*args, **kwargs):
+        pytest.fail("Selecting IDs should not inspect conversion options")
+
+    monkeypatch.setattr(files_routes.converter_registry, "get_compatible_formats_and_qualities", unexpected_probe)
+    ids = client.get("/api/files/ids", params={"search": params["search"]}).json()
+    assert set(ids) == {file["id"] for file in matches}
+    assert len(client.get("/api/files/ids").json()) == 3
+    assert client.get("/api/files/ids", params={"search": "unknown"}).json() == []

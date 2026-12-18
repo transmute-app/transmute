@@ -488,6 +488,34 @@ describe('Converter drop-zone interactions', () => {
     })
   })
 
+  it('shares a persistent ID across submission waves and uses a new one for the next batch', async () => {
+    let uploads = 0
+    const batches: string[] = []
+    fetchSpy.mockImplementation(async (input: RequestInfo | URL, init?: RequestInit) => {
+      const url = urlFromFetchInput(input)
+      if (url === '/api/files') return Response.json(makeUploadResponse(`file-${++uploads}.txt`, String(uploads)))
+      if (url === '/api/jobs' && init?.method === 'POST') {
+        const { id, batch_id } = JSON.parse(String(init.body))
+        batches.push(batch_id)
+        return Response.json({ id: `job-${id}`, source_file_id: id, status: 'queued' })
+      }
+      return defaultFetchResponse(url) ?? new Response(null, { status: 404 })
+    })
+
+    renderConverter()
+    pasteFiles(Array.from({ length: 10 }, (_, i) => new File(['data'], `${i}.txt`)))
+    fireEvent.click(await screen.findByRole('button', { name: /Convert 10 Files/ }))
+    await waitFor(() => expect(batches).toHaveLength(10))
+    expect(batches[0]).toMatch(/^[a-f0-9]{32}$/)
+    expect(new Set(batches).size).toBe(1)
+    pasteFiles([new File(['a'], 'a.txt'), new File(['b'], 'b.txt')])
+    fireEvent.click(await screen.findByRole('button', { name: /Convert 2 Files/ }))
+    await waitFor(() => expect(batches).toHaveLength(12))
+    expect(batches[10]).toBeTruthy()
+    expect(batches[10]).toBe(batches[11])
+    expect(batches[10]).not.toBe(batches[0])
+  })
+
   describe('batch cancellation', () => {
     it('stops further submissions and includes jobs still being created when cancelled', async () => {
       let uploads = 0
