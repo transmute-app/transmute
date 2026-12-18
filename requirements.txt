@@ -13,7 +13,7 @@ cbz==4.0.0
 defusedxml==0.7.1
 extract-msg==0.58.3
 ezdxf==1.4.5
-fastapi==0.166.0
+fastapi==0.167.0
 fonttools==4.69.1
 # The downloader and Starlette TestClient use httpx. Authlib prefers httpx2.
 httpx==0.29.0
