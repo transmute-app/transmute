@@ -122,6 +122,7 @@
     "jobsInQueue": "{{count}} iş çalışıyor",
     "jobsInQueue_other": "{{count}} iş çalışıyor",
     "jobsInProgressHint": "Dönüşümleriniz arka planda işleniyor. Çalışmaya devam edebilirsiniz.",
+    "cancelBatch": "Grubu iptal et",
     "viewQueue": "İşleri görüntüle"
   },
   "files": {
@@ -150,6 +151,11 @@
     "noCompressions": "Henüz sıkıştırılmış dosya yok.",
     "tabConvert": "Dönüşümler",
     "tabCompress": "Sıkıştırmalar",
+    "selectAllActive": "Tüm etkin işleri seç ({{count}})",
+    "cancelSelected": "{{count}} işi iptal et",
+    "cancelSelected_other": "{{count}} işi iptal et",
+    "cancelling": "İptal ediliyor…",
+    "bulkCancelFailed": "Tüm işler iptal edilemedi. Tekrar deneyin.",
     "selectAllCompleted": "Tamamlananların tümünü seç ({{count}})",
     "downloadSelected": "Seçilen {{count}} Dosyayı İndir",
     "downloadSelected_other": "Seçilen {{count}} Dosyayı İndir",

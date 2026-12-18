@@ -122,6 +122,7 @@
     "jobsInQueue": "작업 {{count}}개 진행 중",
     "jobsInQueue_other": "작업 {{count}}개 진행 중",
     "jobsInProgressHint": "작업은 백그라운드에서 처리됩니다. 기다리지 않고 계속 이용할 수 있습니다.",
+    "cancelBatch": "일괄 취소",
     "viewQueue": "작업 현황 보기"
   },
   "files": {
@@ -150,6 +151,11 @@
     "noCompressions": "압축 내역이 아직 없습니다.",
     "tabConvert": "변환",
     "tabCompress": "압축",
+    "selectAllActive": "진행 중인 작업 모두 선택 ({{count}})",
+    "cancelSelected": "작업 {{count}}개 취소",
+    "cancelSelected_other": "작업 {{count}}개 취소",
+    "cancelling": "취소 중…",
+    "bulkCancelFailed": "일부 작업을 취소하지 못했습니다. 다시 시도해 주세요.",
     "selectAllCompleted": "완료된 파일 모두 선택 ({{count}})",
     "downloadSelected": "선택한 파일 {{count}}개 다운로드",
     "downloadSelected_other": "선택한 파일 {{count}}개 다운로드",

@@ -122,6 +122,7 @@
     "jobsInQueue": "{{count}} εργασία σε εκτέλεση",
     "jobsInQueue_other": "{{count}} εργασίες σε εκτέλεση",
     "jobsInProgressHint": "Οι μετατροπές σας επεξεργάζονται στο παρασκήνιο. Μπορείτε να συνεχίσετε την εργασία σας.",
+    "cancelBatch": "Ακύρωση παρτίδας",
     "viewQueue": "Προβολή εργασιών"
   },
   "files": {
@@ -150,6 +151,11 @@
     "noCompressions": "Δεν υπάρχουν συμπιεσμένα αρχεία ακόμα.",
     "tabConvert": "Μετατροπές",
     "tabCompress": "Συμπιέσεις",
+    "selectAllActive": "Επιλογή όλων των ενεργών ({{count}})",
+    "cancelSelected": "Ακύρωση {{count}} εργασίας",
+    "cancelSelected_other": "Ακύρωση {{count}} εργασιών",
+    "cancelling": "Ακύρωση…",
+    "bulkCancelFailed": "Δεν ήταν δυνατή η ακύρωση όλων των εργασιών. Δοκιμάστε ξανά.",
     "selectAllCompleted": "Επιλογή όλων των ολοκληρωμένων ({{count}})",
     "downloadSelected": "Λήψη {{count}} αρχείου",
     "downloadSelected_other": "Λήψη {{count}} αρχείων",

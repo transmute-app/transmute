@@ -22,9 +22,10 @@ function entry(id: string, status = 'completed') {
   }
 }
 
-function response(entries: ReturnType<typeof entry>[], page = 1, total = 2, active = false, completed = 2) {
+function response(entries: ReturnType<typeof entry>[], page = 1, total = 2, active = false, completed = 2,
+  activeCount = entries.filter(row => row.status === 'queued' || row.status === 'running').length) {
   return Response.json({
-    entries, completed_count: completed, pagination: { current_page: page, total_pages: total }, has_active_jobs: active,
+    entries, completed_count: completed, active_count: activeCount, pagination: { current_page: page, total_pages: total }, has_active_jobs: active,
   })
 }
 
@@ -44,7 +45,7 @@ afterEach(() => {
   vi.mocked(apiJson).mockReset()
 })
 
-it('toggles only completed rows on each page, keeps selection on sort and resets it on tab change', async () => {
+it('toggles selectable rows on each page, keeps selection on sort and resets it on tab change', async () => {
   fetchMock.mockResolvedValueOnce(response([entry('z'), entry('waiting', 'queued')]))
     .mockResolvedValueOnce(response([entry('a')], 2))
     .mockResolvedValueOnce(Response.json(['z', 'a']))
@@ -55,8 +56,10 @@ it('toggles only completed rows on each page, keeps selection on sort and resets
   await screen.findByText('z.png')
   fireEvent.click(screen.getByRole('button', { name: 'Select this page' }))
   expect(screen.getByRole('button', { name: 'Deselect this page' })).toBeInTheDocument()
+  expect(screen.getByText('Cancel 1 Job')).toBeInTheDocument()
   fireEvent.click(screen.getByRole('button', { name: /Next/ }))
   await screen.findByText('a.png')
+  expect(screen.queryByText('Cancel 1 Job')).toBeNull()
   expect(screen.getByText('Download 1 File')).toBeInTheDocument()
   fireEvent.click(screen.getByRole('button', { name: 'Select this page' }))
   expect(screen.getByText('Download 2 Files')).toBeInTheDocument()
@@ -229,4 +232,66 @@ it('refreshes after a batch 404 so the remaining selection can be retried withou
   await screen.findByText('Download 2 Files')
   expect(JSON.parse(String(fetchMock.mock.lastCall?.[1]?.body))).toEqual({ file_ids: ['keep', 'off-page'] })
   expect(downloadBlob).toHaveBeenCalledOnce()
+})
+
+it.each(['convert', 'compress'])('cancels active %s jobs across all pages while preserving output selections', async mode => {
+  const ids = Array.from({ length: 145 }, (_, i) => String(i))
+  const rows = [entry('result'), entry('failed', 'failed'), entry('cancelled', 'cancelled')]
+  if (mode === 'compress') fetchMock.mockResolvedValueOnce(response([]))
+  fetchMock.mockResolvedValueOnce(response(rows, 1, 8, true, 1, ids.length))
+    .mockResolvedValueOnce(Response.json(ids))
+    .mockResolvedValueOnce(response(rows, 1, 8, false, 1))
+  let finish!: (cancelled: string[]) => void
+  vi.mocked(apiJson).mockReturnValueOnce(new Promise(resolve => { finish = resolve }))
+  show()
+  if (mode === 'compress') fireEvent.click(await screen.findByRole('tab', { name: 'Compressions' }))
+  fireEvent.click(await screen.findByRole('button', { name: 'Select' }))
+  fireEvent.click(screen.getByText('Select all active (145)'))
+  fireEvent.click(await screen.findByText('Cancel 145 Jobs'))
+  expect(screen.getByText('Cancelling…')).toBeDisabled()
+  expect(screen.getByText('Delete 1 File')).toBeDisabled()
+  expect(fetchMock.mock.lastCall?.[0]).toBe(`/api/history/${mode}/active-ids`)
+  expect(apiJson).toHaveBeenCalledWith(`/api/${mode === 'compress' ? 'compression-jobs' : 'jobs'}/cancel`, {
+    method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ job_ids: ids }),
+  })
+  await act(async () => finish(ids))
+  expect(screen.queryByText('Cancel 145 Jobs')).toBeNull()
+  expect(screen.getByText('Download 1 File')).toBeEnabled()
+  expect(screen.getByText('Delete 1 File')).toBeEnabled()
+})
+
+it('keeps cancellation separate from download and drops jobs that finished off-page', async () => {
+  fetchMock.mockResolvedValueOnce(response([entry('first', 'queued'), entry('finished', 'running'), entry('output')], 1, 2, true))
+    .mockResolvedValueOnce(new Response('zip'))
+    .mockResolvedValueOnce(response([entry('second', 'running')], 2, 2, true, 2, 2))
+    .mockResolvedValueOnce(Response.json(['first', 'second']))
+    .mockResolvedValueOnce(Response.json(['output', 'new']))
+    .mockResolvedValueOnce(response([entry('second', 'cancelled')], 2))
+    .mockResolvedValueOnce(Response.json(['output', 'new']))
+  vi.mocked(apiJson).mockResolvedValueOnce(['first', 'second'])
+  show()
+  fireEvent.click(await screen.findByRole('button', { name: 'Select this page' }))
+  fireEvent.click(screen.getByText('Download 1 File'))
+  await screen.findByText('Download 1 File')
+  expect(JSON.parse(String(fetchMock.mock.lastCall?.[1]?.body))).toEqual({ file_ids: ['output'] })
+  fireEvent.click(screen.getByRole('button', { name: /Next/ }))
+  await screen.findByText('second.png')
+  await screen.findByText('Cancel 1 Job')
+  fireEvent.click(screen.getByRole('button', { name: 'Select' }))
+  fireEvent.click(screen.getByText('Cancel 2 Jobs'))
+  await screen.findByTitle('Retry')
+  expect(JSON.parse(String(vi.mocked(apiJson).mock.lastCall?.[1]?.body))).toEqual({ job_ids: ['first', 'second'] })
+  expect(screen.getByText('Download 1 File')).toBeEnabled()
+})
+
+it('keeps remaining active jobs selected after a cancellation error', async () => {
+  fetchMock.mockResolvedValueOnce(response([entry('first', 'queued'), entry('second', 'running')], 1, 1, true))
+    .mockResolvedValueOnce(response([entry('first', 'running'), entry('second', 'cancelled')], 1, 1, true))
+  vi.mocked(apiJson).mockRejectedValueOnce(new Error('Network error'))
+  show()
+  fireEvent.click(await screen.findByRole('button', { name: 'Select all' }))
+  fireEvent.click(screen.getByText('Cancel 2 Jobs'))
+  await screen.findByText('Could not cancel all jobs. Please try again.')
+  expect(await screen.findByText('Cancel 1 Job')).toBeEnabled()
+  expect(screen.queryByText('Failed')).toBeNull()
 })

@@ -64,6 +64,15 @@ export async function createJob(payload: ConversionJobCreatePayload): Promise<Co
   })
 }
 
+export async function cancelJobs(mode: 'convert' | 'compress', jobIds: string[]): Promise<string[]> {
+  const resource = mode === 'compress' ? 'compression-jobs' : 'jobs'
+  return apiJson<string[]>(`/api/${resource}/cancel`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ job_ids: jobIds }),
+  })
+}
+
 export async function cancelJob(jobId: string): Promise<ConversionJob> {
   return apiJson<ConversionJob>(`/api/jobs/${encodeURIComponent(jobId)}/cancel`, {
     method: 'POST',

@@ -1,4 +1,5 @@
 """Shared SQLite transitions for conversion and compression queues."""
+import json
 import logging
 import sqlite3
 import stat
@@ -156,14 +157,20 @@ class JobTransitions:
 
     def cancel_job(self, job_id: str, user_id: str) -> bool:
         """Invalidate the current attempt, including when immediately retried."""
-        with self.conn:
-            cursor = self.conn.execute(
+        return bool(self.cancel_jobs([job_id], user_id))
+
+    def cancel_jobs(self, job_ids: list[str], user_id: str) -> list[str]:
+        """Cancel only owned jobs that have not started publishing their output."""
+        # Bind the selection once, even if it exceeds SQLite's variable limit.
+        with self.conn as conn:
+            cursor = conn.execute(
                 f"UPDATE {self.TABLE_NAME} SET "  # nosec B608
                 "status = ?, attempt_id = NULL, completed_at = CURRENT_TIMESTAMP, updated_at = CURRENT_TIMESTAMP "
-                "WHERE id = ? AND user_id = ? AND status IN (?, ?) AND output_file_id IS NULL",
-                (STATUS_CANCELLED, job_id, user_id, STATUS_QUEUED, STATUS_RUNNING),
+                "WHERE id IN (SELECT value FROM json_each(?)) AND user_id = ? "
+                "AND status IN (?, ?) AND output_file_id IS NULL RETURNING id",
+                (STATUS_CANCELLED, json.dumps(job_ids), user_id, STATUS_QUEUED, STATUS_RUNNING),
             )
-            return cursor.rowcount == 1
+            return [row[0] for row in cursor]
 
     def retry_terminal_job(self, job_id: str, user_id: str) -> bool:
         """Re-queue a job that previously ended in failed or cancelled.

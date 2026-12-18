@@ -122,6 +122,7 @@
     "jobsInQueue": "{{count}} tarefa em execução",
     "jobsInQueue_other": "{{count}} tarefas em execução",
     "jobsInProgressHint": "Suas conversões estão sendo processadas em segundo plano. Você pode continuar trabalhando.",
+    "cancelBatch": "Cancelar lote",
     "viewQueue": "Ver tarefas"
   },
   "files": {
@@ -150,6 +151,11 @@
     "noCompressions": "Nenhum arquivo comprimido ainda.",
     "tabConvert": "Conversões",
     "tabCompress": "Compressões",
+    "selectAllActive": "Selecionar todas as tarefas ativas ({{count}})",
+    "cancelSelected": "Cancelar {{count}} tarefa",
+    "cancelSelected_other": "Cancelar {{count}} tarefas",
+    "cancelling": "Cancelando…",
+    "bulkCancelFailed": "Não foi possível cancelar todas as tarefas. Tente novamente.",
     "selectAllCompleted": "Selecionar todos os concluídos ({{count}})",
     "downloadSelected": "Baixar {{count}} Arquivo",
     "downloadSelected_other": "Baixar {{count}} Arquivos",

@@ -12,6 +12,10 @@ class ConversionRequest(BaseModel):
 ConversionJobStatus = Literal["queued", "running", "completed", "failed", "cancelled"]
 
 
+class BatchCancelRequest(BaseModel):
+    job_ids: list[str] = Field(min_length=1, description="IDs of queued or running jobs to cancel")
+
+
 class ConversionJobCreateRequest(BaseModel):
     id: str = Field(..., description="ID of the source file to convert", json_schema_extra={"example": "123e4567-e89b-12d3-a456-426614174000"})
     output_format: str = Field(..., description="Target format for conversion", json_schema_extra={"example": "png"})
@@ -147,6 +151,7 @@ class HistoryPage(BaseModel):
     entries: list[HistoryEntry]
     pagination: PaginationInfo
     completed_count: int = Field(description="Number of selectable outputs across all pages")
+    active_count: int = Field(description="Number of queued or running jobs across all pages")
     has_active_jobs: bool = Field(description="Whether this tab has queued or running jobs on any page")
 
 

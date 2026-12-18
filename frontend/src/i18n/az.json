@@ -122,6 +122,7 @@
     "jobsInQueue": "{{count}} tapşırıq icra olunur",
     "jobsInQueue_other": "{{count}} tapşırıq icra olunur",
     "jobsInProgressHint": "Çevirmələriniz arxa fonda icra olunur. İşinizə davam edə bilərsiniz.",
+    "cancelBatch": "Toplunu ləğv et",
     "viewQueue": "Tapşırıqlara bax"
   },
   "files": {
@@ -150,6 +151,11 @@
     "noCompressions": "Hələ sıxışdırılmış fayl yoxdur.",
     "tabConvert": "Çevirmələr",
     "tabCompress": "Sıxışdırmalar",
+    "selectAllActive": "Bütün aktivləri seç ({{count}})",
+    "cancelSelected": "{{count}} tapşırığı ləğv et",
+    "cancelSelected_other": "{{count}} tapşırığı ləğv et",
+    "cancelling": "Ləğv edilir…",
+    "bulkCancelFailed": "Bütün tapşırıqları ləğv etmək mümkün olmadı. Yenidən cəhd edin.",
     "selectAllCompleted": "Bütün tamamlanmışları seç ({{count}})",
     "downloadSelected": "Seçilmiş {{count}} faylı yüklə",
     "downloadSelected_other": "Seçilmiş {{count}} faylı yüklə",
