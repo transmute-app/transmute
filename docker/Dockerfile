@@ -18,9 +18,9 @@ RUN tar -xzf /tmp/svg2lottie.crate && cd svg2lottie-0.1.2 && \
 FROM python:3.13-slim AS backend-deps
 
 # https://github.com/kovidgoyal/calibre/releases
-ARG CALIBRE_VERSION="9.20.0"
-ARG CALIBRE_SHA_AMD64="7627722d7357a35fa5bf5524ea5f9ae2f11a08b46a9ec58d3120aa6412fa700e"
-ARG CALIBRE_SHA_ARM64="6c4edc6946a2582281a8759e40b156ae22cf53de357acfc5d8c989205a98661b"
+ARG CALIBRE_VERSION="9.21.0"
+ARG CALIBRE_SHA_AMD64="170e9d92f522a9fa0f9d4f66598d0431ebf5fed81c4874131117d132f2d470de"
+ARG CALIBRE_SHA_ARM64="903d7b97ae6eadb3a052139f12aac5747a2f20a28a0cf5a4c1eb106a1a46c4ba"
 # https://github.com/jgm/pandoc/releases
 ARG PANDOC_VERSION="3.15"
 ARG PANDOC_SHA_AMD64="b1b952cf00581713d9141f571b1855bc40fc766061ea97e51bba6f48efa0ddac"
