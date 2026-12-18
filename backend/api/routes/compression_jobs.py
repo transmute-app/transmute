@@ -30,6 +30,7 @@ def _serialize_job(job: dict) -> dict:
     """Convert a DB row into the API shape expected by ``CompressionJobResponse``."""
     serialized = {
         "id": job["id"],
+        "batch_id": job.get("batch_id"),
         "user_id": job["user_id"],
         "source_file_id": job["source_file_id"],
         "compression_level": job.get("compression_level"),
@@ -109,6 +110,7 @@ def create_job(
         )
 
     job = job_db.insert_job({
+        "batch_id": request.batch_id,
         "user_id": current_user["uuid"],
         "source_file_id": source_id,
         "compression_level": request.compression_level,

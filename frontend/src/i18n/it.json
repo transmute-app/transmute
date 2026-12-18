@@ -133,6 +133,7 @@
     "convertSelected_other": "Converti {{count}} File",
     "deleteSelected": "Elimina {{count}} File",
     "deleteSelected_other": "Elimina {{count}} File",
+    "confirmDelete": "Verranno eliminati solo i file caricati selezionati. Questa azione è irreversibile.",
     "deleting": "Eliminazione in corso...",
     "loadFailed": "Impossibile caricare i file",
     "fetchFailed": "Impossibile recuperare i file",
@@ -145,6 +146,15 @@
     "pageOf": "Pagina {{page}} di {{total}}"
   },
   "history": {
+    "groupByBatch": "Raggruppa per lotto",
+    "batchFiles": "Lotto di {{count}} file",
+    "batchFiles_other": "Lotto di {{count}} file",
+    "confirmDelete": "Verranno eliminati solo i file di output selezionati. Questa azione è irreversibile.",
+    "matchingFiles": "File corrispondenti",
+    "selectBatch": "Seleziona gruppo",
+    "deselectBatch": "Deseleziona gruppo",
+    "search": "Cerca per nome file",
+    "allStatuses": "Tutti gli stati",
     "title": "Cronologia",
     "loading": "Caricamento delle conversioni in corso...",
     "noConversions": "Ancora nessuna conversione effettuata.",

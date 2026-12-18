@@ -133,6 +133,7 @@
     "convertSelected_other": "Seçilmiş {{count}} faylı çevir",
     "deleteSelected": "Seçilmiş {{count}} faylı sil",
     "deleteSelected_other": "Seçilmiş {{count}} faylı sil",
+    "confirmDelete": "Yalnız seçilmiş yüklənmiş fayllar silinəcək. Bu əməliyyatı geri qaytarmaq mümkün deyil.",
     "deleting": "Silinir...",
     "loadFailed": "Faylları yükləmək mümkün olmadı",
     "fetchFailed": "Faylları əldə etmək mümkün olmadı",
@@ -145,6 +146,15 @@
     "pageOf": "Səhifə {{page}} / {{total}}"
   },
   "history": {
+    "groupByBatch": "Paketə görə qrupla",
+    "batchFiles": "{{count}} fayllıq paket",
+    "batchFiles_other": "{{count}} fayllıq paket",
+    "confirmDelete": "Yalnız seçilmiş nəticə faylları silinəcək. Bu əməliyyatı geri qaytarmaq mümkün deyil.",
+    "matchingFiles": "Uyğun fayllar",
+    "selectBatch": "Paketi seç",
+    "deselectBatch": "Paket seçimini ləğv et",
+    "search": "Fayl adlarında axtar",
+    "allStatuses": "Bütün statuslar",
     "title": "Tapşırıqlar",
     "loading": "Çevirmələr yüklənir...",
     "noConversions": "Hələ çevrilmiş fayl yoxdur.",

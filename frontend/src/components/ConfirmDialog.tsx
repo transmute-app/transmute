@@ -51,6 +51,18 @@ export function ConfirmDialog({
       <div
         ref={dialogRef}
         tabIndex={-1}
+        onKeyDown={event => {
+          if (event.key !== 'Tab') return
+          // Keep keyboard navigation within the two actions while modal.
+          const [cancel, confirm] = event.currentTarget.querySelectorAll('button')
+          if (event.shiftKey && event.target !== confirm) {
+            event.preventDefault()
+            confirm.focus()
+          } else if (!event.shiftKey && event.target === confirm) {
+            event.preventDefault()
+            cancel.focus()
+          }
+        }}
         role="alertdialog"
         aria-modal="true"
         aria-labelledby="dialog-title"

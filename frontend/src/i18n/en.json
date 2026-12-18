@@ -133,6 +133,7 @@
     "convertSelected_other": "Convert {{count}} Files",
     "deleteSelected": "Delete {{count}} File",
     "deleteSelected_other": "Delete {{count}} Files",
+    "confirmDelete": "Only the selected uploads will be deleted. This cannot be undone.",
     "deleting": "Deleting...",
     "loadFailed": "Failed to load files",
     "fetchFailed": "Failed to fetch files",
@@ -145,6 +146,15 @@
     "pageOf": "Page {{page}} of {{total}}"
   },
   "history": {
+    "groupByBatch": "Group by batch",
+    "batchFiles": "Batch of {{count}} file",
+    "batchFiles_other": "Batch of {{count}} files",
+    "confirmDelete": "Only the selected outputs will be deleted. This cannot be undone.",
+    "matchingFiles": "Matching files",
+    "selectBatch": "Select batch",
+    "deselectBatch": "Deselect batch",
+    "search": "Search filenames",
+    "allStatuses": "All statuses",
     "title": "Jobs",
     "loading": "Loading conversions...",
     "noConversions": "No converted files yet.",

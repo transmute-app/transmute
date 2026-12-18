@@ -185,10 +185,32 @@ class FileDB:
             return None
         return self._refresh_pdf_media_type(dict(row))
 
+    @staticmethod
+    def _file_filter(user_id: str | None, search: str) -> tuple[str, list]:
+        clauses = []
+        params = []
+        if user_id is not None:
+            clauses.append("user_id = ?")
+            params.append(user_id)
+        if search:
+            clauses.append("instr(lower(original_filename), lower(?)) > 0")
+            params.append(search)
+        return (" WHERE " + " AND ".join(clauses) if clauses else ""), params
+
+    def list_file_ids(self, user_id: str, search: str = "") -> list[str]:
+        """Select across pages without inspecting files or computing conversion options."""
+        where, params = self._file_filter(user_id, search)
+        rows = self.conn.execute(
+            f"SELECT id FROM {self.TABLE_NAME}{where} ORDER BY created_at DESC, rowid DESC",  # nosec B608
+            params,
+        )
+        return [row[0] for row in rows]
+
     def list_files(
         self,
         user_id: str | None = None,
         *,
+        search: str = "",
         sort_by: str | None = None,
         order: str = "desc",
         limit: int | None = None,
@@ -201,6 +223,7 @@ class FileDB:
 
         Args:
             user_id: Only return files owned by this user.
+            search: Literal substring of the original filename.
             sort_by: One of ``FILE_SORT_COLUMNS`` (filename, type, size, date).
             order: ``"asc"`` or ``"desc"``.
             limit: Maximum number of rows to return (enables paging).
@@ -215,12 +238,7 @@ class FileDB:
         Raises:
             ValueError: If ``sort_by`` or ``order`` is not an accepted value.
         """
-        clauses: list[str] = []
-        params: list = []
-        if user_id is not None:
-            clauses.append("user_id = ?")
-            params.append(user_id)
-        where_sql = f" WHERE {' AND '.join(clauses)}" if clauses else ""
+        where_sql, params = self._file_filter(user_id, search)
 
         order_sql = ""
         if sort_by is not None or limit is not None:
@@ -232,11 +250,6 @@ class FileDB:
             direction = order.upper()
             order_sql = f" ORDER BY {FILE_SORT_COLUMNS[sort_key]} {direction}, rowid {direction}"
 
-        limit_sql = ""
-        if limit is not None:
-            limit_sql = " LIMIT ? OFFSET ?"
-            params.extend([int(limit), int(offset)])
-
         cursor = self.conn.cursor()
         cursor.row_factory = sqlite3.Row
         if sort_by == "type":
@@ -244,14 +257,17 @@ class FileDB:
             # cannot move a file across page boundaries as it is returned.
             pdf_filter = "(LOWER(extension) = '.pdf' OR media_type LIKE 'pdf%')"
             pdf_where = f"{where_sql} AND {pdf_filter}" if where_sql else f" WHERE {pdf_filter}"
-            user_params = (user_id,) if user_id is not None else ()
             cursor.execute(
                 f"SELECT id, storage_path, extension, media_type FROM {self.TABLE_NAME}{pdf_where}",  # nosec B608
-                user_params,
+                params,
             )
             for row in cursor.fetchall():
                 self._refresh_pdf_media_type(dict(row))
 
+        limit_sql = ""
+        if limit is not None:
+            limit_sql = " LIMIT ? OFFSET ?"
+            params.extend([int(limit), int(offset)])
         cursor.execute(
             f"SELECT * FROM {self.TABLE_NAME}{where_sql}{order_sql}{limit_sql}",  # nosec B608
             tuple(params),
@@ -261,15 +277,12 @@ class FileDB:
             return rows
         return [self._refresh_pdf_media_type(row) for row in rows]
 
-    def count_files(self, user_id: str | None = None) -> int:
-        """Count files, optionally only those owned by ``user_id``."""
-        cursor = self.conn.cursor()
-        if user_id is not None:
-            cursor.execute(f"SELECT COUNT(*) FROM {self.TABLE_NAME} WHERE user_id = ?", (user_id,))  # nosec B608
-        else:
-            cursor.execute(f"SELECT COUNT(*) FROM {self.TABLE_NAME}")  # nosec B608
-        row = cursor.fetchone()
-        return int(row[0]) if row is not None else 0
+    def count_files(self, user_id: str | None = None, *, search: str = "") -> int:
+        """Count matching files before paging."""
+        where, params = self._file_filter(user_id, search)
+        return self.conn.execute(
+            f"SELECT COUNT(*) FROM {self.TABLE_NAME}{where}", params,  # nosec B608
+        ).fetchone()[0]
 
     def delete_file_metadata(self, file_id: str) -> None:
         """Delete the metadata record for a specific file.

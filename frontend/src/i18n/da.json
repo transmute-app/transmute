@@ -133,6 +133,7 @@
     "convertSelected_other": "Konverter {{count}} filer",
     "deleteSelected": "Slet {{count}} fil",
     "deleteSelected_other": "Slet {{count}} filer",
+    "confirmDelete": "Kun de valgte uploadede filer slettes. Dette kan ikke fortrydes.",
     "deleting": "Sletter...",
     "loadFailed": "Mislykkedes at hente filer",
     "fetchFailed": "Mislykkedes at hente filer",
@@ -145,6 +146,15 @@
     "pageOf": "Side {{page}} af {{total}}"
   },
   "history": {
+    "groupByBatch": "Gruppér efter parti",
+    "batchFiles": "Parti med {{count}} fil",
+    "batchFiles_other": "Parti med {{count}} filer",
+    "confirmDelete": "Kun de valgte outputfiler slettes. Det kan ikke fortrydes.",
+    "matchingFiles": "Matchende filer",
+    "selectBatch": "Vælg gruppe",
+    "deselectBatch": "Fravælg gruppe",
+    "search": "Søg i filnavne",
+    "allStatuses": "Alle statusser",
     "title": "Jobs",
     "loading": "Henter konverteringer...",
     "noConversions": "Ingen konverterede filer endnu.",

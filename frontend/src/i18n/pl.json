@@ -133,6 +133,7 @@
     "convertSelected_other": "Konwertuj {{count}} plików",
     "deleteSelected": "Usuń {{count}} plik",
     "deleteSelected_other": "Usuń {{count}} plików",
+    "confirmDelete": "Usunięte zostaną tylko wybrane przesłane pliki. Tej operacji nie można cofnąć.",
     "deleting": "Usuwanie...",
     "loadFailed": "Niepowodzenie ładowania plików",
     "fetchFailed": "Niepowodzenie pobierania plików",
@@ -145,6 +146,15 @@
     "pageOf": "Strona {{page}} z {{total}}"
   },
   "history": {
+    "groupByBatch": "Grupuj według partii",
+    "batchFiles": "Partia · liczba plików {{count}}",
+    "batchFiles_other": "Partia · liczba plików {{count}}",
+    "confirmDelete": "Usunięte zostaną tylko wybrane pliki wynikowe. Tej operacji nie można cofnąć.",
+    "matchingFiles": "Pasujące pliki",
+    "selectBatch": "Zaznacz partię",
+    "deselectBatch": "Odznacz partię",
+    "search": "Szukaj w nazwach plików",
+    "allStatuses": "Wszystkie stany",
     "title": "Zadania",
     "loading": "Ładowanie konwersji...",
     "noConversions": "Brak skonwertowanych plików.",

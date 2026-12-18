@@ -133,6 +133,7 @@
     "convertSelected_other": "{{count}} फ़ाइलें कनवर्ट करें",
     "deleteSelected": "{{count}} फ़ाइल हटाएँ",
     "deleteSelected_other": "{{count}} फ़ाइलें हटाएँ",
+    "confirmDelete": "केवल चुनी गई अपलोड की गई फ़ाइलें हटाई जाएँगी। इसे पूर्ववत नहीं किया जा सकता।",
     "deleting": "हटाया जा रहा है...",
     "loadFailed": "फ़ाइलें लोड करने में विफल",
     "fetchFailed": "फ़ाइलें प्राप्त करने में विफल",
@@ -145,6 +146,15 @@
     "pageOf": "पृष्ठ {{page}} / {{total}}"
   },
   "history": {
+    "groupByBatch": "बैच के अनुसार समूह बनाएँ",
+    "batchFiles": "{{count}} फ़ाइल का बैच",
+    "batchFiles_other": "{{count}} फ़ाइलों का बैच",
+    "confirmDelete": "केवल चुनी गई आउटपुट फ़ाइलें हटाई जाएँगी। इसे पूर्ववत नहीं किया जा सकता।",
+    "matchingFiles": "मेल खाने वाली फ़ाइलें",
+    "selectBatch": "बैच चुनें",
+    "deselectBatch": "बैच का चयन हटाएँ",
+    "search": "फ़ाइल नाम खोजें",
+    "allStatuses": "सभी स्थितियाँ",
     "title": "Jobs",
     "loading": "रूपांतरण लोड हो रहे हैं...",
     "noConversions": "अभी तक कोई रूपांतरित फ़ाइल नहीं।",

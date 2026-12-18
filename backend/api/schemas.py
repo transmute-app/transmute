@@ -1,4 +1,4 @@
-from typing import Literal, Optional
+from typing import Annotated, Literal, Optional
 
 from pydantic import BaseModel, Field
 
@@ -12,17 +12,22 @@ class ConversionRequest(BaseModel):
 ConversionJobStatus = Literal["queued", "running", "completed", "failed", "cancelled"]
 
 
+BatchId = Annotated[str, Field(pattern=r"^[a-zA-Z0-9_-]{1,64}$", description="Shared submission identifier")]
+
+
 class BatchCancelRequest(BaseModel):
     job_ids: list[str] = Field(min_length=1, description="IDs of queued or running jobs to cancel")
 
 
 class ConversionJobCreateRequest(BaseModel):
+    batch_id: BatchId | None = None
     id: str = Field(..., description="ID of the source file to convert", json_schema_extra={"example": "123e4567-e89b-12d3-a456-426614174000"})
     output_format: str = Field(..., description="Target format for conversion", json_schema_extra={"example": "png"})
     quality: Optional[str] = Field(None, description="Optional quality setting (e.g. low, medium, high)", json_schema_extra={"example": "medium"})
 
 
 class ConversionJobResponse(BaseModel):
+    batch_id: BatchId | None = None
     id: str = Field(..., description="Job UUID")
     user_id: str = Field(..., description="Owning user UUID")
     source_file_id: str = Field(..., description="Source file ID being converted")
@@ -129,7 +134,20 @@ class PaginationInfo(BaseModel):
     has_prev: bool = Field(..., description="Whether an earlier page exists", json_schema_extra={"example": False})
 
 
+class HistoryBatch(BaseModel):
+    batch_id: str
+    submitted_at: str | None
+    source_filename: str | None
+    file_count: int
+    running_count: int
+    failed_count: int
+    cancelled_count: int
+    active_ids: list[str]
+    output_ids: list[str]
+
+
 class HistoryEntry(BaseModel):
+    batch_id: str | None
     id: str
     status: ConversionJobStatus
     error_message: str | None
@@ -148,7 +166,7 @@ class HistoryEntry(BaseModel):
 
 
 class HistoryPage(BaseModel):
-    entries: list[HistoryEntry]
+    entries: list[HistoryEntry | HistoryBatch]
     pagination: PaginationInfo
     completed_count: int = Field(description="Number of selectable outputs across all pages")
     active_count: int = Field(description="Number of queued or running jobs across all pages")
@@ -303,11 +321,13 @@ CompressionJobStatus = Literal["queued", "running", "completed", "failed", "canc
 
 
 class CompressionJobCreateRequest(BaseModel):
+    batch_id: BatchId | None = None
     id: str = Field(..., description="ID of the source file to compress", json_schema_extra={"example": "123e4567-e89b-12d3-a456-426614174000"})
     compression_level: Optional[str] = Field(None, description="Optional compression-level preset (e.g. light, balanced, max)", json_schema_extra={"example": "balanced"})
 
 
 class CompressionJobResponse(BaseModel):
+    batch_id: BatchId | None = None
     id: str = Field(..., description="Job UUID")
     user_id: str = Field(..., description="Owning user UUID")
     source_file_id: str = Field(..., description="Source file ID being compressed")

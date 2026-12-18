@@ -153,6 +153,7 @@ def list_files(
     order: Literal["asc", "desc"] | None = Query(
         None, description="Sort direction. Defaults to `desc` (newest first) when sorting.",
     ),
+    search: str = Query("", max_length=255, description="Search original filenames"),
     file_db: FileDB = Depends(get_file_db),
     current_user: dict = Depends(get_current_active_user),
 ):
@@ -165,22 +166,29 @@ def list_files(
     list rather than an error.
     """
     user_id = current_user["uuid"]
-    total_items = file_db.count_files(user_id=user_id)
-    if limit is None and sort is None and order is None:
-        files = file_db.list_files(user_id=user_id)
-    else:
-        files = file_db.list_files(
-            user_id=user_id,
-            sort_by=sort or "date",
-            order=order or "desc",
-            limit=limit,
-            offset=(page - 1) * limit if limit is not None else 0,
-        )
+    search = search.strip()
+    total_items = file_db.count_files(user_id=user_id, search=search)
+    files = file_db.list_files(
+        user_id=user_id, search=search,
+        sort_by=sort or ("date" if order or limit else None),
+        order=order or "desc",
+        limit=limit,
+        offset=(page - 1) * limit if limit is not None else 0,
+    )
     for file in files:
         file["compatible_formats"] = converter_registry.get_compatible_formats_and_qualities(
             file["media_type"], file_path=file.get("storage_path")
         )
     return {"files": files, "pagination": build_pagination(total_items, page, limit)}
+
+
+@router.get("/ids", summary="List matching uploaded file IDs across all pages")
+def list_file_ids(
+    search: str = Query("", max_length=255),
+    file_db: FileDB = Depends(get_file_db),
+    current_user: dict = Depends(get_current_active_user),
+) -> list[str]:
+    return file_db.list_file_ids(current_user["uuid"], search.strip())
 
 
 @router.post(

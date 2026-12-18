@@ -54,6 +54,10 @@ Full "Getting Started" guide: https://transmute.sh/docs/getting-started/
 
 ### Managing large jobs
 
+**Jobs** groups files submitted together. Expand a batch to inspect individual jobs or download its completed files as a ZIP. Search by filename or filter by status to narrow the results. Turn off **Group by batch** to see individual jobs. Your browser remembers this choice.
+
+On **Files** and **Jobs**, the table header selects the current page. Use **Select all** above the table to include matches on other pages. Selections survive paging and sorting. Changing the search or filter clears them. The action bar shows how many files or jobs each action affects.
+
 Open **Jobs** and choose **Cancel** to stop a queued or running conversion or compression. If the server restarts, interrupted jobs appear as failed. Choose **Retry** to start one again while the original file is available. Jobs still waiting in the queue start normally.
 
 Each queued job runs in a separate process. The processes share the container's memory limit. For large PDFs on a memory-constrained host, start with `CONVERSION_WORKER_CONCURRENCY=1` and `COMPRESSION_WORKER_CONCURRENCY=1`. Each queue defaults to five concurrent jobs. These settings control how many files run at once. A single file may still use one CPU core. For PDF/A conversion, `OCRMYPDF_JOBS` controls how many pages OCRmyPDF processes at once and defaults to one.

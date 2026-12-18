@@ -689,12 +689,16 @@ function Converter() {
     )
 
     const errors: string[] = []
+    // getRandomValues also works on self-hosted HTTP origins without randomUUID.
+    const batchId = filesToProcess.length > 1
+      ? Array.from(crypto.getRandomValues(new Uint8Array(16)), byte => byte.toString(16).padStart(2, '0')).join('')
+      : undefined
     const submit = async (pf: PendingFile) => {
       const { file } = pf
       try {
         const job: ConversionJob | CompressionJob = pf.mode === 'compress'
-          ? await createCompressionJob({ id: file.id, compression_level: pf.selectedCompressionLevel ?? null })
-          : await createJob({ id: file.id, output_format: pf.selectedFormat, quality: pf.selectedQuality ?? null })
+          ? await createCompressionJob({ id: file.id, batch_id: batchId, compression_level: pf.selectedCompressionLevel ?? null })
+          : await createJob({ id: file.id, batch_id: batchId, output_format: pf.selectedFormat, quality: pf.selectedQuality ?? null })
         if (isTerminalJobStatus(job.status)) {
           await handleJobTransitionRef.current(job, pf.mode)
           return

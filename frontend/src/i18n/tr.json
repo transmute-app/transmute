@@ -133,6 +133,7 @@
     "convertSelected_other": "Seçilen {{count}} Dosyayı Dönüştür",
     "deleteSelected": "Seçilen {{count}} Dosyayı Sil",
     "deleteSelected_other": "Seçilen {{count}} Dosyayı Sil",
+    "confirmDelete": "Yalnızca seçtiğiniz yüklenmiş dosyalar silinecek. Bu işlem geri alınamaz.",
     "deleting": "Siliniyor...",
     "loadFailed": "Dosyalar yüklenemedi",
     "fetchFailed": "Dosyalar alınamadı",
@@ -145,6 +146,15 @@
     "pageOf": "Sayfa {{page}} / {{total}}"
   },
   "history": {
+    "groupByBatch": "Gruba göre düzenle",
+    "batchFiles": "{{count}} dosyalık grup",
+    "batchFiles_other": "{{count}} dosyalık grup",
+    "confirmDelete": "Yalnızca seçilen çıktı dosyaları silinecek. Bu işlem geri alınamaz.",
+    "matchingFiles": "Eşleşen dosyalar",
+    "selectBatch": "Grubu seç",
+    "deselectBatch": "Grup seçimini kaldır",
+    "search": "Dosya adlarında ara",
+    "allStatuses": "Tüm durumlar",
     "title": "İşler",
     "loading": "Dönüşümler yükleniyor...",
     "noConversions": "Henüz dönüştürülmüş dosya yok.",
