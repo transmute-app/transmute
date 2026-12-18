@@ -162,6 +162,7 @@
     "jobsInQueue_many": "{{count}} مهمة قيد التشغيل",
     "jobsInQueue_other": "{{count}} مهمة قيد التشغيل",
     "jobsInProgressHint": "تجري معالجة تحويلاتك في الخلفية، ويمكنك متابعة العمل.",
+    "cancelBatch": "إلغاء الدفعة",
     "viewQueue": "عرض المهام"
   },
   "files": {
@@ -200,6 +201,11 @@
     "noCompressions": "لا توجد ملفات مضغوطة بعد.",
     "tabConvert": "التحويلات",
     "tabCompress": "عمليات الضغط",
+    "selectAllActive": "تحديد كل المهام النشطة ({{count}})",
+    "cancelSelected": "إلغاء المهام ({{count}})",
+    "cancelSelected_other": "إلغاء المهام ({{count}})",
+    "cancelling": "جارٍ الإلغاء…",
+    "bulkCancelFailed": "تعذّر إلغاء كل المهام. يُرجى المحاولة مرة أخرى.",
     "selectAllCompleted": "تحديد كل الملفات المكتملة ({{count}})",
     "downloadSelected": "تنزيل ملف واحد",
     "downloadSelected_zero": "تنزيل {{count}} ملف",

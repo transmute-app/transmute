@@ -12,6 +12,7 @@ from api.deps import (
     get_file_db,
 )
 from api.schemas import (
+    BatchCancelRequest,
     ConversionJobCreateRequest,
     ConversionJobListResponse,
     ConversionJobResponse,
@@ -128,6 +129,16 @@ def create_job(
         "source_size_bytes": source.get("size_bytes"),
     })
     return _serialize_job(job)
+
+
+@router.post("/cancel")
+def cancel_jobs(
+    request: BatchCancelRequest,
+    job_db: ConversionJobDB = Depends(get_conversion_job_db),
+    current_user: dict = Depends(get_current_active_user),
+) -> list[str]:
+    """Cancel selected conversion jobs and return only IDs cancelled by this request."""
+    return job_db.cancel_jobs(request.job_ids, current_user["uuid"])
 
 
 @router.get(

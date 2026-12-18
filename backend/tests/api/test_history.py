@@ -72,6 +72,8 @@ def test_jobs_and_outputs_share_one_order_and_count(tab):
     assert first["completed_count"] == 2
     assert sorted(client.get(f"{path}/output-ids").json()) == ["old-result", "result"]
     assert first["has_active_jobs"] is True  # Active job lives on page two.
+    assert first["active_count"] == 1
+    assert client.get(f"{path}/active-ids").json() == ["C"]
     second = client.get(path, params={"page": 2, "limit": 2, "sort": "filename", "order": "asc"}).json()
     assert [entry["id"] for entry in second["entries"]] == ["C"]
     assert second["entries"][0]["status"] == "queued"
@@ -79,6 +81,8 @@ def test_jobs_and_outputs_share_one_order_and_count(tab):
     last = client.get(path, params={"sort": "size", "order": "asc"}).json()
     assert last["entries"][0]["error_message"] == "example error"
     assert last["has_active_jobs"] is False
+    assert last["active_count"] == 0
+    assert client.get(f"{path}/active-ids").json() == []
 
 
 def test_newest_first_and_ties_across_page_boundaries(tab):

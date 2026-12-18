@@ -122,6 +122,7 @@
     "jobsInQueue": "{{count}} job running",
     "jobsInQueue_other": "{{count}} jobs running",
     "jobsInProgressHint": "Your conversions are processing in the background. You can keep working.",
+    "cancelBatch": "Cancel batch",
     "viewQueue": "View jobs"
   },
   "files": {
@@ -150,6 +151,11 @@
     "noCompressions": "No compressed files yet.",
     "tabConvert": "Conversions",
     "tabCompress": "Compressions",
+    "selectAllActive": "Select all active ({{count}})",
+    "cancelSelected": "Cancel {{count}} Job",
+    "cancelSelected_other": "Cancel {{count}} Jobs",
+    "cancelling": "Cancelling…",
+    "bulkCancelFailed": "Could not cancel all jobs. Please try again.",
     "selectAllCompleted": "Select all completed ({{count}})",
     "downloadSelected": "Download {{count}} File",
     "downloadSelected_other": "Download {{count}} Files",

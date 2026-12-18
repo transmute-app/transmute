@@ -488,6 +488,127 @@ describe('Converter drop-zone interactions', () => {
     })
   })
 
+  describe('batch cancellation', () => {
+    it('stops further submissions and includes jobs still being created when cancelled', async () => {
+      let uploads = 0
+      let finish!: () => void
+      const inFlight = new Promise<void>(resolve => { finish = resolve })
+      const submitted: string[] = []
+      let cancelled: string[] = []
+      fetchSpy.mockImplementation(async (input: RequestInfo | URL, init?: RequestInit) => {
+        const url = urlFromFetchInput(input)
+        if (url === '/api/files') return Response.json(makeUploadResponse(`file-${++uploads}.txt`, String(uploads)))
+        if (url === '/api/jobs' && init?.method === 'POST') {
+          const source = JSON.parse(String(init.body)).id
+          const id = `job-${source}`
+          submitted.push(id)
+          await inFlight
+          return Response.json({ id, source_file_id: source, status: 'queued' })
+        }
+        if (url === '/api/jobs/cancel') {
+          cancelled = JSON.parse(String(init?.body)).job_ids
+          return Response.json(cancelled)
+        }
+        return defaultFetchResponse(url) ?? new Response(null, { status: 404 })
+      })
+
+      renderConverter()
+      pasteFiles(Array.from({ length: 10 }, (_, i) => new File(['data'], `${i}.txt`)))
+      fireEvent.click(await screen.findByRole('button', { name: /Convert 10 Files/ }))
+      fireEvent.click(await screen.findByText('Cancel batch'))
+      expect(screen.getByText('Cancelling…')).toBeDisabled()
+      await act(async () => finish())
+      expect(submitted.length).toBeLessThan(10)
+      expect(cancelled.sort()).toEqual(submitted.sort())
+      expect(screen.getAllByTitle('Cancelled')).toHaveLength(submitted.length)
+      expect(screen.getByRole('button', { name: /Convert 10 Files/ })).toBeEnabled()
+      expect(screen.queryByText('Cancel batch')).toBeNull()
+    })
+
+    it('keeps a completed result and ignores a stale poll after cancellation', async () => {
+      let uploads = 0
+      let polls = 0
+      let finish!: (response: Response) => void
+      const stale = new Promise<Response>(resolve => { finish = resolve })
+      const jobs = ['1', '2'].map(id => ({
+        id: `job-${id}`, source_file_id: id, status: 'running', output_format: 'txt',
+      }))
+      fetchSpy.mockImplementation(async (input: RequestInfo | URL, init?: RequestInit) => {
+        const url = urlFromFetchInput(input)
+        if (url === '/api/files') return Response.json(makeUploadResponse(`file-${++uploads}.txt`, String(uploads)))
+        if (url === '/api/jobs' && init?.method === 'POST') {
+          return Response.json(jobs.find(job => job.source_file_id === JSON.parse(String(init.body)).id))
+        }
+        if (url === '/api/jobs/cancel') return Response.json(['job-1'])
+        if (url === '/api/jobs') {
+          if (++polls === 1) return stale
+          return Response.json({ jobs: [
+            { ...jobs[0], status: 'cancelled' },
+            { ...jobs[1], status: 'completed', output_file_id: 'result' },
+          ] })
+        }
+        return defaultFetchResponse(url) ?? new Response(null, { status: 404 })
+      })
+
+      renderConverter()
+      pasteFiles([new File(['a'], 'a.txt'), new File(['b'], 'b.txt')])
+      fireEvent.click(await screen.findByRole('button', { name: /Convert 2 Files/ }))
+      await screen.findByText('2 jobs running')
+      fireEvent.click(screen.getByText('Cancel batch'))
+      await screen.findByText('Completed (1)')
+      await act(async () => finish(Response.json({ jobs })))
+      expect(screen.getByTitle('Cancelled')).toBeInTheDocument()
+      expect(screen.getByTitle('Download')).toBeEnabled()
+      expect(screen.queryByText('Cancel batch')).toBeNull()
+      expect(screen.getByRole('button', { name: /Convert 1 File/ })).toBeEnabled()
+    })
+
+    it('only cancels tracked jobs of each kind and keeps failed requests available for retry', async () => {
+      let uploads = 0
+      const cancelled: string[][] = []
+      const convert = { id: 'convert-1', source_file_id: '1', status: 'running' }
+      const compress = { id: 'compress-2', source_file_id: '2', status: 'queued' }
+      fetchSpy.mockImplementation(async (input: RequestInfo | URL, init?: RequestInit) => {
+        const url = urlFromFetchInput(input)
+        if (url === '/api/compressors') return Response.json({ compressors: [
+          { supported_formats: ['text'], formats_with_compression_levels: [], compression_levels: [] },
+        ] })
+        if (url === '/api/files') return Response.json(makeUploadResponse(`file-${++uploads}.txt`, String(uploads)))
+        if (url === '/api/jobs' || url === '/api/compression-jobs') {
+          const job = url === '/api/jobs' ? convert : compress
+          if (init?.method === 'POST') return Response.json(job)
+          return Response.json({ jobs: [job, { ...job, id: 'unrelated' }] })
+        }
+        if (url.endsWith('/cancel')) {
+          const ids = JSON.parse(String(init?.body)).job_ids
+          cancelled.push(ids)
+          if (url === '/api/compression-jobs/cancel' && cancelled.length === 2) {
+            return new Response(null, { status: 500 })
+          }
+          return Response.json(ids)
+        }
+        return defaultFetchResponse(url) ?? new Response(null, { status: 404 })
+      })
+
+      renderConverter()
+      pasteFiles([new File(['a'], 'a.txt')])
+      fireEvent.click(await screen.findByRole('button', { name: /Convert 1 File/ }))
+      await screen.findByText('1 job running')
+      fireEvent.click(screen.getByRole('tab', { name: 'Compress' }))
+      pasteFiles([new File(['b'], 'b.txt')])
+      fireEvent.click(await screen.findByRole('button', { name: /Compress 1 File/ }))
+      await screen.findByText('2 jobs running')
+      fireEvent.click(screen.getByText('Cancel batch'))
+      await screen.findByText('Could not cancel all jobs. Please try again.')
+      expect(cancelled).toEqual([['convert-1'], ['compress-2']])
+      expect(screen.getByText('1 job running')).toBeInTheDocument()
+      fireEvent.click(screen.getByText('Cancel batch'))
+      await waitFor(() => expect(screen.queryByText('Cancel batch')).toBeNull())
+      expect(cancelled[2]).toEqual(['compress-2'])
+      expect(screen.getAllByTitle('Cancelled')).toHaveLength(2)
+    })
+  })
+
   describe('completed result deletion', () => {
     it("deletes a completed conversion's output, not the original upload (#398)", async () => {
       const job = {

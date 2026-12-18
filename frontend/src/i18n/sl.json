@@ -135,6 +135,7 @@
     "jobsInQueue_few": "{{count}} opravila se izvajajo",
     "jobsInQueue_other": "{{count}} opravil se izvaja",
     "jobsInProgressHint": "Vaše pretvorbe se obdelujejo v ozadju. Lahko nadaljujete z delom.",
+    "cancelBatch": "Prekliči skupino",
     "viewQueue": "Prikaži opravila"
   },
   "files": {
@@ -167,6 +168,11 @@
     "noCompressions": "Ni še stisnjenih datotek.",
     "tabConvert": "Pretvorbe",
     "tabCompress": "Stiskanja",
+    "selectAllActive": "Izberi vsa aktivna opravila ({{count}})",
+    "cancelSelected": "Prekliči opravila ({{count}})",
+    "cancelSelected_other": "Prekliči opravila ({{count}})",
+    "cancelling": "Preklic…",
+    "bulkCancelFailed": "Nekaterih opravil ni bilo mogoče preklicati. Poskusite znova.",
     "selectAllCompleted": "Izberi vsa zaključena opravila ({{count}})",
     "downloadSelected": "Prenesi {{count}} datoteko",
     "downloadSelected_two": "Prenesi {{count}} datoteki",

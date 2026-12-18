@@ -29,12 +29,21 @@ def list_output_ids(
         return [row[0] for row in conn.execute(query, {"owner": user_id})]
 
 
+def list_active_ids(jobs: ConversionJobDB | CompressionJobDB, user_id: str) -> list[str]:
+    with jobs.conn as conn:
+        rows = conn.execute(
+            f"SELECT id FROM {jobs.TABLE_NAME} WHERE user_id = ? AND status IN ('queued', 'running')",  # nosec B608
+            (user_id,),
+        )
+        return [row[0] for row in rows]
+
+
 def list_history(
     jobs: ConversionJobDB | CompressionJobDB,
     outputs: ConversionDB | CompressionDB,
     relations: ConversionRelationsDB | CompressionRelationsDB,
     user_id: str, page: int, limit: int, sort: str, order: str,
-) -> tuple[list[dict], int, int, bool]:
+) -> tuple[list[dict], int, int, int]:
     compress = isinstance(outputs, CompressionDB)
     completed = _completed_from(outputs, relations)
     unfinished = f"FROM {jobs.TABLE_NAME} WHERE user_id = :owner AND status != 'completed'"
@@ -78,7 +87,7 @@ def list_history(
         params = {"owner": user_id}
         counts = cursor.execute(f"""
             SELECT COUNT(*) AS unfinished, (SELECT COUNT(*) {completed}) AS completed,
-                   MAX(status IN ('queued', 'running')) AS active
+                   COUNT(*) FILTER (WHERE status IN ('queued', 'running')) AS active
             {unfinished}
         """, params).fetchone()
         total = counts["unfinished"] + counts["completed"]
@@ -86,4 +95,4 @@ def list_history(
         rows = []
         if offset < total:
             rows = [dict(row) for row in cursor.execute(query, {**params, "limit": limit, "offset": offset})]
-        return rows, total, counts["completed"], bool(counts["active"])
+        return rows, total, counts["completed"], counts["active"]

@@ -1,6 +1,6 @@
 import { lazy, Suspense, useState, useEffect, useEffectEvent, useRef, useMemo, useCallback } from 'react'
 import { Link, useLocation, useNavigate } from 'react-router-dom'
-import { FaCheckCircle, FaSyncAlt, FaDownload, FaTimes } from 'react-icons/fa'
+import { FaBan, FaCheckCircle, FaSyncAlt, FaDownload, FaTimes } from 'react-icons/fa'
 import { FaListCheck } from 'react-icons/fa6'
 import { useTranslation } from 'react-i18next'
 import ModeToggle from '../components/ModeToggle'
@@ -10,6 +10,7 @@ import { authFetch as fetch, apiJson, chunkedUpload, getUploadConfig, ApiError }
 import { downloadBlob, downloadFile } from '../utils/download'
 import { stripExtension } from '../utils/filename'
 import {
+  cancelJobs,
   createJob,
   createCompressionJob,
   isTerminalJobStatus,
@@ -23,6 +24,7 @@ const PreviewModal = lazy(() => import('../components/PreviewModal'))
 
 type ConversionMode = 'convert' | 'compress'
 type JobKind = ConversionMode
+const SUBMISSION_CONCURRENCY = 6
 
 /** Logical ordering for compression-level presets (weakest → strongest). */
 const COMPRESSION_LEVEL_ORDER: Record<string, number> = { light: 0, balanced: 1, max: 2 }
@@ -59,7 +61,7 @@ interface PendingFile {
   selectedFormat: string
   selectedQuality?: string
   selectedCompressionLevel?: string
-  status: 'pending' | 'queued' | 'running' | 'failed'
+  status: 'pending' | 'queued' | 'running' | 'failed' | 'cancelled'
   errorMessage?: string
   fallbackFormat?: string
 }
@@ -156,7 +158,7 @@ async function getResponseDetail(response: Response) {
 }
 
 function isReadyPendingFile(status: PendingFile['status']) {
-  return status === 'pending' || status === 'failed'
+  return status === 'pending' || status === 'failed' || status === 'cancelled'
 }
 
 function isSubmittedPendingFile(status: PendingFile['status']) {
@@ -177,6 +179,8 @@ function Converter() {
   const [ignoredUploadCount, setIgnoredUploadCount] = useState(0)
   const [error, setError] = useState<string | null>(null)
   const [submittingJobs, setSubmittingJobs] = useState(false)
+  const [cancellingBatch, setCancellingBatch] = useState(false)
+  const stopSubmissionRef = useRef(false)
   const [deletingId, setDeletingId] = useState<string | null>(null)
   const [downloadingId, setDownloadingId] = useState<string | null>(null)
   const [downloadingAll, setDownloadingAll] = useState(false)
@@ -196,8 +200,7 @@ function Converter() {
 
   // Keep mutable references so polling can read latest values without
   // forcing the interval effect to restart on every render.
-  const submittedJobKindsRef = useRef<Map<string, JobKind>>(new Map())
-  const knownStatusRef = useRef<Map<string, ConversionJob['status']>>(new Map())
+  const activeJobsRef = useRef(new Map<string, { kind: JobKind; sourceId: string; status: ConversionJob['status'] }>())
   const pendingFilesRef = useRef(pendingFiles)
   const autoDownloadRef = useRef(autoDownload)
   const handleDownloadRef = useRef<(c: ConversionInfo) => Promise<void>>(async () => {})
@@ -314,7 +317,7 @@ function Converter() {
     // have not yet been submitted. In-flight (queued/running) rows keep their
     // original operation so their jobs continue tracking correctly.
     setPendingFiles(prev => prev.map(pf => {
-      if (pf.status === 'queued' || pf.status === 'running') return pf
+      if (isSubmittedPendingFile(pf.status)) return pf
       const remapped = makePendingFile(pf.file, nextMode)
       return { ...remapped, status: 'pending', errorMessage: undefined }
     }))
@@ -622,9 +625,47 @@ function Converter() {
     }
   }
 
+  const markCancelled = useCallback((sources: Set<string>) => {
+    setPendingFiles(prev => prev.map(row =>
+      sources.has(row.file.id) ? { ...row, status: 'cancelled', errorMessage: undefined } : row
+    ))
+  }, [])
+
+  const cancelActiveJobs = async () => {
+    const tracked = activeJobsRef.current
+    const requests = (['convert', 'compress'] as const).map(async kind => {
+      const ids = [...tracked].filter(([, entry]) => entry.kind === kind).map(([id]) => id)
+      if (!ids.length) return
+      const cancelled = await cancelJobs(kind, ids)
+      const sources = new Set<string>()
+      for (const id of cancelled) {
+        const entry = tracked.get(id)
+        if (!entry) continue
+        tracked.delete(id)
+        sources.add(entry.sourceId)
+      }
+      markCancelled(sources)
+    })
+    const results = await Promise.allSettled(requests)
+    if (results.some(result => result.status === 'rejected')) setError(t('history.bulkCancelFailed'))
+    setActiveJobCount(tracked.size)
+    setCancellingBatch(false)
+    // Publication may have won the race. Reconcile any jobs the server skipped.
+    if (tracked.size) await pollJobsRef.current()
+  }
+
+  const handleCancelBatch = () => {
+    setCancellingBatch(true)
+    setError(null)
+    // Wait for in-flight submissions to return their IDs before cancelling.
+    if (submittingJobs) stopSubmissionRef.current = true
+    else void cancelActiveJobs()
+  }
+
   const handleConvertAll = async () => {
     if (pendingFiles.length === 0) return
 
+    stopSubmissionRef.current = false
     setSubmittingJobs(true)
     setError(null)
 
@@ -647,14 +688,19 @@ function Converter() {
       )
     )
 
-    const promises = filesToProcess.map(async (pf) => {
+    const errors: string[] = []
+    const submit = async (pf: PendingFile) => {
       const { file } = pf
       try {
         const job: ConversionJob | CompressionJob = pf.mode === 'compress'
           ? await createCompressionJob({ id: file.id, compression_level: pf.selectedCompressionLevel ?? null })
           : await createJob({ id: file.id, output_format: pf.selectedFormat, quality: pf.selectedQuality ?? null })
-        submittedJobKindsRef.current.set(job.id, pf.mode)
-        knownStatusRef.current.set(job.id, job.status)
+        if (isTerminalJobStatus(job.status)) {
+          await handleJobTransitionRef.current(job, pf.mode)
+          return
+        }
+        activeJobsRef.current.set(job.id, { kind: pf.mode, sourceId: file.id, status: job.status })
+        setActiveJobCount(activeJobsRef.current.size)
 
         // Keep submitted files visible in the pending list while the worker
         // processes them, but distinguish them from files still waiting for
@@ -666,13 +712,6 @@ function Converter() {
               : row
           )
         )
-
-        // If the worker already took it to a terminal state (very fast), act now
-        // so we don't have to wait a full poll interval.
-        if (isTerminalJobStatus(job.status)) {
-          await handleJobTransitionRef.current(job, pf.mode)
-        }
-        return job
       } catch (err) {
         const fallback = pf.mode === 'compress'
           ? `Compression failed for ${file.original_filename}`
@@ -685,21 +724,20 @@ function Converter() {
               : row
           )
         )
-        throw err
+        errors.push(message)
       }
-    })
-
-    const results = await Promise.allSettled(promises)
-
-    const errors = results
-      .filter((r): r is PromiseRejectedResult => r.status === 'rejected')
-      .map((r) => (r.reason instanceof Error ? r.reason.message : 'Job submission failed'))
-
-    if (errors.length > 0) {
-      setError(errors.join('; '))
     }
 
+    // Keep large batches interruptible instead of filling the browser's request queue.
+    for (let i = 0; i < filesToProcess.length && !stopSubmissionRef.current; i += SUBMISSION_CONCURRENCY) {
+      await Promise.all(filesToProcess.slice(i, i + SUBMISSION_CONCURRENCY).map(submit))
+    }
+    if (errors.length > 0) setError(errors.join('; '))
     setSubmittingJobs(false)
+    if (stopSubmissionRef.current) {
+      await cancelActiveJobs()
+      return
+    }
 
     // Trigger an immediate poll so very-fast jobs surface without waiting for
     // the next interval, then let the polling effect take over.
@@ -757,7 +795,7 @@ function Converter() {
   useEffect(() => { handleDownloadRef.current = handleDownload })
 
   // Apply a per-job status transition: completed -> move to completed list,
-  // failed/cancelled -> mark the row as failed with a useful message.
+  // failed/cancelled -> make the source editable for another submission.
   const handleJobTransition = useCallback(async (job: ConversionJob | CompressionJob, kind: JobKind) => {
     const sourceId = job.source_file_id
     if (job.status === 'completed' && job.output_file_id) {
@@ -866,48 +904,46 @@ function Converter() {
       return
     }
 
-    if (job.status === 'cancelled') {
-      setPendingFiles(prev => prev.map(p =>
-        p.file.id === sourceId
-          ? { ...p, status: 'failed', errorMessage: t('table.statusLabel.cancelled') }
-          : p
-      ))
-    }
-  }, [t])
+    if (job.status === 'cancelled') markCancelled(new Set([sourceId]))
+  }, [markCancelled, t])
 
   useEffect(() => { handleJobTransitionRef.current = handleJobTransition }, [handleJobTransition])
 
   // Poll the job endpoints once. Returns true when at least one tracked job is
   // still non-terminal, so callers can decide whether to keep the spinner up.
   const pollJobs = useCallback(async (): Promise<boolean> => {
-    const ids = Array.from(submittedJobKindsRef.current.keys())
+    const tracked = activeJobsRef.current
+    const ids = [...tracked.keys()]
     if (ids.length === 0) {
       setActiveJobCount(0)
       return false
     }
     try {
-      const kinds = new Set(submittedJobKindsRef.current.values())
+      const kinds = new Set([...tracked.values()].map(entry => entry.kind))
       const [convJobs, compJobs] = await Promise.all([
         kinds.has('convert') ? listJobs() : Promise.resolve([] as ConversionJob[]),
         kinds.has('compress') ? listCompressionJobs() : Promise.resolve([] as CompressionJob[]),
       ])
-      const byId = new Map<string, { job: ConversionJob | CompressionJob; kind: JobKind }>()
-      for (const j of convJobs) byId.set(j.id, { job: j, kind: 'convert' })
-      for (const j of compJobs) byId.set(j.id, { job: j, kind: 'compress' })
-
-      let activeRemaining = 0
+      const byId = new Map([...convJobs, ...compJobs].map(job => [job.id, job]))
       for (const id of ids) {
-        const entry = byId.get(id)
-        if (!entry) continue
-        const prevStatus = knownStatusRef.current.get(id)
-        if (prevStatus !== entry.job.status) {
-          knownStatusRef.current.set(id, entry.job.status)
-          await handleJobTransitionRef.current(entry.job, entry.kind)
+        const job = byId.get(id)
+        const entry = tracked.get(id)
+        // A cancellation or another poll may already have retired this job.
+        if (!entry || entry.status === job?.status) continue
+        if (!job) {
+          // A terminal job can be removed from Jobs between polls.
+          tracked.delete(id)
+          setPendingFiles(prev => prev.map(row =>
+            row.file.id === entry.sourceId ? { ...row, status: 'pending' } : row
+          ))
+          continue
         }
-        if (!isTerminalJobStatus(entry.job.status)) activeRemaining++
+        if (isTerminalJobStatus(job.status)) tracked.delete(id)
+        else entry.status = job.status
+        await handleJobTransitionRef.current(job, entry.kind)
       }
-      setActiveJobCount(activeRemaining)
-      return activeRemaining > 0
+      setActiveJobCount(tracked.size)
+      return tracked.size > 0
     } catch {
       // Suppress polling errors; the next tick will retry.
       return true
@@ -928,6 +964,8 @@ function Converter() {
   }, [])
 
   const handleClearPending = useCallback(() => {
+    activeJobsRef.current.clear()
+    setActiveJobCount(0)
     setPendingFiles([])
     clearIgnoredUploads()
   }, [clearIgnoredUploads])
@@ -948,10 +986,15 @@ function Converter() {
     [pendingFiles, isCompressible]
   )
 
-  const convertRows = useMemo(() => convertableFiles.filter(pf => pf.mode === 'convert'), [convertableFiles])
-  const compressRows = useMemo(() => convertableFiles.filter(pf => pf.mode === 'compress'), [convertableFiles])
+  const readyFilesToConvert = useMemo(() =>
+    convertableFiles.filter(pf => isReadyPendingFile(pf.status)),
+    [convertableFiles]
+  )
 
-  // Intersection of output formats shared by ALL convertable (conversion) files
+  const convertRows = useMemo(() => readyFilesToConvert.filter(pf => pf.mode === 'convert'), [readyFilesToConvert])
+  const compressRows = useMemo(() => readyFilesToConvert.filter(pf => pf.mode === 'compress'), [readyFilesToConvert])
+
+  // Only editable rows participate in bulk format and quality changes.
   const commonFormats = useMemo(() => {
     if (convertRows.length === 0) return []
     const sets = convertRows.map(pf =>
@@ -994,7 +1037,7 @@ function Converter() {
   const handleBulkFormatChange = (format: string) => {
     setPendingFiles(prev =>
       prev.map(pf => {
-        if (pf.mode !== 'convert') return pf
+        if (pf.mode !== 'convert' || !isReadyPendingFile(pf.status)) return pf
         const formats = pf.file.compatible_formats ? Object.keys(pf.file.compatible_formats) : []
         if (!formats.includes(format)) return pf
         // If format isn't changing, preserve existing quality selection
@@ -1012,7 +1055,7 @@ function Converter() {
   const handleBulkQualityChange = (quality: string) => {
     setPendingFiles(prev =>
       prev.map(pf => {
-        if (pf.mode !== 'convert' || !pf.selectedFormat) return pf
+        if (pf.mode !== 'convert' || !pf.selectedFormat || !isReadyPendingFile(pf.status)) return pf
         const qualities = pf.file.compatible_formats?.[pf.selectedFormat] || []
         if (qualities.length === 0 || !qualities.includes(quality)) return pf
         return { ...pf, selectedQuality: quality }
@@ -1023,18 +1066,13 @@ function Converter() {
   const handleBulkCompressionLevelChange = (level: string) => {
     setPendingFiles(prev =>
       prev.map(pf => {
-        if (pf.mode !== 'compress') return pf
+        if (pf.mode !== 'compress' || !isReadyPendingFile(pf.status)) return pf
         const levels = compressionLevelsForFile(pf.file)
         if (levels.length === 0 || !levels.includes(level)) return pf
         return { ...pf, selectedCompressionLevel: level }
       })
     )
   }
-
-  const readyFilesToConvert = useMemo(() =>
-    convertableFiles.filter(pf => isReadyPendingFile(pf.status)),
-    [convertableFiles]
-  )
 
   const hasConvertableFiles = convertableFiles.length > 0
   const hasCompletedConversions = completedConversions.length > 0
@@ -1061,7 +1099,7 @@ function Converter() {
   }), [handleClearPending])
 
   const keydownHandler = useCallback((event: KeyboardEvent) => {
-    if (event.defaultPrevented || event.isComposing || previewFile || submittingJobs) return
+    if (event.defaultPrevented || event.isComposing || previewFile || submittingJobs || cancellingBatch) return
     if (event.key === 'Escape' && (event.repeat || event.target instanceof HTMLInputElement)) return
     let shortcut = ''
     if (event.ctrlKey || event.metaKey) shortcut += 'CTRL+'
@@ -1073,7 +1111,7 @@ function Converter() {
       event.preventDefault()
       hotkeys[shortcut]()
     }
-  }, [hotkeys, previewFile, submittingJobs])
+  }, [hotkeys, previewFile, submittingJobs, cancellingBatch])
 
   useEffect(() => {
     window.addEventListener('keydown', keydownHandler)
@@ -1163,14 +1201,14 @@ function Converter() {
           </h3>
 
           <div className="flex justify-center mb-6">
-            <ModeToggle mode={mode} onChange={handleModeChange} disabled={uploading || (!formatPreferences && pendingFiles.length > 0)} />
+            <ModeToggle mode={mode} onChange={handleModeChange} disabled={uploading || submittingJobs || cancellingBatch || (!formatPreferences && pendingFiles.length > 0)} />
           </div>
 
           <div className="space-y-4">
             {uploadControls}
 
             {error && (
-              <div className="p-3 bg-primary/20 border border-primary rounded-lg text-primary-light text-sm">
+              <div role="alert" className="p-3 bg-primary/20 border border-primary rounded-lg text-primary-light text-sm">
                 {error}
               </div>
             )}
@@ -1192,7 +1230,7 @@ function Converter() {
       <div className="max-w-4xl mx-auto">
         <div className="flex flex-wrap items-center justify-between gap-3 mb-6">
           <h1 className="text-xl min-[360px]:text-2xl sm:text-3xl font-bold text-primary">{t('app.name')}</h1>
-          <ModeToggle mode={mode} onChange={handleModeChange} disabled={uploading || (!formatPreferences && pendingFiles.length > 0)} />
+          <ModeToggle mode={mode} onChange={handleModeChange} disabled={uploading || submittingJobs || cancellingBatch || (!formatPreferences && pendingFiles.length > 0)} />
         </div>
 
         {/* File input */}
@@ -1201,7 +1239,7 @@ function Converter() {
         </div>
 
         {error && (
-          <div className="p-3 bg-primary/20 border border-primary rounded-lg text-primary-light text-sm mb-4">
+          <div role="alert" className="p-3 bg-primary/20 border border-primary rounded-lg text-primary-light text-sm mb-4">
             {error}
           </div>
         )}
@@ -1212,24 +1250,38 @@ function Converter() {
           </div>
         )}
 
-        {activeJobCount > 0 && (
+        {(activeJobCount > 0 || submittingJobs) && (
           <div className="mb-4 flex flex-col gap-3 rounded-lg border border-success/40 bg-success/10 px-4 py-3 text-sm text-text sm:flex-row sm:items-center sm:justify-between">
             <div className="flex items-start gap-3">
-              <span className="mt-0.5 inline-flex h-8 w-8 items-center justify-center rounded-full bg-success/20 text-success">
+              <span className="mt-0.5 inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-success/20 text-success">
                 <FaCheckCircle className="text-sm" />
               </span>
               <div>
-                <p className="font-semibold text-text">{t('converter.jobsInQueue', { count: activeJobCount })}</p>
+                <p className="font-semibold text-text">
+                  {activeJobCount > 0
+                    ? t('converter.jobsInQueue', { count: activeJobCount })
+                    : t(mode === 'compress' ? 'converter.compressing' : 'converter.converting', { count: readyFilesToConvert.length })}
+                </p>
                 <p className="mt-1 text-xs text-text-muted">{t('converter.jobsInProgressHint')}</p>
               </div>
             </div>
-            <Link
-              to="/history"
-              className="inline-flex items-center gap-1.5 self-start rounded-lg border border-success/30 px-3 py-2 font-medium text-success transition duration-200 hover:bg-success/15 hover:text-success sm:self-auto"
-            >
-              <FaListCheck className="text-xs" />
-              {t('converter.viewQueue')}
-            </Link>
+            <div className="flex flex-wrap items-center gap-2 sm:shrink-0 sm:max-w-1/2 max-sm:*:grow max-sm:*:justify-center">
+              <Link
+                to="/history"
+                className="inline-flex items-center gap-1.5 rounded-lg border border-success/30 px-3 py-2 font-medium text-success transition duration-200 hover:bg-success/15"
+              >
+                <FaListCheck className="text-xs" />
+                {t('converter.viewQueue')}
+              </Link>
+              <button
+                onClick={handleCancelBatch}
+                disabled={cancellingBatch}
+                className="inline-flex items-center gap-1.5 rounded-lg border border-primary/50 bg-primary/10 px-3 py-2 font-medium text-primary-light transition duration-200 hover:bg-primary/20 disabled:opacity-50 disabled:cursor-not-allowed"
+              >
+                <FaBan className="text-xs" />
+                {cancellingBatch ? t('history.cancelling') : t('converter.cancelBatch')}
+              </button>
+            </div>
           </div>
         )}
 
@@ -1243,7 +1295,7 @@ function Converter() {
               <div className="flex items-center gap-2 sm:gap-3">
                 <button
                   onClick={handleConvertAll}
-                  disabled={submittingJobs || readyFilesToConvert.length === 0}
+                  disabled={submittingJobs || cancellingBatch || readyFilesToConvert.length === 0}
                   className="flex min-h-9 items-center gap-1.5 sm:gap-2 bg-primary hover:bg-primary-dark text-on-primary font-semibold py-2 px-3 sm:px-6 rounded-lg transition duration-200 shadow-md hover:shadow-lg disabled:opacity-50 disabled:cursor-not-allowed text-sm"
                 >
                   <FaSyncAlt className={`text-xs sm:text-sm ${submittingJobs ? 'animate-spin' : ''}`} />
@@ -1261,7 +1313,7 @@ function Converter() {
                 </button>
                 <button
                   onClick={handleClearPending}
-                  disabled={submittingJobs}
+                  disabled={submittingJobs || cancellingBatch}
                   className="flex min-h-9 items-center gap-1.5 sm:gap-2 text-sm text-text-muted hover:text-text border border-surface-dark hover:border-text-muted py-2 px-3 sm:px-4 rounded-lg transition duration-200 disabled:opacity-50 disabled:cursor-not-allowed"
                 >
                   <FaTimes className="text-xs sm:text-sm" />
@@ -1281,7 +1333,7 @@ function Converter() {
                   status: pf.status === 'failed' ? 'failed' : 'pending',
                   statusMessage: pf.errorMessage,
                   fallbackFormat: pf.fallbackFormat,
-                  jobStatus: isSubmittedPendingFile(pf.status) ? pf.status : undefined,
+                  jobStatus: pf.status === 'cancelled' || isSubmittedPendingFile(pf.status) ? pf.status : undefined,
                   onFormatChange: pf.mode === 'convert' && isReadyPendingFile(pf.status) ? (format: string) => handleFormatChange(pf.file.id, format) : undefined,
                   onQualityChange: pf.mode === 'convert' && isReadyPendingFile(pf.status) ? (quality: string) => handleQualityChange(pf.file.id, quality) : undefined,
                   onCompressionLevelChange: pf.mode === 'compress' && isReadyPendingFile(pf.status) ? (level: string) => handleCompressionLevelChange(pf.file.id, level) : undefined,
@@ -1296,9 +1348,9 @@ function Converter() {
                 alwaysShowQuality={true}
                 converting={submittingJobs}
                 typeColumnLabel={mode === 'compress' ? t('table.compressionLevel') : undefined}
-                bulkFormats={mode === 'convert' && convertableFiles.length > 1 ? commonFormats : undefined}
-                bulkQualities={mode === 'convert' && convertableFiles.length > 1 ? commonQualities : undefined}
-                bulkCompressionLevels={mode === 'compress' && convertableFiles.length > 1 ? commonCompressionLevels : undefined}
+                bulkFormats={mode === 'convert' && convertRows.length > 1 ? commonFormats : undefined}
+                bulkQualities={mode === 'convert' && convertRows.length > 1 ? commonQualities : undefined}
+                bulkCompressionLevels={mode === 'compress' && compressRows.length > 1 ? commonCompressionLevels : undefined}
                 onBulkFormatChange={handleBulkFormatChange}
                 onBulkQualityChange={handleBulkQualityChange}
                 onBulkCompressionLevelChange={handleBulkCompressionLevelChange}
