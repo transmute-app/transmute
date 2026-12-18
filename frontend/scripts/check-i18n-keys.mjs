@@ -8,14 +8,14 @@ const __dirname = path.dirname(__filename);
 const i18nDir = path.resolve(__dirname, '../src/i18n');
 const baseLocale = 'en';
 
-function flattenKeys(value, prefix = '') {
+function flattenEntries(value, prefix = '') {
   if (value === null || typeof value !== 'object' || Array.isArray(value)) {
-    return prefix ? [prefix] : [];
+    return prefix ? [[prefix, value]] : [];
   }
 
   return Object.entries(value).flatMap(([key, nestedValue]) => {
     const nextPrefix = prefix ? `${prefix}.${key}` : key;
-    return flattenKeys(nestedValue, nextPrefix);
+    return flattenEntries(nestedValue, nextPrefix);
   });
 }
 
@@ -47,20 +47,27 @@ async function main() {
     localeFiles.map(async (file) => {
       const locale = path.basename(file, '.json');
       const data = await readLocaleFile(path.join(i18nDir, file));
-      return { locale, keys: new Set(flattenKeys(data).sort()) };
+      return { locale, entries: new Map(flattenEntries(data)) };
     }),
   );
 
-  const baseKeys = localeData.find(({ locale }) => locale === baseLocale)?.keys;
-  if (!baseKeys) {
+  const base = localeData.find(({ locale }) => locale === baseLocale)?.entries;
+  if (!base) {
     throw new Error(`Failed to load base locale: ${baseLocale}`);
   }
 
+  // i18next can use more plural forms than English, even when the English
+  // message uses the same wording for every count (e.g. converter.downloadAll).
+  const counts = [...base]
+    .filter(([key, value]) => !key.endsWith('_other') && typeof value === 'string' && value.includes('{{count}}'))
+    .map(([key]) => key);
   const mismatches = localeData
     .filter(({ locale }) => locale !== baseLocale)
-    .map(({ locale, keys }) => {
-      const missing = [...baseKeys].filter((key) => !keys.has(key));
-      const extra = [...keys].filter((key) => !baseKeys.has(key));
+    .map(({ locale, entries }) => {
+      const { pluralCategories } = new Intl.PluralRules(locale).resolvedOptions();
+      const variants = new Set(counts.flatMap((key) => pluralCategories.map((category) => `${key}_${category}`)));
+      const missing = [...base.keys()].filter((key) => !entries.has(key)).sort();
+      const extra = [...entries.keys()].filter((key) => !base.has(key) && !variants.has(key)).sort();
       return { locale, missing, extra };
     })
     .filter(({ missing, extra }) => missing.length > 0 || extra.length > 0);
