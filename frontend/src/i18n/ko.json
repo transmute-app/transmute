@@ -370,6 +370,7 @@
     "compressionLevel": "압축 수준",
     "compressionLevelPlaceholder": "압축 수준 선택",
     "all": "전체",
+    "svgFirstFrame": "첫 번째 프레임 또는 페이지만 벡터화됩니다.",
     "tgsDescription": "실험적 Telegram 스티커입니다. 최대 3초까지 지원하며 세부 묘사와 움직임이 단순화될 수 있습니다.",
     "telegramWebmDescription": "Telegram 동영상 스티커입니다. 최대 3초까지 지원하며 소리는 제외됩니다.",
     "selectTelegramWebm": "Telegram WebM 선택",

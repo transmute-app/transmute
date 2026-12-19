@@ -370,6 +370,7 @@
     "compressionLevel": "Compression Level",
     "compressionLevelPlaceholder": "Compression Level",
     "all": "All",
+    "svgFirstFrame": "SVG traces only the first frame or page.",
     "tgsDescription": "Experimental Telegram sticker. Clips up to 3 seconds. Detail and motion may be simplified.",
     "telegramWebmDescription": "Telegram video sticker. Up to 3 seconds, no audio.",
     "selectTelegramWebm": "Select Telegram WebM",

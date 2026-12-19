@@ -59,6 +59,18 @@ with Assimp installed to exercise the sample files.
 4. Implement `can_register()` if external binaries or optional libraries are required.
 5. Add tests for the new format mapping or conversion behavior where feasible.
 
+## Raster images to SVG
+
+`RasterToSVGConverter` traces PNG, JPEG, WebP, BMP, TIFF and GIF into standalone
+SVG paths with VTracer. It uses the first animation frame or TIFF page, honors
+EXIF orientation and keeps the original canvas dimensions. Transparent regions
+become cutouts. Partial opacity uses a separate vector mask.
+
+Tracing works best on logos and illustrations. To keep complex photos manageable,
+the converter samples up to 1,024 pixels on the longest edge and uses up to
+64 colors. It rejects fully transparent images and traces over 5,000 paths.
+These limits are independent of the Telegram sticker settings.
+
 ## Experimental Telegram sticker exports
 
 Choose `tgs` or `telegram-webm` for simple static SVG, PNG, GIF, WebP, MP4 or WebM.

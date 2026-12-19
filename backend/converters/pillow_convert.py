@@ -9,6 +9,7 @@ from PIL import Image
 from pillow_heif import HeifImagePlugin
 import pillow_avif  # noqa: F401 — registers AVIF plugin on import
 import pillow_jxl   # noqa: F401 — registers JPEG XL plugin on import
+from ._image import scale_grayscale_16
 from .converter_interface import ConverterInterface
 
 try:
@@ -253,23 +254,7 @@ class PillowConverter(ConverterInterface):
             # or clip it to white. Scale the samples to 8-bit L (or RGBA when a
             # 16-bit tRNS key is present so the exact transparency mask survives).
             if img.mode.startswith('I;16') and output_fmt not in _SIXTEEN_BIT_GRAYSCALE_FORMATS:
-                transparency = img.info.get('transparency')
-                img_i = img.convert('I')
-                scaled = img_i.point(lambda value: value / 256).convert('L')
-                scaled.info.pop('transparency', None)
-                if isinstance(transparency, int) and not isinstance(transparency, bool):
-                    # get_flattened_data creates a Python integer per pixel.
-                    # Limit that temporary tuple to one strip at a time.
-                    alpha = Image.new('L', img.size)
-                    strip_height = 64
-                    for top in range(0, img.height, strip_height):
-                        bottom = min(top + strip_height, img.height)
-                        strip = img_i.crop((0, top, img.width, bottom))
-                        mask = bytes(0 if v == transparency else 255 for v in strip.get_flattened_data())
-                        alpha.paste(Image.frombytes('L', strip.size, mask), (0, top))
-                    img = Image.merge('LA', (scaled, alpha)).convert('RGBA')
-                else:
-                    img = scaled
+                img = scale_grayscale_16(img)
 
             # BLP is a game texture format — its encoder is extremely slow on
             # large images.  Cap at 512×512 (typical max texture size) and

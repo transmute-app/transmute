@@ -367,6 +367,7 @@
     "setFormatAll": "Nastavit formát pro všechny soubory",
     "setQualityAll": "Nastavit kvalitu pro všechny soubory",
     "all": "Vše",
+    "svgFirstFrame": "Vektorizuje se pouze první snímek nebo stránka.",
     "tgsDescription": "Experimentální nálepka pro Telegram. Nejvýše 3 sekundy. Detaily a pohyb se mohou zjednodušit.",
     "telegramWebmDescription": "Videonálepka pro Telegram. Nejvýše 3 sekundy, bez zvuku.",
     "selectTelegramWebm": "Vybrat Telegram WebM",

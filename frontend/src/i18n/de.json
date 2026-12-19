@@ -367,6 +367,7 @@
     "setFormatAll": "Format für alle Dateien festlegen",
     "setQualityAll": "Qualität für alle Dateien festlegen",
     "all": "Alle",
+    "svgFirstFrame": "Nur das erste Bild oder die erste Seite wird vektorisiert.",
     "tgsDescription": "Experimenteller Telegram-Sticker. Maximal 3 Sekunden. Details und Bewegungen können vereinfacht werden.",
     "telegramWebmDescription": "Telegram-Videosticker. Maximal 3 Sekunden, ohne Ton.",
     "selectTelegramWebm": "Telegram WebM auswählen",

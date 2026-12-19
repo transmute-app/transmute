@@ -13,6 +13,7 @@ if sys.platform == 'darwin':
 
 _MODULES = {
     "FFmpegConverter": ".ffmpeg_convert",
+    "RasterToSVGConverter": ".raster_to_svg_convert",
     "PillowConverter": ".pillow_convert",
     "PandasConverter": ".pandas_convert",
     "DrawioConverter": ".drawio_convert",

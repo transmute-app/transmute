@@ -367,6 +367,7 @@
     "setFormatAll": "Définir le format pour tous les fichiers",
     "setQualityAll": "Définir la qualité pour tous les fichiers",
     "all": "Tout",
+    "svgFirstFrame": "Seule la première image ou la première page est vectorisée.",
     "tgsDescription": "Autocollant Telegram expérimental. 3 secondes maximum. Les détails et le mouvement peuvent être simplifiés.",
     "telegramWebmDescription": "Autocollant vidéo Telegram. 3 secondes maximum, sans son.",
     "selectTelegramWebm": "Choisir Telegram WebM",

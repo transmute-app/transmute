@@ -393,6 +393,7 @@
     "compressionLevel": "Raven stiskanja",
     "compressionLevelPlaceholder": "Raven stiskanja",
     "all": "Vse",
+    "svgFirstFrame": "Vektorizira se samo prva sličica ali stran.",
     "tgsDescription": "Poskusna nalepka za Telegram. Največ 3 sekunde. Podrobnosti in gibanje se lahko poenostavijo.",
     "telegramWebmDescription": "Videonalepka za Telegram. Največ 3 sekunde, brez zvoka.",
     "selectTelegramWebm": "Izberi Telegram WebM",
