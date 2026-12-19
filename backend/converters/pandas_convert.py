@@ -144,6 +144,16 @@ def _sanitize_xml_tag_name(name):
     return sanitized
 
 
+def _escape_ini_key(key):
+    # Python 3.14 rejects keys that parse as sections or contain delimiters
+    # (e.g. pandas' "Unnamed: 6"). Keep "a:b" distinct from a literal "a%3ab".
+    return re.sub(
+        r'[:=\r\n]|^[\[;# \t]|[ \t]$|%(?=[0-9a-fA-F]{2})',
+        lambda match: f'%{ord(match[0]):02x}',
+        str(key),
+    )
+
+
 def _prepare_dataframe_for_arrow(df):
     prepared = df.copy()
     prepared.columns = [str(column) for column in prepared.columns]
@@ -490,12 +500,13 @@ class PandasConverter(ConverterInterface):
                     section = str(row['section'])
                     if not config.has_section(section):
                         config.add_section(section)
-                    config.set(section, str(row['key']), str(row['value']))
+                    config.set(section, _escape_ini_key(row['key']), str(row['value']))
             else:
                 config.add_section('data')
                 for col in df.columns:
+                    key = _escape_ini_key(col)
                     for i, val in enumerate(df[col]):
-                        config.set('data', f'{col}_{i}', str(val))
+                        config.set('data', f'{key}_{i}', str(val))
             with open(output_file, 'w', encoding='utf-8') as f:
                 config.write(f)
         elif self.output_type == 'env':
