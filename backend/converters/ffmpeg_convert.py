@@ -54,8 +54,7 @@ class FFmpegConverter(ConverterInterface):
         'wav',
         'aac',
         'flac',
-        # 'ogg' excluded: ambiguous container (can be audio or video), use oga for
-        # audio-only OGG or ogv for OGG video instead
+        # Ambiguous .ogg files have narrower routes in the Ogg audio converters.
         'wma',
         'm4a',
         'opus',
@@ -473,22 +472,17 @@ class FFmpegConverter(ConverterInterface):
             ValueError: If the conversion is not supported
             RuntimeError: If FFmpeg conversion fails
         """
-        # Validate conversion is possible
-        if not self.can_convert():
-            raise ValueError(
-                f"Cannot convert {self.input_type} to {self.output_type}. "
-                f"Audio-only formats cannot be converted to video formats."
-            )
-        
-        # Check if input file exists
         if not os.path.isfile(self.input_file):
             raise FileNotFoundError(f"Input file not found: {self.input_file}")
+        # File-aware compatibility checks may invoke ffprobe.
+        validate_safe_path(self.input_file)
+        if not self.can_convert():
+            raise ValueError(f"Cannot convert {self.input_type} to {self.output_type}.")
         
         # Generate output filename
         input_filename = Path(self.input_file).stem
         output_file = os.path.join(self.output_dir, f"{input_filename}.{self.output_type}")
         
-        validate_safe_path(self.input_file)
         probe_data = self.get_media_probe_data() or {}
         timeout_seconds = self.get_conversion_timeout_seconds(quality, probe_data)
         staged_input = self._stage_animated_webp_input()
@@ -501,6 +495,9 @@ class FFmpegConverter(ConverterInterface):
         # may not be available (e.g. theora for ogg, amr_nb for amr).
         if self.output_type in self.audio_formats:
             output_args.append('-vn')
+        if self.output_type == 'ogg':
+            # Vorbis VBR quality works for mono and low sample rates too.
+            output_args.extend(['-c:a', 'libvorbis', '-q:a', {'low': '2', 'high': '8'}.get(quality, '5')])
 
         # Add quality settings for video formats using CRF/preset (libx264-based)
         accel_mode = get_settings().ffmpeg_accel
@@ -684,3 +681,59 @@ class FFmpegConverter(ConverterInterface):
         finally:
             if staged_input is not None:
                 shutil.rmtree(Path(staged_input).parent, ignore_errors=True)
+
+
+class OggAudioInputConverter(FFmpegConverter):
+    """Only offer audio exports for a confirmed audio-only Ogg container."""
+
+    supported_input_formats = {'ogg'}
+    supported_output_formats = {'mp3', 'wav', 'flac', 'm4a', 'opus'}
+    formats_with_qualities = {'mp3', 'm4a', 'opus'}
+
+    @classmethod
+    def can_register(cls) -> bool:
+        return bool(shutil.which(cls.ffprobe_path)) and super().can_register()
+
+    @classmethod
+    def _probe_file_media_data(cls, file_path: str | Path) -> dict | None:
+        data = super()._probe_file_media_data(file_path)
+        if data and data.get('format', {}).get('format_name') == 'ogg':
+            return data
+        return None
+
+    @classmethod
+    def get_formats_compatible_with(cls, format_type: str, file_path: str | Path | None = None) -> set[str]:
+        if format_type.lower() != 'ogg':
+            return set()
+        if file_path is not None and cls._probe_stream_availability(file_path) != (False, True):
+            return set()
+        return cls.supported_output_formats.copy()
+
+    def can_convert(self) -> bool:
+        # The catalog exporter checks pairs using placeholder paths.
+        path = self.input_file if os.path.isfile(self.input_file) else None
+        return self.output_type in self.get_formats_compatible_with(self.input_type, path)
+
+
+class OggAudioOutputConverter(FFmpegConverter):
+    """Keep Vorbis encoding independent of other FFmpeg audio routes."""
+
+    supported_input_formats = {'mp3', 'wav', 'flac'}
+    supported_output_formats = {'ogg'}
+    audio_formats = supported_input_formats | supported_output_formats
+    formats_with_qualities = {'ogg'}
+
+    @classmethod
+    def can_register(cls) -> bool:
+        try:
+            result = subprocess.run(  # nosec B603
+                [cls.ffmpeg_path, '-hide_banner', '-encoders'],
+                capture_output=True, text=True, check=True, timeout=10,
+            )
+        except (OSError, subprocess.SubprocessError):
+            return False
+        return 'libvorbis' in result.stdout.split()
+
+    @classmethod
+    def get_formats_compatible_with(cls, format_type: str) -> set[str]:
+        return cls.supported_output_formats.copy() if format_type.lower() in cls.supported_input_formats else set()

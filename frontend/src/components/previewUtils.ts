@@ -1,7 +1,7 @@
 const PREVIEWABLE_IMAGE = new Set([
   'png', 'jpg', 'jpeg', 'gif', 'webp', 'svg', 'bmp', 'ico', 'avif',
 ])
-const PREVIEWABLE_VIDEO = new Set(['mp4', 'webm', 'ogg'])
+const PREVIEWABLE_VIDEO = new Set(['mp4', 'webm'])
 const PREVIEWABLE_AUDIO = new Set(['mp3', 'wav', 'ogg', 'aac', 'flac', 'm4a', 'opus'])
 const PREVIEWABLE_PDF = new Set(['pdf', 'pdf/a', 'pdf/x', 'pdf/e', 'pdf/ua', 'pdf/vt'])
 const PREVIEWABLE_TEXT = new Set([
