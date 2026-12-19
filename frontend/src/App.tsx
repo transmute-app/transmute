@@ -101,6 +101,7 @@ function AppRoutes() {
       <Routes>
         <Route path="/auth" element={status === 'authenticated' ? <Navigate to="/" replace /> : <Auth />} />
         <Route path="/" element={<RequireAuth><Converter /></RequireAuth>} />
+        <Route path="/index.html" element={<Navigate to="/" replace />} />
         <Route
           path="/files"
           element={

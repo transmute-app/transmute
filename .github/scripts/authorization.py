@@ -102,7 +102,9 @@ def test_private_upload(api, owner, member):
     deletion = api.delete(path, headers=member)
     assert deletion.status_code == 404
 
-    assert api.get(path, headers=owner).raise_for_status().content == image.getvalue()
+    download = api.get(path, headers=owner).raise_for_status()
+    assert download.headers["x-content-type-options"] == "nosniff"
+    assert download.content == image.getvalue()
     api.post("files/batch", headers=owner, json=batch).raise_for_status()
     api.delete(path, headers=owner).raise_for_status()
     assert api.get(path, headers=owner).status_code == 404

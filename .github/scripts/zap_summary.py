@@ -8,13 +8,6 @@ from pathlib import Path
 
 
 ORIGIN = "http://app:3313"
-# Keep existing medium alerts visible. Remove entries as the headers and
-# ReDoc assets are fixed. More instances on the same page also fail.
-KNOWN_MEDIUM = {
-    "10038-1": {"/": 1, "/api/docs": 1},  # Missing CSP
-    "10020-1": {"/": 1, "/api/docs": 1},  # Missing framing protection
-    "90003": {"/api/docs": 2},  # Missing subresource integrity
-}
 
 
 def review(report: dict) -> bool:
@@ -36,8 +29,6 @@ def review(report: dict) -> bool:
         paths = Counter(item["uri"].removeprefix(ORIGIN) for item in alert["instances"])
         if risk < 2:
             result = "Advisory"
-        elif risk == 2 and paths and paths <= Counter(KNOWN_MEDIUM.get(ref, {})):
-            result = "Known"
         else:
             result = "**Fail**"
             passed = False
@@ -51,4 +42,4 @@ def review(report: dict) -> bool:
 
 if __name__ == "__main__":
     if not review(json.loads(Path(sys.argv[1]).read_text(encoding="utf-8"))):
-        sys.exit("High or unexpected medium ZAP alert. See the scan summary.")
+        sys.exit("High or medium ZAP alert. See the scan summary.")
