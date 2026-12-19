@@ -370,6 +370,7 @@
     "compressionLevel": "Nivel de compresión",
     "compressionLevelPlaceholder": "Nivel de compresión",
     "all": "Todos",
+    "svgFirstFrame": "Solo se vectoriza el primer fotograma o la primera página.",
     "tgsDescription": "Sticker experimental de Telegram. Hasta 3 segundos. Se pueden simplificar los detalles y el movimiento.",
     "telegramWebmDescription": "Sticker de vídeo de Telegram. Hasta 3 segundos, sin audio.",
     "selectTelegramWebm": "Seleccionar Telegram WebM",

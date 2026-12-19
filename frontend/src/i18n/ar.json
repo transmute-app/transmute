@@ -435,6 +435,7 @@
     "compressionLevel": "مستوى الضغط",
     "compressionLevelPlaceholder": "مستوى الضغط",
     "all": "الكل",
+    "svgFirstFrame": "يُحوَّل الإطار الأول أو الصفحة الأولى فقط إلى رسم متجهي.",
     "tgsDescription": "ملصق تيليجرام تجريبي. مدة المقطع 3 ثوانٍ كحد أقصى. قد تُبسَّط التفاصيل والحركة.",
     "telegramWebmDescription": "ملصق فيديو تيليجرام. حتى 3 ثوانٍ، بلا صوت.",
     "selectTelegramWebm": "اختيار Telegram WebM",

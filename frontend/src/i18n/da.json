@@ -367,6 +367,7 @@
     "setFormatAll": "Sæt format for alle filer",
     "setQualityAll": "Sæt kvalitet for alle filer",
     "all": "Alle",
+    "svgFirstFrame": "Kun det første billede eller den første side vektoriseres.",
     "tgsDescription": "Eksperimentelt Telegram-klistermærke. Højst 3 sekunder. Detaljer og bevægelse kan blive forenklet.",
     "telegramWebmDescription": "Videoklistermærke til Telegram. Højst 3 sekunder, uden lyd.",
     "selectTelegramWebm": "Vælg Telegram WebM",

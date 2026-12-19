@@ -367,6 +367,7 @@
     "setFormatAll": "Ustaw format dla wszystkich plików",
     "setQualityAll": "Ustaw jakość dla wszystkich plików",
     "all": "Wszystko",
+    "svgFirstFrame": "Wektoryzacja obejmuje tylko pierwszą klatkę lub stronę.",
     "tgsDescription": "Eksperymentalna naklejka Telegram. Maksymalnie 3 sekundy. Szczegóły i ruch mogą zostać uproszczone.",
     "telegramWebmDescription": "Naklejka wideo Telegram. Maksymalnie 3 sekundy, bez dźwięku.",
     "selectTelegramWebm": "Wybierz Telegram WebM",

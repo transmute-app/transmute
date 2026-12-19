@@ -1,7 +1,6 @@
 """Experimental vector-only Telegram sticker export."""
 
 import gzip
-import importlib.util
 import json
 import math
 from pathlib import Path
@@ -11,6 +10,7 @@ from uuid import uuid4
 
 from PIL import Image, ImageFilter
 
+from ._trace import trace_rgba, tracing_available
 from .converter_interface import ConverterInterface
 from .sticker_media import FPS, STICKER_INPUTS, decode_ticks, read_svg, supports_sticker_input
 
@@ -97,9 +97,6 @@ def _drawings(ticks: list[Image.Image], step: int):
 
 
 def _trace(ticks: list[Image.Image], size: int, colors: int, step: int, tolerance: float) -> bytes:
-    import vtracer
-
-    tracer = vtracer.Config(max_colors=colors, filter_speckle=2, path_precision=1, simplify=tolerance)
     layers = []
     for start, end, frame in _drawings(ticks, step):
         if not frame.getbbox():
@@ -107,7 +104,7 @@ def _trace(ticks: list[Image.Image], size: int, colors: int, step: int, toleranc
         image = frame.resize((size, size), Image.Resampling.LANCZOS)
         image.putalpha(image.getchannel("A").point(lambda value: 255 if value >= 128 else 0))
         try:
-            svg = tracer.convert_pixels(image.tobytes(), size, size)
+            svg = trace_rgba(image, max_colors=colors, filter_speckle=2, path_precision=1, simplify=tolerance)
         except (RuntimeError, ValueError) as exc:
             raise TGSExportError("Could not trace this drawing as vector paths.") from exc
         drawing = _svg_layers(svg.encode(), len(ticks), traced=True)
@@ -151,7 +148,7 @@ class TGSExportConverter(ConverterInterface):
 
     @classmethod
     def can_register(cls) -> bool:
-        return bool(shutil.which("svg2lottie") and importlib.util.find_spec("vtracer"))
+        return bool(shutil.which("svg2lottie") and tracing_available())
 
     @classmethod
     def get_formats_compatible_with(cls, format_type: str, file_path: str | Path | None = None) -> set:

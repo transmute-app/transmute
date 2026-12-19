@@ -367,6 +367,7 @@
     "setFormatAll": "为所有文件设置格式",
     "setQualityAll": "为所有文件设置质量",
     "all": "全部",
+    "svgFirstFrame": "仅将第一帧或第一页转换为矢量图。",
     "tgsDescription": "实验性 Telegram 贴纸。最长 3 秒，细节和动作可能会简化。",
     "telegramWebmDescription": "Telegram 视频贴纸。最长 3 秒，无声。",
     "selectTelegramWebm": "选择 Telegram WebM",

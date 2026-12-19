@@ -106,6 +106,8 @@ export type SortDirection = 'asc' | 'desc'
 /** Logical ordering for compression-level presets (weakest → strongest). */
 const COMPRESSION_LEVEL_ORDER: Record<string, number> = { light: 0, balanced: 1, max: 2 }
 
+const MULTIFRAME_SVG_INPUTS = new Set(['png', 'gif', 'webp', 'tiff', 'tif'])
+
 function sortCompressionLevels(levels: string[]): string[] {
   return [...levels].sort((a, b) => (COMPRESSION_LEVEL_ORDER[a] ?? 99) - (COMPRESSION_LEVEL_ORDER[b] ?? 99))
 }
@@ -225,6 +227,12 @@ function FileTable({
     'telegram-webm': t('table.telegramWebmDescription'),
   }
 
+  const formatDescriptions = (files: FileTableRow[]) => (
+    files.some(row => MULTIFRAME_SVG_INPUTS.has(row.file.media_type.toLowerCase()))
+      ? { ...stickerDescriptions, svg: t('table.svgFirstFrame') }
+      : stickerDescriptions
+  )
+
   const buildQualityDescriptions = (qualities: string[] | undefined) => {
     if (!qualities || qualities.length === 0) return undefined
     const map: Record<string, string> = {}
@@ -307,7 +315,7 @@ function FileTable({
                     onChange={onBulkFormatChange}
                     placeholder={t('table.all')}
                     title={t('table.setFormatAll')}
-                    descriptions={stickerDescriptions}
+                    descriptions={formatDescriptions(files)}
                     disabled={converting}
                     hasSearch={true}
                   />
@@ -416,6 +424,10 @@ function FileTable({
                   {isPending && row.status === 'pending' && row.selectedFormat === 'tgs' && (
                     <p className="mt-1 text-xs text-text-muted">{stickerDescriptions.tgs}</p>
                   )}
+                  {isPending && row.status === 'pending' && row.selectedFormat === 'svg'
+                    && MULTIFRAME_SVG_INPUTS.has(row.file.media_type.toLowerCase()) && (
+                    <p className="mt-1 text-xs text-text-muted">{t('table.svgFirstFrame')}</p>
+                  )}
                   {row.status === 'failed' && (
                     <div className="mt-1">
                       <span className="inline-block text-[0.65rem] font-semibold uppercase tracking-wide bg-primary/20 px-2 py-0.5 rounded text-primary-light">
@@ -469,7 +481,7 @@ function FileTable({
                       <FormatDropdown
                         value={row.selectedFormat || ''}
                         formats={Object.keys(row.file.compatible_formats!)}
-                        descriptions={stickerDescriptions}
+                        descriptions={formatDescriptions([row])}
                         onChange={(format) => row.onFormatChange!(format)}
                         title={`${row.file.media_type} → ${row.selectedFormat || ''}`}
                         hasSearch={true}

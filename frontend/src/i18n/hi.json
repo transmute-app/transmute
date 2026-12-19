@@ -367,6 +367,7 @@
     "setFormatAll": "सभी फ़ाइलों के लिए फ़ॉर्मेट सेट करें",
     "setQualityAll": "सभी फ़ाइलों के लिए गुणवत्ता सेट करें",
     "all": "सभी",
+    "svgFirstFrame": "केवल पहले फ़्रेम या पेज को वेक्टर में बदला जाता है।",
     "tgsDescription": "प्रायोगिक Telegram स्टिकर। अधिकतम 3 सेकंड। विवरण और गति को सरल किया जा सकता है।",
     "telegramWebmDescription": "Telegram वीडियो स्टिकर। अधिकतम 3 सेकंड, बिना आवाज़ के।",
     "selectTelegramWebm": "Telegram WebM चुनें",

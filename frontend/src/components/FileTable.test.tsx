@@ -56,6 +56,28 @@ describe('FileTable', () => {
     expect(screen.getByText('docx')).toBeInTheDocument()
   })
 
+  it('explains first-frame tracing only for multi-frame SVG sources', () => {
+    const row: FileTableRow = {
+      ...rows[0],
+      file: { ...rows[0].file, media_type: 'gif', compatible_formats: { svg: [], png: [] } },
+      selectedFormat: 'png',
+      status: 'pending',
+      onFormatChange: vi.fn(),
+    }
+    const { rerender } = render(<FileTable isPending rows={[row]} />)
+    const note = /only the first frame or page/i
+    expect(screen.queryByText(note)).not.toBeInTheDocument()
+    fireEvent.click(screen.getByTitle('gif → png'))
+    expect(screen.getByText(note)).toBeInTheDocument()
+    fireEvent.click(screen.getByText(note))
+    rerender(<FileTable isPending rows={[{ ...row, selectedFormat: 'svg' }]} />)
+    expect(screen.getByText(note)).toBeInTheDocument()
+    rerender(<FileTable isPending rows={[{
+      ...row, file: { ...row.file, media_type: 'pdf' }, selectedFormat: 'svg',
+    }]} />)
+    expect(screen.queryByText(note)).not.toBeInTheDocument()
+  })
+
   it('offers the WebM preset only for eligible TGS failures and waits for selection', () => {
     const onFormatChange = vi.fn()
     const row: FileTableRow = {
