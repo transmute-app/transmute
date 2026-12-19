@@ -1,0 +1,104 @@
+import subprocess
+from io import BytesIO
+from pathlib import Path
+from urllib.parse import unquote, urljoin
+from zipfile import ZipFile
+
+import pytest
+from defusedxml import ElementTree
+from PIL import Image
+
+from converters import CalibreComicConverter, CalibreConverter, CBZConverter, RenameConverter
+from registry import registry
+
+
+SAMPLES = Path(__file__).resolve().parents[3] / 'assets' / 'samples'
+COMIC_TARGETS = {'epub', 'azw3', 'mobi', 'kepub'}
+needs_comics = pytest.mark.skipif(
+    not registry.get_converter('CalibreComicConverter'), reason='requires Calibre and ebook-meta'
+)
+
+
+@pytest.mark.parametrize('fmt', ['cbz', 'cb7', 'cbr'])
+def test_comic_routes(tmp_path, fmt):
+    assert CalibreComicConverter.get_formats_compatible_with(fmt.upper()) == COMIC_TARGETS
+    for target in COMIC_TARGETS:
+        assert CalibreComicConverter('input', str(tmp_path), fmt, target).can_convert()
+        if registry.get_converter('CalibreComicConverter'):
+            assert registry.get_converter_for_conversion(fmt, target) is CalibreComicConverter
+    assert not CalibreComicConverter('input', str(tmp_path), fmt, 'fb2').can_convert()
+    assert registry.get_converter_for_conversion(fmt, 'fb2') is None
+    assert registry.get_converter_for_conversion(fmt, 'pdf') is CBZConverter
+    assert registry.get_converter_for_conversion('cbz', 'zip') is RenameConverter
+    assert registry.get_converter_for_conversion('zip', 'epub') is None
+
+
+def _open_book(path: str, target: str) -> ZipFile:
+    book = Path(path)
+    if target == 'kepub':
+        assert book.name.endswith('.kepub.epub')
+    if target in {'mobi', 'azw3'}:
+        # Reopen the Kindle output with Calibre so all readers can share spine checks.
+        epub = book.with_suffix('.epub')
+        subprocess.run(
+            [CalibreConverter.calibre_path, str(book), str(epub)],
+            capture_output=True, check=True, timeout=30,
+        )
+        book = epub
+    return ZipFile(book)
+
+
+def _spine(book: ZipFile):
+    package = ElementTree.fromstring(book.read('content.opf'))
+    items = {node.get('id'): node.get('href') for node in package.findall('.//{*}item')}
+    for ref in package.findall('.//{*}itemref'):
+        name = items[ref.get('idref')]
+        yield name, ElementTree.fromstring(book.read(name))
+
+
+@needs_comics
+@pytest.mark.parametrize('target', sorted(COMIC_TARGETS))
+def test_comic_cover_and_natural_page_order(safe_path_test_settings, target):
+    dirs = safe_path_test_settings
+    source = dirs.upload_dir / ('a' * 32 + '.cbz')
+    with ZipFile(source, 'w') as comic:
+        for number, color in [(10, 'blue'), (2, 'lime'), (1, 'red')]:
+            page = BytesIO()
+            size = (800, 600) if number == 2 else (400, 600)
+            Image.new('RGB', size, color).save(page, format='PNG')
+            comic.writestr(f'page-{number}.png', page.getvalue())
+
+    converter = CalibreComicConverter(str(source), str(dirs.output_dir), 'cbz', target)
+    [result] = converter.convert()
+    with _open_book(result, target) as book:
+        if target == 'kepub':
+            assert 'kobo.js' in book.namelist()
+        pages = []
+        for name, page in _spine(book):
+            for image in page.findall('.//{*}image') + page.findall('.//{*}img'):
+                src = image.get('src') or image.get('{http://www.w3.org/1999/xlink}href')
+                with Image.open(BytesIO(book.read(unquote(urljoin(name, src))))) as im:
+                    rgb = im.convert('RGB').getpixel((0, 0))
+                    pages.append((im.size, rgb.index(max(rgb))))
+        assert pages == [((400, 600), 0), ((800, 600), 1), ((400, 600), 2)]
+
+
+@needs_comics
+def test_single_page_mobi(safe_path_test_settings):
+    dirs = safe_path_test_settings
+    source = dirs.upload_dir / ('b' * 32 + '.cbz')
+    with ZipFile(SAMPLES / 'cbz.cbz') as sample, ZipFile(source, 'w') as comic:
+        comic.writestr('1.png', sample.read('page-001.png'))
+    [book] = CalibreComicConverter(str(source), str(dirs.output_dir), 'cbz', 'mobi').convert()
+    assert Path(book).read_bytes()[60:68] == b'BOOKMOBI'
+
+
+@needs_comics
+def test_empty_comic_leaves_no_partial_book(safe_path_test_settings):
+    dirs = safe_path_test_settings
+    source = dirs.upload_dir / ('c' * 32 + '.cbz')
+    with ZipFile(source, 'w') as comic:
+        comic.writestr('readme.txt', 'no pages')
+    with pytest.raises(RuntimeError, match='no supported image pages'):
+        CalibreComicConverter(str(source), str(dirs.output_dir), 'cbz', 'epub').convert()
+    assert not list(dirs.output_dir.iterdir())

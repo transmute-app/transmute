@@ -2,40 +2,25 @@ import os
 import shutil
 import subprocess  # nosec B404
 import sys
-import uuid
 from pathlib import Path
-from typing import Optional
+from tempfile import TemporaryDirectory
+from zipfile import ZipFile
 
-from core import get_file_extension, validate_safe_path
+import py7zr
+import rarfile
+
+from core import get_file_extension, media_type_extensions, validate_safe_path
 
 from .converter_interface import ConverterInterface
 
+
 class CalibreConverter(ConverterInterface):
     supported_input_formats = {
-        'epub',
-        'kepub',
-        'mobi',
-        'pdf',
-        'pdf/a',
-        'pdf/x',
-        'pdf/e',
-        'pdf/ua',
-        'pdf/vt',
-        'azw3',
-        'lrf',
-        'fb2',
-        'pdb',
+        'epub', 'kepub', 'mobi', 'pdf', 'pdf/a', 'pdf/x', 'pdf/e', 'pdf/ua',
+        'pdf/vt', 'azw3', 'lrf', 'fb2', 'pdb',
     }
     supported_output_formats = {
-        'epub',
-        'kepub',
-        'mobi',
-        'pdf',
-        'azw3',
-        'lrf',
-        'fb2',
-        'pdb',
-        'snb',
+        'epub', 'kepub', 'mobi', 'pdf', 'azw3', 'lrf', 'fb2', 'pdb', 'snb',
     }
     calibre_paths = {
         'darwin': '/Applications/calibre.app/Contents/MacOS/ebook-convert',
@@ -43,72 +28,28 @@ class CalibreConverter(ConverterInterface):
         'win32': 'C:\\Program Files\\Calibre2\\ebook-convert.exe',
     }
     calibre_path = calibre_paths.get(sys.platform, 'ebook-convert')
-    
-    def __init__(self, input_file: str, output_dir: str, input_type: str, output_type: str):
-        """
-        Initialize Calibre converter.
-        
-        Args:
-            input_file: Path to the input ebook file
-            output_dir: Directory where the converted file will be saved
-            input_type: Input file format (e.g., 'epub', 'mobi', 'pdf')
-            output_type: Output file format (e.g., 'epub', 'mobi', 'pdf')
-        """
-        super().__init__(input_file, output_dir, input_type, output_type)
-    
+
     @classmethod
     def can_register(cls) -> bool:
-        """
-        Check if the Calibre converter can be registered.
-        
-        Returns:
-            True if Calibre is available, False otherwise.
-        """
         try:
-            # Subprocess is safe here because the command is constructed without
-            # user input.
-            subprocess.run([cls.calibre_path, '--version'], check=True, stdout=subprocess.PIPE, stderr=subprocess.PIPE)  # nosec B603
+            subprocess.run(  # nosec B603
+                [cls.calibre_path, '--version'], check=True, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+            )
             return True
-        except (subprocess.CalledProcessError, FileNotFoundError):
+        except (OSError, subprocess.CalledProcessError):
             return False
 
     def can_convert(self) -> bool:
-        """
-        Check if the input file can be converted to the output format.
-        
-        Returns:
-            True if conversion is possible, False otherwise
-        """
-        input_fmt = self.requested_input_type.lower()
-        output_fmt = self.requested_output_type.lower()
-        
-        # Check if formats are supported
-        if input_fmt not in self.supported_input_formats or output_fmt not in self.supported_output_formats:
-            return False
-
-        if input_fmt.startswith('pdf') and output_fmt == 'pdf':
-            return False
-        
-        return True
+        return self.requested_output_type in self.get_formats_compatible_with(self.requested_input_type)
 
     @classmethod
-    def get_formats_compatible_with(cls, format_type: str) -> set:
-        """
-        Get the set of compatible formats for conversion.
-        
-        Args:
-            format_type: The input format to check compatibility for.
-        Returns:
-            Set of compatible formats.
-        """
-        normalized_format = format_type.lower()
-        if normalized_format not in cls.supported_input_formats:
+    def get_formats_compatible_with(cls, format_type: str) -> set[str]:
+        fmt = format_type.lower()
+        if fmt not in cls.supported_input_formats:
             return set()
-
-        if normalized_format.startswith('pdf'):
-            return cls.supported_output_formats - {'pdf', normalized_format}
-
-        return cls.supported_output_formats - {normalized_format}
+        if fmt.startswith('pdf'):
+            return cls.supported_output_formats - {'pdf'}
+        return cls.supported_output_formats - {fmt}
 
     @staticmethod
     def _get_input_stem(input_file: str) -> str:
@@ -120,97 +61,86 @@ class CalibreConverter(ConverterInterface):
                 return filename[:-len(suffix)]
         return Path(input_file).stem
 
-    def _get_output_file(self) -> str:
-        input_stem = self._get_input_stem(self.input_file)
-        output_extension = 'kepub.epub' if self.requested_output_type.lower() == 'kepub' else self.output_type
-        return os.path.join(self.output_dir, f"{input_stem}.{output_extension}")
+    def _prepare_input(self, work: Path) -> tuple[Path, list[str]]:
+        source = Path(self.input_file)
+        if self.requested_input_type == 'kepub':
+            # Calibre reads Kobo books through its EPUB reader.
+            source = work / 'input.epub'
+            shutil.copyfile(self.input_file, source)
+        return source, []
 
-    def _prepare_input_file(self) -> tuple[str, Optional[str]]:
-        if self.requested_input_type.lower() != 'kepub':
-            return self.input_file, None
-
-        staged_input = Path(self.input_file).parent / f"{uuid.uuid4().hex}.epub"
-        shutil.copy2(self.input_file, staged_input)
-        return str(staged_input), str(staged_input)
-    
-    def convert(self, overwrite: bool = True, quality: Optional[str] = None) -> list[str]:
-        """
-        Convert the ebook file to the output format using Calibre CLI directly.
-        
-        Args:
-            overwrite: Whether to overwrite existing output file (default: True)
-            quality: Quality setting (not used for Calibre conversion)
-        
-        Returns:
-            List containing the path to the converted output file
-            
-        Raises:
-            FileNotFoundError: If input file doesn't exist or Calibre not installed
-            ValueError: If the conversion is not supported
-            RuntimeError: If conversion fails
-        """
+    def convert(self, overwrite: bool = True, quality: str | None = None) -> list[str]:
         if not self.can_convert():
             raise ValueError(f"Conversion from {self.input_type} to {self.output_type} is not supported.")
-        
-        # Check if input file exists
         if not os.path.isfile(self.input_file):
             raise FileNotFoundError(f"Input file not found: {self.input_file}")
-        
-        # Generate output filename
-        output_file = self._get_output_file()
-        
-        # Check if output file exists and overwrite is False
-        if not overwrite and os.path.exists(output_file):
-            return [output_file]
-        
-        staged_input_to_cleanup = None
-        try:
-            command_input_file, staged_input_to_cleanup = self._prepare_input_file()
 
-            # Validate input file path
-            validate_safe_path(self.input_file)
-            if staged_input_to_cleanup is not None:
-                validate_safe_path(command_input_file)
-            validate_safe_path(output_file)
+        stem = self._get_input_stem(self.input_file)
+        extension = media_type_extensions.get(self.output_type, self.output_type)
+        target = Path(self.output_dir) / f"{stem}.{extension}"
+        validate_safe_path(self.input_file)
+        validate_safe_path(target)
+        if not overwrite and target.is_file():
+            return [str(target)]
 
-            # Build the Calibre CLI command
-            cmd = [
-                self.calibre_path,
-                command_input_file,  # Input file
-                output_file,      # Output file
-            ]
-            
-            # Run the conversion
-            # Subprocess is safe here because the input file path is validated
-            # and the command is constructed without user input.
-            result = subprocess.run( # nosec B603
-                cmd,
-                capture_output=True,
-                text=True,
-                check=True,
-                timeout=30  # 30 second timeout to prevent hanging
-            )
-            
-            # Verify output file was created
-            if not os.path.exists(output_file):
-                raise RuntimeError(
-                    f"Output file was not created: {output_file}\n"
-                    f"Command: {' '.join(cmd)}\n"
-                    f"Stdout: {result.stdout}\n"
-                    f"Stderr: {result.stderr}"
+        # Calibre chooses the writer by the last suffix. Write .kepub first,
+        # then publish as .kepub.epub so Kobo devices recognize the book.
+        with TemporaryDirectory(dir=self.output_dir) as tmp:
+            work = Path(tmp)
+            output = work / f"output.{self.output_type}"
+            try:
+                source, options = self._prepare_input(work)
+                subprocess.run(  # nosec B603
+                    [self.calibre_path, str(source), str(output), *options],
+                    capture_output=True, text=True, check=True, timeout=30,
                 )
-            
-            return [output_file]
-            
-        except subprocess.CalledProcessError as e:
-            error_msg = f"Calibre conversion failed: {e.stderr or e.stdout or str(e)}"
-            raise RuntimeError(error_msg)
-        except Exception as e:
-            error_msg = f"Calibre conversion failed: {str(e)}"
-            raise RuntimeError(error_msg)
-        finally:
-            if staged_input_to_cleanup is not None:
-                try:
-                    os.remove(staged_input_to_cleanup)
-                except FileNotFoundError:
-                    pass
+            except subprocess.CalledProcessError as exc:
+                raise RuntimeError(f"Calibre conversion failed: {exc.stderr or exc.stdout or exc}") from exc
+            except subprocess.TimeoutExpired as exc:
+                raise RuntimeError("Calibre conversion timed out after 30 seconds.") from exc
+            if output.is_symlink() or not output.is_file() or not output.stat().st_size:
+                raise RuntimeError("Calibre produced no output.")
+            output.replace(target)
+        return [str(target)]
+
+
+class CalibreComicConverter(CalibreConverter):
+    """Keep comic exports separate from PDF conversion and archive renaming."""
+
+    supported_input_formats = {'cbr', 'cbz', 'cb7'}
+    supported_output_formats = {'epub', 'azw3', 'mobi', 'kepub'}
+
+    @classmethod
+    def _metadata_tool(cls) -> Path:
+        # Docker symlinks ebook-convert into /usr/bin, leaving its siblings in /opt/calibre.
+        binary = Path(cls.calibre_path).resolve()
+        return binary.with_name('ebook-meta' + binary.suffix)
+
+    @classmethod
+    def can_register(cls) -> bool:
+        return super().can_register() and os.access(cls._metadata_tool(), os.X_OK)
+
+    def _has_multiple_pages(self) -> bool:
+        reader = {'cbz': ZipFile, 'cbr': rarfile.RarFile, 'cb7': py7zr.SevenZipFile}[self.input_type]
+        with reader(self.input_file) as archive:
+            names = archive.namelist()
+        return sum(
+            Path(name).suffix.lower() in {'.jpg', '.jpeg', '.png', '.gif', '.webp'}
+            for name in names if not Path(name).name.startswith('.')
+        ) > 1
+
+    def _prepare_input(self, work: Path) -> tuple[Path, list[str]]:
+        cover = work / 'cover'
+        subprocess.run(  # nosec B603
+            [str(self._metadata_tool()), self.input_file, '--get-cover', str(cover)],
+            capture_output=True, text=True, check=True, timeout=30,
+        )
+        if not cover.is_file() or not cover.stat().st_size:
+            raise RuntimeError("Comic archive contains no supported image pages.")
+
+        # Keep color, original dimensions and double-page spreads intact.
+        options = ['--no-process', '--output-profile=tablet', '--cover', str(cover)]
+        # Kindle writers need body content in addition to the cover.
+        if self.output_type in {'epub', 'kepub'} or self._has_multiple_pages():
+            options.append('--remove-first-image')
+        return Path(self.input_file), options

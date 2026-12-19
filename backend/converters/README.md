@@ -117,3 +117,17 @@ For eligible TGS failures, the job response includes `fallback_format` so the us
 can select `telegram-webm` and submit a new job with the original file. This preset
 writes a silent VP9 `.webm` at up to 30 fps and 256 KiB. Ordinary `webm` conversion
 and existing TGS input conversions remain independent.
+
+## Comics to reader formats
+
+`CalibreComicConverter` converts CBR, CBZ and CB7 to EPUB, AZW3, MOBI and
+KEPUB. Calibre orders pages by filename. Number the cover first, followed
+by the story pages. The converter uses `ebook-meta` for the cover and
+disables comic image processing to keep color and landscape spreads.
+Kindle writers can still recompress images. A single-page Kindle book
+uses that page for both the cover and the body.
+
+Calibre selects its writer by the final extension. Transmute generates
+Kobo markup with the KEPUB writer and returns a `.kepub.epub` download.
+Run `python3 -m pytest backend/tests/converters/test_reader_formats.py`
+with the Docker image's Calibre installation to check the book contents.
