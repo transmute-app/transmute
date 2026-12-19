@@ -59,6 +59,23 @@ with Assimp installed to exercise the sample files.
 4. Implement `can_register()` if external binaries or optional libraries are required.
 5. Add tests for the new format mapping or conversion behavior where feasible.
 
+## Spreadsheets to PDF
+
+`SpreadsheetPDFConverter` uses LibreOffice Calc to print XLSX, XLS, ODS, CSV
+and TSV files. Pandas continues to handle data exports. CSV and TSV use
+explicit comma and tab separators, UTF-8 and double quotes. Calc imports
+every field as text to preserve leading zeros and leave formulas unevaluated.
+
+Calc writes a temporary flat OpenDocument spreadsheet so the converter can
+adjust print styles without changing the uploaded file. By default, sheets
+fit one A3 landscape page across and as many pages down as needed. Explicit
+workbook scaling takes precedence. Normal printing respects hidden sheets
+and print ranges. Extremely wide tables may still need zooming.
+
+The Docker image includes Calc. Run
+`python3 -m pytest backend/tests/converters/test_spreadsheet_pdf.py`
+to check PDF contents and pagination.
+
 ## Raster images to SVG
 
 `RasterToSVGConverter` traces PNG, JPEG, WebP, BMP, TIFF and GIF into standalone
