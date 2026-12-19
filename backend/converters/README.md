@@ -131,3 +131,12 @@ Calibre selects its writer by the final extension. Transmute generates
 Kobo markup with the KEPUB writer and returns a `.kepub.epub` download.
 Run `python3 -m pytest backend/tests/converters/test_reader_formats.py`
 with the Docker image's Calibre installation to check the book contents.
+
+## Documents to reader formats
+
+`CalibreDocumentConverter` exports DOCX, ODT, RTF, HTML and TXT to AZW3,
+MOBI and KEPUB. Pandoc continues to handle DOCX to EPUB. The converter
+reads TXT as plain text and treats HTML as a single document. Embed images
+in the file because neighboring uploads and linked HTML pages are excluded.
+Calibre uses the document's metadata when available and can reflow text,
+tables and images for the reader.

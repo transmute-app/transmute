@@ -9,7 +9,7 @@ from zipfile import ZipFile
 import py7zr
 import rarfile
 
-from core import get_file_extension, media_type_extensions, validate_safe_path
+from core import get_file_extension, media_type_aliases, media_type_extensions, validate_safe_path
 
 from .converter_interface import ConverterInterface
 
@@ -44,7 +44,7 @@ class CalibreConverter(ConverterInterface):
 
     @classmethod
     def get_formats_compatible_with(cls, format_type: str) -> set[str]:
-        fmt = format_type.lower()
+        fmt = media_type_aliases.get(format_type.lower(), format_type.lower())
         if fmt not in cls.supported_input_formats:
             return set()
         if fmt.startswith('pdf'):
@@ -144,3 +144,22 @@ class CalibreComicConverter(CalibreConverter):
         if self.output_type in {'epub', 'kepub'} or self._has_multiple_pages():
             options.append('--remove-first-image')
         return Path(self.input_file), options
+
+
+class CalibreDocumentConverter(CalibreConverter):
+    """Leave document-to-EPUB and other publishing routes with Pandoc."""
+
+    supported_input_formats = {'docx', 'odt', 'rtf', 'html', 'txt'}
+    supported_output_formats = {'azw3', 'mobi', 'kepub'}
+
+    def _prepare_input(self, work: Path) -> tuple[Path, list[str]]:
+        # Give the reader a private resource root and a readable fallback title
+        # for documents without metadata, instead of the upload's UUID.
+        source = work / f'Document.{self.input_type}'
+        shutil.copyfile(self.input_file, source)
+        options = []
+        if self.input_type == 'html':
+            options.append('--max-levels=0')
+        elif self.input_type == 'txt':
+            options.append('--formatting-type=plain')
+        return source, options

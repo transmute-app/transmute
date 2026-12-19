@@ -1,3 +1,4 @@
+import shutil
 import subprocess
 from io import BytesIO
 from pathlib import Path
@@ -8,7 +9,10 @@ import pytest
 from defusedxml import ElementTree
 from PIL import Image
 
-from converters import CalibreComicConverter, CalibreConverter, CBZConverter, RenameConverter
+from converters import (
+    CalibreComicConverter, CalibreConverter, CalibreDocumentConverter, CBZConverter,
+    PyPandocConverter, RenameConverter,
+)
 from registry import registry
 
 
@@ -102,3 +106,59 @@ def test_empty_comic_leaves_no_partial_book(safe_path_test_settings):
     with pytest.raises(RuntimeError, match='no supported image pages'):
         CalibreComicConverter(str(source), str(dirs.output_dir), 'cbz', 'epub').convert()
     assert not list(dirs.output_dir.iterdir())
+
+
+DOCUMENT_TARGETS = {'azw3', 'mobi', 'kepub'}
+needs_documents = pytest.mark.skipif(
+    not registry.get_converter('CalibreDocumentConverter'), reason='requires Calibre'
+)
+
+
+@pytest.mark.parametrize('fmt', ['docx', 'odt', 'rtf', 'html', 'htm', 'txt'])
+def test_document_routes(tmp_path, fmt):
+    assert CalibreDocumentConverter.get_formats_compatible_with(fmt.upper()) == DOCUMENT_TARGETS
+    for target in DOCUMENT_TARGETS:
+        assert CalibreDocumentConverter('input', str(tmp_path), fmt, target).can_convert()
+        if registry.get_converter('CalibreDocumentConverter'):
+            assert target in registry.get_compatible_formats_and_qualities(fmt)
+            assert registry.get_converter_for_conversion(fmt, target) is CalibreDocumentConverter
+    for target in ('epub', 'pdf', 'lrf'):
+        assert not CalibreDocumentConverter('input', str(tmp_path), fmt, target).can_convert()
+    assert registry.get_converter_for_conversion(fmt, 'epub') is PyPandocConverter
+    assert registry.get_converter_for_conversion(fmt, 'lrf') is None
+
+
+@needs_documents
+@pytest.mark.parametrize('target', sorted(DOCUMENT_TARGETS))
+@pytest.mark.parametrize('sample,first,last', [
+    ('docx.docx', 'Some regular text', 'Table below'),
+    ('odt.odt', 'UOML Sample-en', 'Case studies'),
+    ('rtf.rtf', 'This is a test.', 'The end.'),
+    ('reader-chapters.html', 'Morning in Zürich.', 'Evening in Montréal.'),
+    ('txt.txt', 'Here is a sample text file.', 'Here is some other benefit'),
+])
+def test_reader_document_contents(safe_path_test_settings, target, sample, first, last):
+    dirs = safe_path_test_settings
+    fmt = Path(sample).suffix[1:]
+    source = dirs.upload_dir / f"{'d' * 32}.{fmt}"
+    shutil.copyfile(SAMPLES / sample, source)
+    [result] = CalibreDocumentConverter(str(source), str(dirs.output_dir), fmt, target).convert()
+    with _open_book(result, target) as book:
+        text = ' '.join(''.join(page.find('{*}body').itertext()) for _, page in _spine(book))
+        text = ' '.join(text.split())
+        assert text.index(first) < text.index(last)
+        if target == 'kepub':
+            assert any(b'koboSpan' in book.read(name) for name, _ in _spine(book))
+
+
+@needs_documents
+def test_html_reader_cannot_include_neighboring_uploads(safe_path_test_settings):
+    dirs = safe_path_test_settings
+    other = dirs.upload_dir / ('a' * 32 + '.html')
+    other.write_text('<p>Different book</p>')
+    source = dirs.upload_dir / ('b' * 32 + '.html')
+    source.write_text(f'<p>My book</p><a href="{other.name}">Read more</a>')
+    [result] = CalibreDocumentConverter(str(source), str(dirs.output_dir), 'html', 'kepub').convert()
+    with _open_book(result, 'kepub') as book:
+        text = ''.join(''.join(page.itertext()) for _, page in _spine(book))
+        assert 'My book' in text and 'Different book' not in text

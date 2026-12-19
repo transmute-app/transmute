@@ -637,6 +637,30 @@ describe('Converter drop-zone interactions', () => {
     })
   })
 
+  it('keeps the Kobo download suffix when conversion history is unavailable', async () => {
+    fetchSpy.mockImplementation(async (input: RequestInfo | URL, init?: RequestInit) => {
+      const url = urlFromFetchInput(input)
+      if (url === '/api/files' && init?.method === 'POST') {
+        const { metadata } = makeUploadResponse('chapters.txt', 'chapter-file')
+        return Response.json({ metadata: { ...metadata, media_type: 'txt', compatible_formats: { kepub: [] } } })
+      }
+      if (url === '/api/jobs' && init?.method === 'POST') {
+        return Response.json({
+          id: 'book-job', source_file_id: 'chapter-file', output_format: 'kepub',
+          status: 'completed', output_file_id: 'book',
+        })
+      }
+      if (url === '/api/conversions/complete') return new Response(null, { status: 503 })
+      return defaultFetchResponse(url) ?? new Response(null, { status: 404 })
+    })
+
+    renderConverter()
+    pasteFiles([new File(['Chapter One'], 'chapters.txt', { type: 'text/plain' })])
+    await screen.findByText('chapters.txt')
+    fireEvent.click(screen.getByRole('button', { name: /Convert 1 File/i }))
+    await screen.findByText('chapters.kepub.epub')
+  })
+
   describe('completed result deletion', () => {
     it("deletes a completed conversion's output, not the original upload (#398)", async () => {
       const job = {

@@ -31,6 +31,7 @@ _MODULES = {
     "ArchiveConverter": ".archive_convert",
     "CalibreConverter": ".calibre_convert",
     "CalibreComicConverter": ".calibre_convert",
+    "CalibreDocumentConverter": ".calibre_convert",
     "OCRmyPDFConverter": ".ocrmypdf_convert",
     "VectorConverter": ".inkscape_convert",
     "CBZConverter": ".cbz_convert",
