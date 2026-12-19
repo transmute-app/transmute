@@ -1,9 +1,12 @@
 import base64
 import binascii
+import csv
 import os
 import re
 import shutil
 import tempfile
+from collections.abc import Iterator
+from contextlib import contextmanager
 from defusedxml import ElementTree as DefusedET
 import pypandoc
 from pathlib import Path
@@ -429,6 +432,19 @@ class PyPandocConverter(ConverterInterface):
 
         return temp_file.name, [temp_file.name]
 
+    @contextmanager
+    def _pandoc_input(self) -> Iterator[tuple[str, str]]:
+        """Provide a prepared input path and its Pandoc reader."""
+        path, cleanup_paths = self._prepare_input_file()
+        try:
+            yield path, self._get_pandoc_input_format(self.input_type)
+        finally:
+            for cleanup_path in cleanup_paths:
+                if os.path.isdir(cleanup_path):
+                    shutil.rmtree(cleanup_path, ignore_errors=True)
+                elif os.path.exists(cleanup_path):
+                    os.unlink(cleanup_path)
+
     def convert(self, overwrite: bool = True, quality: Optional[str] = None) -> list[str]:
         """
         Convert the input document to the output format using pypandoc.
@@ -463,23 +479,19 @@ class PyPandocConverter(ConverterInterface):
         if not overwrite and os.path.exists(output_file):
             return [output_file]
 
-        cleanup_paths: list[str] = []
-
         try:
-            input_pandoc_fmt = self._get_pandoc_input_format(self.input_type)
             output_pandoc_fmt = self._get_pandoc_output_format(self.output_type)
-            conversion_input_file, cleanup_paths = self._prepare_input_file()
-
-            if self.output_type.lower() == 'pdf':
-                self._render_pdf(conversion_input_file, input_pandoc_fmt, output_file)
-            else:
-                pypandoc.convert_file(
-                    conversion_input_file,
-                    output_pandoc_fmt,
-                    format=input_pandoc_fmt,
-                    outputfile=output_file,
-                    extra_args=self._build_extra_args(conversion_input_file),
-                )
+            with self._pandoc_input() as (source, reader):
+                if self.output_type == 'pdf':
+                    self._render_pdf(source, reader, output_file)
+                else:
+                    pypandoc.convert_file(
+                        source,
+                        output_pandoc_fmt,
+                        format=reader,
+                        outputfile=output_file,
+                        extra_args=self._build_extra_args(source),
+                    )
 
             if not os.path.exists(output_file):
                 raise RuntimeError(
@@ -492,9 +504,37 @@ class PyPandocConverter(ConverterInterface):
             raise
         except Exception as e:
             raise RuntimeError(f"Document conversion failed: {str(e)}")
-        finally:
-            for cleanup_path in cleanup_paths:
-                if os.path.isdir(cleanup_path):
-                    shutil.rmtree(cleanup_path, ignore_errors=True)
-                elif os.path.exists(cleanup_path):
-                    os.unlink(cleanup_path)
+
+
+class PandocTableConverter(PyPandocConverter):
+    """Keep table readers separate from Pandoc's wider document target list."""
+
+    supported_input_formats = {'csv', 'tsv'}
+    supported_output_formats = {'md', 'docx', 'odt', 'epub', 'rst', 'tex'}
+
+    @classmethod
+    def can_register(cls) -> bool:
+        try:
+            readers, _ = pypandoc.get_pandoc_formats()
+        except (OSError, RuntimeError):
+            return False
+        return cls.supported_input_formats.issubset(readers)
+
+    @contextmanager
+    def _pandoc_input(self) -> Iterator[tuple[str, str]]:
+        with open(self.input_file, encoding='utf-8-sig', newline='') as source:
+            if not any(line.strip() for line in source):
+                raise RuntimeError("The table is empty.")
+            source.seek(0)
+            if self.input_type == 'csv' or not any('"' in line for line in source):
+                yield self.input_file, self.input_type
+                return
+
+            # Pandoc's TSV reader splits even quoted tabs and newlines.
+            # Stream quoted TSV records through its quote-aware CSV reader.
+            source.seek(0)
+            with tempfile.TemporaryDirectory(dir=self._get_temp_dir()) as tmp:
+                path = Path(tmp) / 'table.csv'
+                with path.open('w', encoding='utf-8', newline='') as target:
+                    csv.writer(target).writerows(csv.reader(source, delimiter='\t', strict=True))
+                yield str(path), 'csv'
