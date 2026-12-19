@@ -6,6 +6,9 @@ import sys
 import tempfile
 from pathlib import Path
 
+from core import validate_safe_path
+from .converter_interface import ConverterInterface
+
 # LibreOffice binary paths by platform
 _SOFFICE_PATHS = {
     'darwin': '/Applications/LibreOffice.app/Contents/MacOS/soffice',
@@ -30,14 +33,22 @@ def soffice_available() -> bool:
         return False
 
 
-def calc_available() -> bool:
-    """Linux distributions can install Writer or Impress without Calc."""
+def _component_available(component: str) -> bool:
+    """Linux distributions can install LibreOffice components separately."""
     if not soffice_available():
         return False
     if sys.platform == 'linux':
         installation = Path(soffice_path).resolve().parent.parent
-        return (installation / 'share' / 'registry' / 'calc.xcd').is_file()
+        return (installation / 'share' / 'registry' / f'{component}.xcd').is_file()
     return True
+
+
+def calc_available() -> bool:
+    return _component_available('calc')
+
+
+def writer_available() -> bool:
+    return _component_available('writer')
 
 
 def run_soffice(
@@ -82,3 +93,38 @@ def run_soffice(
         )
 
     return output_path
+
+
+class StagedOfficeConverter(ConverterInterface):
+    """Publish a single Writer or Calc export only after it succeeds."""
+
+    @classmethod
+    def get_formats_compatible_with(cls, format_type: str) -> set[str]:
+        if format_type.lower() not in cls.supported_input_formats:
+            return set()
+        return cls.supported_output_formats.copy()
+
+    def can_convert(self) -> bool:
+        return self.output_type in self.get_formats_compatible_with(self.input_type)
+
+    def _export(self, tmp: str) -> str:
+        raise NotImplementedError
+
+    def convert(self, overwrite: bool = True, quality: str | None = None) -> list[str]:
+        if not self.can_convert():
+            raise ValueError(f"Conversion from {self.input_type} to {self.output_type} is not supported.")
+
+        validate_safe_path(self.input_file)
+        if not os.path.isfile(self.input_file):
+            raise FileNotFoundError(f"Input file not found: {self.input_file}")
+
+        target = Path(self.output_dir) / f"{Path(self.input_file).stem}.{self.output_type}"
+        validate_safe_path(target)
+        if not overwrite and target.is_file():
+            return [str(target)]
+
+        # soffice can exit successfully without creating a file. A fresh
+        # directory prevents an older export from hiding that failure.
+        with tempfile.TemporaryDirectory(dir=self.output_dir) as tmp:
+            Path(self._export(tmp)).replace(target)
+        return [str(target)]

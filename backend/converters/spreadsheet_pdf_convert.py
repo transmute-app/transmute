@@ -2,14 +2,11 @@
 
 import csv
 import subprocess  # nosec B404
-import tempfile
 from pathlib import Path
 
 from lxml import etree
 
-from core import validate_safe_path
 from . import _libreoffice
-from .converter_interface import ConverterInterface
 
 
 _DELIMITERS = {"csv": ",", "tsv": "\t"}
@@ -88,7 +85,7 @@ def _prepare_print_layout(path: str, *, delimited: bool) -> None:
     doc.write(path, encoding="UTF-8", xml_declaration=True)
 
 
-class SpreadsheetPDFConverter(ConverterInterface):
+class SpreadsheetPDFConverter(_libreoffice.StagedOfficeConverter):
     supported_input_formats = {"xlsx", "xls", "ods", *_DELIMITERS}
     supported_output_formats = {"pdf"}
 
@@ -96,39 +93,14 @@ class SpreadsheetPDFConverter(ConverterInterface):
     def can_register(cls) -> bool:
         return _libreoffice.calc_available()
 
-    @classmethod
-    def get_formats_compatible_with(cls, format_type: str) -> set[str]:
-        if format_type.lower() not in cls.supported_input_formats:
-            return set()
-        return cls.supported_output_formats.copy()
-
-    def can_convert(self) -> bool:
-        return self.output_type in self.get_formats_compatible_with(self.input_type)
-
-    def convert(self, overwrite: bool = True, quality: str | None = None) -> list[str]:
-        if not self.can_convert():
-            raise ValueError(f"Conversion from {self.input_type} to {self.output_type} is not supported.")
-
-        source = Path(self.input_file)
-        output = Path(self.output_dir) / f"{source.stem}.pdf"
-        validate_safe_path(source)
-        validate_safe_path(output)
-        if not source.is_file():
-            raise FileNotFoundError(f"Input file not found: {source}")
-        if not overwrite and output.exists():
-            return [str(output)]
-
+    def _export(self, tmp: str) -> str:
         delimiter = _DELIMITERS.get(self.input_type)
-        # Stage the PDF too. A failed export must never return a stale file.
-        with tempfile.TemporaryDirectory(dir=self.output_dir) as tmp:
-            try:
-                sheet = _libreoffice.run_soffice(
-                    self.input_file, tmp, "fods",
-                    input_filter=_text_filter(source, delimiter) if delimiter else None,
-                )
-                _prepare_print_layout(sheet, delimited=delimiter is not None)
-                pdf = _libreoffice.run_soffice(sheet, tmp, "pdf")
-            except (subprocess.SubprocessError, RuntimeError) as exc:
-                raise RuntimeError("LibreOffice could not print this spreadsheet.") from exc
-            Path(pdf).replace(output)
-        return [str(output)]
+        try:
+            sheet = _libreoffice.run_soffice(
+                self.input_file, tmp, "fods",
+                input_filter=_text_filter(Path(self.input_file), delimiter) if delimiter else None,
+            )
+            _prepare_print_layout(sheet, delimited=delimiter is not None)
+            return _libreoffice.run_soffice(sheet, tmp, "pdf")
+        except (subprocess.SubprocessError, RuntimeError) as exc:
+            raise RuntimeError("LibreOffice could not print this spreadsheet.") from exc

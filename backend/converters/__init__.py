@@ -25,6 +25,7 @@ _MODULES = {
     "PySubs2Converter": ".pysubs2_convert",
     "FonttoolsConverter": ".fonttools_convert",
     "LibreOfficeConverter": ".libreoffice_convert",
+    "LegacyWordConverter": ".legacy_word_convert",
     "IWorkConverter": ".iwork_convert",
     "EmailConverter": ".email_convert",
     "ConverterInterface": ".converter_interface",

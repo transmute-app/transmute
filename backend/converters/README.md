@@ -147,3 +147,11 @@ tables and images for the reader.
 books to DOCX or UTF-8 TXT. Choose DOCX for formatting and embedded images.
 Plain text retains the reading order and drops the layout. DRM-protected
 books are unsupported.
+
+## Legacy Word documents
+
+`LegacyWordConverter` uses LibreOffice Writer's Word 97–2003 import filter
+for binary DOC files. Choose DOCX or ODT for editing, PDF for pagination,
+or TXT for plain text. Renaming another file to `.doc` does not convert it
+to Word format. Run `python3 -m pytest backend/tests/converters/test_legacy_word.py`
+to check tables, page breaks and Unicode.
