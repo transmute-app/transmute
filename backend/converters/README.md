@@ -157,3 +157,16 @@ for binary DOC files. Choose DOCX or ODT for editing, PDF for pagination,
 or TXT for plain text. Renaming another file to `.doc` does not convert it
 to Word format. Run `python3 -m pytest backend/tests/converters/test_legacy_word.py`
 to check tables, page breaks and Unicode.
+
+## Ogg audio
+
+For `.ogg` uploads, `OggAudioInputConverter` uses ffprobe to confirm an Ogg
+container with audio and no video. Embedded cover art is allowed. Choose MP3,
+WAV, FLAC, M4A or Opus. For Ogg video, use the existing `.ogv` route.
+
+`OggAudioOutputConverter` encodes MP3, WAV and FLAC as Vorbis audio in an
+`.ogg` file. It requires FFmpeg with libvorbis. The existing `.oga` and
+`.ogv` conversions remain separate.
+
+Run `python3 -m pytest backend/tests/converters/test_ogg_audio.py` to check
+the format choices, stream detection, codecs and duration.
