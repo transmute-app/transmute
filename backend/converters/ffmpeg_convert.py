@@ -61,8 +61,7 @@ class FFmpegConverter(ConverterInterface):
         'aiff',
         'mp2',
         'ac3',
-        # 'amr' excluded: requires libopencore-amrnb which is not compiled
-        # into standard FFmpeg builds (encoder amr_nb unavailable)
+        # AMR and other input-only audio routes use AdditionalAudioInputConverter.
         'oga',
         'mka',
         'oma',
@@ -455,6 +454,14 @@ class FFmpegConverter(ConverterInterface):
                     return (cls.audio_formats - cls._decode_only_formats) - {fmt}
 
         return cls.supported_output_formats - {fmt}
+
+    def _audio_output_args(self, probe_data: dict, quality: Optional[str]) -> list[str]:
+        # Ignore video tracks and cover art for audio-only outputs.
+        args = ['-vn']
+        if self.output_type == 'ogg':
+            # Vorbis VBR quality works for mono and low sample rates too.
+            args.extend(['-c:a', 'libvorbis', '-q:a', {'low': '2', 'high': '8'}.get(quality, '5')])
+        return args
     
     def convert(self, overwrite: bool = True, quality: Optional[str] = None) -> str:
         """
@@ -490,14 +497,8 @@ class FFmpegConverter(ConverterInterface):
         input_args = [self.ffmpeg_path, '-y' if overwrite else '-n']
         output_args = []
 
-        # When the output is an audio-only format, strip any video stream.
-        # This prevents FFmpeg from attempting to encode video with a codec that
-        # may not be available (e.g. theora for ogg, amr_nb for amr).
         if self.output_type in self.audio_formats:
-            output_args.append('-vn')
-        if self.output_type == 'ogg':
-            # Vorbis VBR quality works for mono and low sample rates too.
-            output_args.extend(['-c:a', 'libvorbis', '-q:a', {'low': '2', 'high': '8'}.get(quality, '5')])
+            output_args.extend(self._audio_output_args(probe_data, quality))
 
         # Add quality settings for video formats using CRF/preset (libx264-based)
         accel_mode = get_settings().ffmpeg_accel

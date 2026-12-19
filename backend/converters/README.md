@@ -171,6 +171,22 @@ WAV, FLAC, M4A or Opus. For Ogg video, use the existing `.ogv` route.
 Run `python3 -m pytest backend/tests/converters/test_ogg_audio.py` to check
 the format choices, stream detection, codecs and duration.
 
+## Additional audio inputs
+
+`AdditionalAudioInputConverter` accepts AMR, APE, AU, CAF, DSF, DTS,
+E-AC-3 (`.eac3`), TTA and WavPack (`.wv`). It uses ffprobe to check that the
+container matches the extension and FFmpeg can decode the first audio stream.
+Embedded cover art is allowed.
+
+Choose WAV or FLAC to keep surround sound. WAV supports up to 32-bit PCM,
+including floating-point audio. The Docker build encodes FLAC at up to 24 bits.
+FFmpeg converts DSF to PCM and resamples rates above 655,350 Hz to 352,800 Hz
+for FLAC. MP3 keeps mono and stereo audio and mixes surround sound to stereo.
+
+Run `python3 -m pytest backend/tests/converters/test_audio_input.py` to check
+all 27 conversions. The samples use different tones per channel so the tests
+can detect swapped channels as well as changes in duration or layout.
+
 ## Outlook messages to EML
 
 Choose EML for an Outlook MSG email to keep its headers, plain text and HTML
