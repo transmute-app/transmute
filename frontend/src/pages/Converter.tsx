@@ -866,7 +866,8 @@ function Converter() {
           }
         } catch {
           const format = convJob.output_format === 'telegram-webm' ? 'webm' : convJob.output_format
-          const ext = format.startsWith('.') ? format : `.${format}`
+          const suffix = format === 'kepub' ? 'kepub.epub' : format
+          const ext = suffix.startsWith('.') ? suffix : `.${suffix}`
           conversion = {
             id: convJob.output_file_id!,
             original_filename: sourceFile.original_filename,

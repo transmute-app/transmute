@@ -1,3 +1,5 @@
+from pathlib import Path
+
 from converters.calibre_convert import CalibreConverter
 
 
@@ -11,7 +13,7 @@ def test_convert_uses_calibre_for_kepub_output(monkeypatch, safe_path_test_setti
 
     def fake_run(cmd, capture_output, text, check, timeout):
         calls.append(cmd)
-        output_file.write_text("kepub output")
+        Path(cmd[2]).write_text("kepub output")
 
         class Result:
             stdout = "ok"
@@ -29,11 +31,11 @@ def test_convert_uses_calibre_for_kepub_output(monkeypatch, safe_path_test_setti
     )
 
     assert converter.convert() == [str(output_file)]
-    assert calls == [[
-        converter.calibre_path,
-        str(input_file),
-        str(output_file),
-    ]]
+    assert len(calls) == 1
+    assert calls[0][:2] == [converter.calibre_path, str(input_file)]
+    assert Path(calls[0][2]).suffix == ".kepub"
+    assert output_file.read_text() == "kepub output"
+    assert not Path(calls[0][2]).exists()
 
 
 def test_convert_stages_kepub_input_as_epub(monkeypatch, safe_path_test_settings):
@@ -46,7 +48,7 @@ def test_convert_stages_kepub_input_as_epub(monkeypatch, safe_path_test_settings
 
     def fake_run(cmd, capture_output, text, check, timeout):
         calls.append(cmd)
-        output_file.write_text("mobi output")
+        Path(cmd[2]).write_text("mobi output")
 
         class Result:
             stdout = "ok"
@@ -66,9 +68,10 @@ def test_convert_stages_kepub_input_as_epub(monkeypatch, safe_path_test_settings
     assert converter.convert() == [str(output_file)]
     assert len(calls) == 1
     assert calls[0][0] == converter.calibre_path
-    assert calls[0][2] == str(output_file)
+    assert Path(calls[0][2]).suffix == ".mobi"
     assert calls[0][1].endswith('.epub')
     assert calls[0][1] != str(input_file)
+    assert not Path(calls[0][1]).exists()
 
 
 def test_can_register_uses_calibre_binary(monkeypatch):
