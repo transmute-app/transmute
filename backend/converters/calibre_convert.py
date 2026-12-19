@@ -69,6 +69,9 @@ class CalibreConverter(ConverterInterface):
             shutil.copyfile(self.input_file, source)
         return source, []
 
+    def _finish_output(self, output: Path) -> None:
+        """Apply format-specific cleanup before publishing the staged file."""
+
     def convert(self, overwrite: bool = True, quality: str | None = None) -> list[str]:
         if not self.can_convert():
             raise ValueError(f"Conversion from {self.input_type} to {self.output_type} is not supported.")
@@ -100,6 +103,7 @@ class CalibreConverter(ConverterInterface):
                 raise RuntimeError("Calibre conversion timed out after 30 seconds.") from exc
             if output.is_symlink() or not output.is_file() or not output.stat().st_size:
                 raise RuntimeError("Calibre produced no output.")
+            self._finish_output(output)
             output.replace(target)
         return [str(target)]
 
@@ -163,3 +167,18 @@ class CalibreDocumentConverter(CalibreConverter):
         elif self.input_type == 'txt':
             options.append('--formatting-type=plain')
         return source, options
+
+
+class KindleDocumentConverter(CalibreConverter):
+    """Export unprotected Kindle books without widening other Calibre routes."""
+
+    supported_input_formats = {'mobi', 'azw3'}
+    supported_output_formats = {'docx', 'txt'}
+
+    def _finish_output(self, output: Path) -> None:
+        from ._kindle_document import tidy_docx, tidy_text
+
+        if self.output_type == 'txt':
+            tidy_text(output)
+        else:
+            tidy_docx(output)

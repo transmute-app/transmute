@@ -140,3 +140,20 @@ reads TXT as plain text and treats HTML as a single document. Embed images
 in the file because neighboring uploads and linked HTML pages are excluded.
 Calibre uses the document's metadata when available and can reflow text,
 tables and images for the reader.
+
+## Kindle books to editable documents
+
+`KindleDocumentConverter` uses Calibre to export unprotected MOBI and AZW3
+books to DOCX or UTF-8 TXT. Choose DOCX for formatting and embedded images.
+The DOCX export trims empty paragraphs at chapter boundaries and repairs
+contents links where line breaks joined words. Plain text keeps indentation
+and limits paragraph gaps to one blank line. Readers need fonts for the
+scripts in the book. DRM-protected books are unsupported.
+
+## Legacy Word documents
+
+`LegacyWordConverter` uses LibreOffice Writer's Word 97–2003 import filter
+for binary DOC files. Choose DOCX or ODT for editing, PDF for pagination,
+or TXT for plain text. Renaming another file to `.doc` does not convert it
+to Word format. Run `python3 -m pytest backend/tests/converters/test_legacy_word.py`
+to check tables, page breaks and Unicode.
