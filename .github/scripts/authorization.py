@@ -48,10 +48,13 @@ def test_admin_permissions(api, admin, member):
     account = api.get("users/me", headers=member).raise_for_status().json()
     path = f"users/{account['uuid']}"
     new_user = {"username": "extra", "password": secrets.token_urlsafe(24)}
-    assert api.post("users", json=new_user).status_code == 401
-    assert api.post("users", headers=member, json=new_user).status_code == 403
+    anonymous_create = api.post("users", json=new_user)
+    assert anonymous_create.status_code == 401
+    member_create = api.post("users", headers=member, json=new_user)
+    assert member_create.status_code == 403
     assert api.get("users", headers=member).status_code == 403
-    assert api.patch(path, headers=member, json={"role": "admin"}).status_code == 403
+    promotion = api.patch(path, headers=member, json={"role": "admin"})
+    assert promotion.status_code == 403
     assert api.get(path, headers=admin).raise_for_status().json()["role"] == "member"
 
     users = api.get("users", headers=admin).raise_for_status().json()["users"]
@@ -72,7 +75,8 @@ def test_disabling_account_revokes_existing_access(api, admin, member):
     bearer = {"Authorization": f"Bearer {key['raw_key']}"}
     assert api.get("users/me", headers=bearer).status_code == 200
 
-    assert api.patch(path, headers=member, json={"disabled": True}).status_code == 403
+    denied = api.patch(path, headers=member, json={"disabled": True})
+    assert denied.status_code == 403
     assert api.get("users/me", headers=account).status_code == 200
     api.patch(path, headers=admin, json={"disabled": True}).raise_for_status()
     assert api.get("users/me", headers=account).status_code == 403
@@ -93,8 +97,10 @@ def test_private_upload(api, owner, member):
     assert api.get(path, headers=member).status_code == 404
     assert api.head(path, headers=member).status_code == 404
     batch = {"file_ids": [file_id]}
-    assert api.post("files/batch", headers=member, json=batch).status_code == 404
-    assert api.delete(path, headers=member).status_code == 404
+    batch_download = api.post("files/batch", headers=member, json=batch)
+    assert batch_download.status_code == 404
+    deletion = api.delete(path, headers=member)
+    assert deletion.status_code == 404
 
     assert api.get(path, headers=owner).raise_for_status().content == image.getvalue()
     api.post("files/batch", headers=owner, json=batch).raise_for_status()
@@ -109,7 +115,8 @@ def test_private_api_key_and_revocation(api, owner, member):
     assert [item["id"] for item in listed] == [key["id"]]
     assert not {"raw_key", "key_hash"}.intersection(listed[0])
     assert api.get("api-keys", headers=member).raise_for_status().json()["api_keys"] == []
-    assert api.delete(path, headers=member).status_code == 404
+    deletion = api.delete(path, headers=member)
+    assert deletion.status_code == 404
 
     bearer = {"Authorization": f"Bearer {key['raw_key']}"}
     profile = api.get("users/me", headers=bearer).raise_for_status().json()
