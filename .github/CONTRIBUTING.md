@@ -295,6 +295,39 @@ npm run --prefix .github/scripts duplicates -- --baseline-from-ref "$(git merge-
 
 Your PR may receive automated review comments from tools such as GitHub Copilot or Codex. Use your judgment when considering their suggestions. Maintainers make the final decision on what needs to change before a merge.
 
+### Security checks
+
+**Review dependency changes** fails when GitHub flags a newly introduced
+dependency with a high or critical advisory, including development dependencies.
+
+**API authorization and passive DAST (ZAP)** starts a fresh build on an internal
+Docker network. The tests in `.github/scripts/authorization.py` create temporary
+accounts, sign in and check admin permissions, account disabling, private uploads
+and API key ownership and revocation. Only run these tests in the disposable
+Compose project below.
+
+ZAP then checks the anonymous GET requests in `.github/zap.yml` and inspects
+their responses. Unexpected HTTP statuses, high alerts and unexpected medium
+alerts fail the check. The job summary lists existing medium alerts by rule,
+path and count. Remove entries from `KNOWN_MEDIUM` in
+`.github/scripts/zap_summary.py` as you fix them.
+
+Run the same check locally from the repository root with Docker Compose and Python 3.10+.
+
+```bash
+(
+  set -e
+  export COMPOSE_FILE=docker-compose.dast.yml
+  report=$(mktemp)
+  trap 'rm -f "$report" && docker compose down --volumes' EXIT
+  docker compose up --build --wait --force-recreate app
+  docker compose exec -T app python -m pytest -v --tb=short -p no:cacheprovider /tmp/authorization.py
+  docker compose up --no-build --exit-code-from zap
+  docker compose cp zap:/tmp/zap.json "$report"
+  python3 .github/scripts/zap_summary.py "$report"
+)
+```
+
 ---
 
 ## Reporting Bugs

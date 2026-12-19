@@ -1,0 +1,44 @@
+env:
+  contexts:
+    - name: Transmute
+      urls: ["http://app:3313"]
+  parameters:
+    # An unexpected responseCode is a plan warning. Keep its nonzero exit.
+    failOnWarning: true
+
+jobs:
+  # Use ordinary GETs. A crawler can miss API routes behind the SPA or
+  # follow links to external services. Never submit the first-admin form.
+  - type: requestor
+    requests:
+      - url: http://app:3313/
+        responseCode: 200
+      - url: http://app:3313/api/health/ready
+        responseCode: 200
+      - url: http://app:3313/api/users/bootstrap-status
+        responseCode: 200
+      - url: http://app:3313/api/oidc/config
+        responseCode: 200
+      - url: http://app:3313/api/docs
+        responseCode: 200
+      - url: http://app:3313/openapi.json
+        responseCode: 200
+
+      # Anonymous requests must be rejected after initial setup.
+      - url: http://app:3313/api/users
+        responseCode: 401
+      - url: http://app:3313/api/users/me
+        responseCode: 401
+      - url: http://app:3313/api/api-keys
+        responseCode: 401
+      - url: http://app:3313/api/files
+        responseCode: 401
+      - url: http://app:3313/api/settings
+        responseCode: 401
+
+  - type: passiveScan-wait
+  - type: report
+    parameters:
+      template: traditional-json
+      reportDir: /tmp
+      reportFile: zap.json

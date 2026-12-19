@@ -1,0 +1,30 @@
+name: transmute-dast
+
+services:
+  app:
+    image: transmute-dast:local
+    pull_policy: never
+    build:
+      context: .
+      dockerfile: docker/Dockerfile
+    volumes:
+      - ./.github/scripts/authorization.py:/tmp/authorization.py:ro
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "--tries=1", "http://127.0.0.1:3313/api/health/ready"]
+      interval: 3s
+      timeout: 3s
+      retries: 30
+
+  zap:
+    image: ghcr.io/zaproxy/zaproxy:stable@sha256:d0fa70b1d435b883ed66ab97f8b50a5406dc75e9fbaeef80a8884293c8f9437c
+    depends_on:
+      app:
+        condition: service_healthy
+    volumes:
+      - ./.github/zap.yml:/zap/plan.yml:ro
+    command: ["zap.sh", "-cmd", "-silent", "-autorun", "/zap/plan.yml"]
+
+# No published ports, external network access or persistent app data.
+networks:
+  default:
+    internal: true
