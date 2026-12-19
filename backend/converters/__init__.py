@@ -13,6 +13,7 @@ if sys.platform == 'darwin':
 
 _MODULES = {
     "FFmpegConverter": ".ffmpeg_convert",
+    "AdditionalAudioInputConverter": ".audio_input_convert",
     "OggAudioInputConverter": ".ffmpeg_convert",
     "OggAudioOutputConverter": ".ffmpeg_convert",
     "RasterToSVGConverter": ".raster_to_svg_convert",
