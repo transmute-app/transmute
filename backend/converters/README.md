@@ -170,3 +170,16 @@ WAV, FLAC, M4A or Opus. For Ogg video, use the existing `.ogv` route.
 
 Run `python3 -m pytest backend/tests/converters/test_ogg_audio.py` to check
 the format choices, stream detection, codecs and duration.
+
+## Outlook messages to EML
+
+Choose EML for an Outlook MSG email to keep its headers, plain text and HTML
+bodies, inline images and file attachments together. Embedded Outlook emails
+become named EML attachments. Outlook contacts and calendar items are unsupported.
+
+`EmailConverter` uses `extract-msg` to reconstruct the MIME message. It keeps
+image references in the HTML and writes the image bytes as related MIME parts.
+The original wire encoding and digital signatures may not survive reconstruction.
+
+Run `python3 -m pytest backend/tests/converters/test_email_convert.py` to reopen
+the exported messages and compare their contents with the MSG samples.

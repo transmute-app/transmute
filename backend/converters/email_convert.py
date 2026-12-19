@@ -3,9 +3,9 @@ import json
 import os
 from dataclasses import asdict, dataclass
 from email import policy
-from email.message import Message
+from email.message import EmailMessage, Message
 from email.parser import BytesParser
-from email.utils import getaddresses
+from email.utils import formataddr, getaddresses
 from html import escape
 from pathlib import Path
 from typing import Optional
@@ -18,6 +18,7 @@ from .safe_resources import make_safe_url_fetcher
 
 try:
     import extract_msg
+    from extract_msg.msg_classes import MessageSigned
 except ImportError:
     extract_msg = None
 
@@ -58,6 +59,7 @@ class EmailConverter(ConverterInterface):
         'msg',
     }
     supported_output_formats: set = {
+        'eml',
         'txt',
         'md',
         'html',
@@ -84,17 +86,7 @@ class EmailConverter(ConverterInterface):
         self._attachment_cid_map: dict[str, str] = {}
 
     def can_convert(self) -> bool:
-        input_fmt = self.input_type.lower()
-        output_fmt = self.output_type.lower()
-
-        if input_fmt not in self.supported_input_formats:
-            return False
-        if output_fmt not in self.supported_output_formats:
-            return False
-        if input_fmt == output_fmt:
-            return False
-
-        return True
+        return self.output_type in self.get_formats_compatible_with(self.input_type)
 
     @classmethod
     def get_formats_compatible_with(cls, format_type: str) -> set:
@@ -109,6 +101,75 @@ class EmailConverter(ConverterInterface):
     def _read_message(input_file: str) -> Message:
         with open(input_file, 'rb') as file_handle:
             return BytesParser(policy=policy.default).parse(file_handle)
+
+    @staticmethod
+    def _restore_msg_headers(message: EmailMessage, source) -> None:
+        # A new multipart body needs its own encoding and boundaries. Drafts
+        # may have only MAPI properties, with no transport headers at all.
+        del message['Content-Transfer-Encoding']
+        del message['Content-Length']
+        if 'MIME-Version' not in message:
+            message['MIME-Version'] = '1.0'
+        for name, field in (('Subject', 'subject'), ('From', 'sender'), ('Date', 'date'), ('Message-ID', 'messageId')):
+            if name not in message and (value := getattr(source, field)):
+                message[name] = value
+
+        # MAPI display names may contain commas or be the address itself.
+        # Format each recipient before joining the list for a missing header.
+        for name in ('To', 'Cc', 'Bcc'):
+            if source.headerText and message.get(name):
+                continue
+            del message[name]
+            addresses = [
+                formataddr((recipient.name, recipient.email)) if recipient.email else recipient.name
+                for recipient in source.recipients if recipient.type.name == name.upper()
+            ]
+            if addresses:
+                message[name] = ', '.join(filter(None, addresses))
+
+    @classmethod
+    def _prepare_mime(cls, source, message: EmailMessage) -> None:
+        cls._restore_msg_headers(message, source)
+
+        # extract-msg puts all files under multipart/related. Keep inline
+        # resources with the body and expose regular files at the mixed level.
+        related = message.get_payload(0)
+        body, *parts = related.get_payload()
+        related.set_payload([body])
+        html = source.htmlBody or b''
+        # A missing attachment (e.g. an external reference) must not silently
+        # shift the filenames of the remaining parts.
+        for attachment, part in zip(source.attachments, parts, strict=True):
+            if isinstance(attachment.data, (extract_msg.Message, MessageSigned)):
+                # Embedded messages arrive as bare multipart bodies. Wrap them
+                # as named RFC 822 attachments so clients can open them.
+                cls._prepare_mime(attachment.data, part)
+                name = attachment.name or 'message'
+                filename = name[:-4] if name.lower().endswith('.msg') else name
+                message.add_attachment(part, filename=f'{filename}.eml')
+                continue
+            cid = cls._normalize_content_id(part.get('Content-ID'))
+            if cid:
+                part.replace_header('Content-ID', f'<{cid}>')
+                if f'cid:{cid}'.encode() in html:
+                    filename = part.get_filename()
+                    del part['Content-Disposition']
+                    part.add_header('Content-Disposition', 'inline', filename=filename)
+            if part.get_content_disposition() == 'inline':
+                related.attach(part)
+            else:
+                message.attach(part)
+
+    def _export_eml(self) -> bytes:
+        try:
+            with extract_msg.openMsg(self.input_file, recipientSeparator=',') as source:
+                if not isinstance(source, (extract_msg.Message, MessageSigned)):
+                    raise ValueError('The Outlook item is not an email message.')
+                message = source.asEmailMessage()
+                self._prepare_mime(source, message)
+                return message.as_bytes(policy=policy.SMTP)
+        except Exception as exc:
+            raise RuntimeError('Could not export the Outlook message as EML.') from exc
 
     @staticmethod
     def _get_header_values(message: Message, header_name: str) -> list[str]:
@@ -569,6 +630,11 @@ class EmailConverter(ConverterInterface):
         )
 
         if not overwrite and os.path.exists(output_file):
+            return [output_file]
+
+        if self.output_type == 'eml':
+            # Bypass document rendering, which sanitizes HTML and rewrites CIDs.
+            Path(output_file).write_bytes(self._export_eml())
             return [output_file]
 
         parsed_email = self._parse_email()
