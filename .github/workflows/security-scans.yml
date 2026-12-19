@@ -36,6 +36,11 @@ jobs:
         with:
           persist-credentials: false
 
+      - name: Preload ZAP while building Transmute
+        # Redirect both streams so the runner can start the next step immediately.
+        # Compose retries at scan time if the pinned image is still missing.
+        run: docker compose pull --quiet zap >"$RUNNER_TEMP/zap-pull.log" 2>&1 &
+
       - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069  # v4.4.1
 
       - name: Build this revision using the Docker publish cache
@@ -57,7 +62,7 @@ jobs:
 
       - name: Check anonymous access and scan responses
         timeout-minutes: 5
-        run: docker compose up --no-build --exit-code-from zap
+        run: docker compose up --no-build --quiet-pull --exit-code-from zap
 
       - name: Review passive alerts
         run: |
