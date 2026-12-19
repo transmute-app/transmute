@@ -32,7 +32,7 @@ Want to see a video demo? Check out our [YouTube](https://www.youtube.com/watch?
 ## Features
 
 - **Privacy first**: Files are processed on your own server and never sent to third parties
-- **OiDC / SSO support**: Login and account creation via OIDC providers such as Authentik, see the [docs](https://transmute.sh/docs/oidc/). Existing password users can link their provider under **My Account → Link SSO** before their first SSO sign-in. Use `/auth?local=1` to reach password sign-in when automatic SSO launch is enabled. Set `OIDC_ISSUER_URL` to the exact `issuer` in the provider’s discovery document, including any trailing slash.
+- **[OIDC / SSO](https://transmute.sh/docs/oidc/)** works with providers such as Authentik.
 - **Large files** can be uploaded without an application size limit. Processing depends on available memory and disk space.
 - **100+ formats supported**: Images, video, audio, documents, spreadsheets, subtitles, and fonts
 - **Built-in authentication**: User accounts, role-based access, and API key support out of the box
@@ -52,20 +52,6 @@ Then visit [localhost:3313](http://localhost:3313)
 
 Full "Getting Started" guide: https://transmute.sh/docs/getting-started/
 
-### Managing large jobs
-
-**Jobs** groups files submitted together. Expand a batch to inspect individual jobs or download its completed files as a ZIP. Search by filename or filter by status to narrow the results. Turn off **Group by batch** to see individual jobs. Your browser remembers this choice.
-
-On **Files** and **Jobs**, the table header selects the current page. Use **Select all** above the table to include matches on other pages. Selections survive paging and sorting. Changing the search or filter clears them. The action bar shows how many files or jobs each action affects.
-
-Open **Jobs** and choose **Cancel** to stop a queued or running conversion or compression. If the server restarts, interrupted jobs appear as failed. Choose **Retry** to start one again while the original file is available. Jobs still waiting in the queue start normally.
-
-Each queued job runs in a separate process. The processes share the container's memory limit. For large PDFs on a memory-constrained host, start with `CONVERSION_WORKER_CONCURRENCY=1` and `COMPRESSION_WORKER_CONCURRENCY=1`. Each queue defaults to five concurrent jobs. These settings control how many files run at once. A single file may still use one CPU core. For PDF/A conversion, `OCRMYPDF_JOBS` controls how many pages OCRmyPDF processes at once and defaults to one.
-
-PDF-to-Word conversion processes 10 pages at a time by default and produces one editable DOCX. Set `PDF2DOCX_BATCH_SIZE` to a smaller positive number to reduce the memory needed for each batch. Smaller batches can take longer. For documents larger than one batch, allow temporary disk space for extracted images and the DOCX. Image-heavy files can require several times the size of the original PDF.
-
-API clients can submit jobs to `POST /api/jobs` or `POST /api/compression-jobs` and cancel them with `POST /api/jobs/{id}/cancel` or `POST /api/compression-jobs/{id}/cancel`. The synchronous conversion and compression endpoints run inline.
-
 ## What Does Transmute Replace?
 *For the record, I love all of these services and use them all frequently. Transmute is not up to par with any of them yet. But it will be!*
 | Service | No Size Limits | Private | Free API |
@@ -79,15 +65,9 @@ API clients can submit jobs to `POST /api/jobs` or `POST /api/compression-jobs` 
 
 ## Supported Formats
 
-Transmute supports conversion across a wide range of file types, including images, video, audio, documents, structured data and spreadsheets, subtitles, fonts, and diagrams. The full list of supported formats and conversion pairs is maintained at [transmute.sh/conversions](https://transmute.sh/conversions)
-
-Choose **SVG** to trace a PNG, JPEG, WebP, BMP, TIFF or GIF into editable vector paths. Logos and flat illustrations work best. Photos lose fine detail, and animated images or multipage files use only the first frame or page.
-
-Choose **PDF** to print an XLSX, XLS, ODS, CSV or TSV file. LibreOffice Calc prints visible sheets in workbook order and fits wide tables across the page. Long tables continue on subsequent pages.
+See [all supported formats and conversion pairs](https://transmute.sh/conversions).
 
 ## Themes
-
-In **Settings → Appearance**, turn on **Follow system appearance**, choose a theme for each mode, and select **Save Changes**. Both lists include built-in and custom themes. Transmute switches as soon as your device changes modes. Turning the switch off restores your manual theme.
 
 | Dark Theme       | Screenshot | Light Theme      | Screenshot |
 | ---------------- | ---------- | ---------------- | ---------- |

@@ -76,6 +76,22 @@ The Docker image includes Calc. Run
 `python3 -m pytest backend/tests/converters/test_spreadsheet_pdf.py`
 to check PDF contents and pagination.
 
+## CSV and TSV to document tables
+
+`PandocTableConverter` uses Pandoc's CSV and TSV readers for Markdown, DOCX,
+ODT, EPUB, RST and TeX. The first row supplies the column headings. Keeping
+these targets on a separate converter leaves HTML and other data exports
+with Pandas and PDF with Calc.
+
+Pandoc splits TSV fields at literal tabs and newlines even inside quotes.
+For quoted TSV, the converter streams the records into a temporary CSV so
+each field stays in one cell. Pandoc can render tabs inside cells as spaces.
+Markdown uses pipe tables for simple rows and embedded HTML for multiline
+cells.
+
+Run `python3 -m pytest backend/tests/converters/test_pandoc_tables.py`
+to check routing and table contents.
+
 ## Raster images to SVG
 
 `RasterToSVGConverter` traces PNG, JPEG, WebP, BMP, TIFF and GIF into standalone

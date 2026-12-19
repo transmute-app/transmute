@@ -19,6 +19,7 @@ _MODULES = {
     "SpreadsheetPDFConverter": ".spreadsheet_pdf_convert",
     "DrawioConverter": ".drawio_convert",
     "PyPandocConverter": ".pypandoc_convert",
+    "PandocTableConverter": ".pypandoc_convert",
     "PyMuPDFConverter": ".pymupdf_convert",
     "PDF2DOCXConverter": ".pdf2docx_convert",
     "PySubs2Converter": ".pysubs2_convert",

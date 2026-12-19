@@ -79,9 +79,17 @@ jobs:
         run: |
           make install-backend
 
-      - name: Install Pandoc
+      - name: Install the same Pandoc build as Docker
         run: |
-          sudo apt-get update && sudo apt-get install -y --no-install-recommends pandoc
+          # Ubuntu packages the writer templates separately, outside Pandoc's sandbox.
+          version=$(awk -F'"' '/^ARG PANDOC_VERSION=/ {print $2}' docker/Dockerfile)
+          sha256=$(awk -F'"' '/^ARG PANDOC_SHA_AMD64=/ {print $2}' docker/Dockerfile)
+          archive="$RUNNER_TEMP/pandoc.tar.gz"
+          curl -fsSL --retry 3 -o "$archive" \
+            "https://github.com/jgm/pandoc/releases/download/$version/pandoc-$version-linux-amd64.tar.gz"
+          echo "$sha256  $archive" | sha256sum -c -
+          tar -xzf "$archive" -C "$RUNNER_TEMP" "pandoc-$version/bin/pandoc"
+          echo "$RUNNER_TEMP/pandoc-$version/bin" >> "$GITHUB_PATH"
 
       - name: Test Backend
         run: |

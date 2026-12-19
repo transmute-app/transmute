@@ -1,13 +1,16 @@
 import base64
 import binascii
+import csv
 import os
 import re
 import shutil
 import tempfile
+from collections.abc import Iterator
+from contextlib import contextmanager
 from defusedxml import ElementTree as DefusedET
 import pypandoc
 from pathlib import Path
-from typing import Optional
+from typing import Optional, TextIO
 
 from core.settings import get_settings
 from .converter_interface import ConverterInterface
@@ -429,6 +432,33 @@ class PyPandocConverter(ConverterInterface):
 
         return temp_file.name, [temp_file.name]
 
+    @contextmanager
+    def _pandoc_input(self) -> Iterator[tuple[str, str]]:
+        """Provide a prepared input path and its Pandoc reader."""
+        path, cleanup_paths = self._prepare_input_file()
+        try:
+            yield path, self._get_pandoc_input_format(self.input_type)
+        finally:
+            for cleanup_path in cleanup_paths:
+                if os.path.isdir(cleanup_path):
+                    shutil.rmtree(cleanup_path, ignore_errors=True)
+                elif os.path.exists(cleanup_path):
+                    os.unlink(cleanup_path)
+
+    def _write_document(self, source: str, reader: str, output_file: str) -> None:
+        self._run_writer(source, reader, output_file)
+
+    def _run_writer(
+        self, source: str, reader: str, output_file: str, *writer_args: str,
+    ) -> None:
+        pypandoc.convert_file(
+            source,
+            self._get_pandoc_output_format(self.output_type),
+            format=reader,
+            outputfile=output_file,
+            extra_args=[*self._build_extra_args(source), *writer_args],
+        )
+
     def convert(self, overwrite: bool = True, quality: Optional[str] = None) -> list[str]:
         """
         Convert the input document to the output format using pypandoc.
@@ -463,23 +493,12 @@ class PyPandocConverter(ConverterInterface):
         if not overwrite and os.path.exists(output_file):
             return [output_file]
 
-        cleanup_paths: list[str] = []
-
         try:
-            input_pandoc_fmt = self._get_pandoc_input_format(self.input_type)
-            output_pandoc_fmt = self._get_pandoc_output_format(self.output_type)
-            conversion_input_file, cleanup_paths = self._prepare_input_file()
-
-            if self.output_type.lower() == 'pdf':
-                self._render_pdf(conversion_input_file, input_pandoc_fmt, output_file)
-            else:
-                pypandoc.convert_file(
-                    conversion_input_file,
-                    output_pandoc_fmt,
-                    format=input_pandoc_fmt,
-                    outputfile=output_file,
-                    extra_args=self._build_extra_args(conversion_input_file),
-                )
+            with self._pandoc_input() as (source, reader):
+                if self.output_type == 'pdf':
+                    self._render_pdf(source, reader, output_file)
+                else:
+                    self._write_document(source, reader, output_file)
 
             if not os.path.exists(output_file):
                 raise RuntimeError(
@@ -492,9 +511,97 @@ class PyPandocConverter(ConverterInterface):
             raise
         except Exception as e:
             raise RuntimeError(f"Document conversion failed: {str(e)}")
-        finally:
-            for cleanup_path in cleanup_paths:
-                if os.path.isdir(cleanup_path):
-                    shutil.rmtree(cleanup_path, ignore_errors=True)
-                elif os.path.exists(cleanup_path):
-                    os.unlink(cleanup_path)
+
+
+@contextmanager
+def _table_rows(
+    stream: TextIO, delimiter: str, *, strict: bool = False,
+) -> Iterator[Iterator[list[str]]]:
+    # A UTF-8 field cannot contain more characters than the file has bytes.
+    # csv's limit is process-wide, so restore it as soon as parsing ends.
+    previous = csv.field_size_limit()
+    csv.field_size_limit(max(previous, os.fstat(stream.fileno()).st_size))
+    try:
+        yield csv.reader(stream, delimiter=delimiter, strict=strict)
+    finally:
+        csv.field_size_limit(previous)
+
+
+class PandocTableConverter(PyPandocConverter):
+    """Keep table readers separate from Pandoc's wider document target list."""
+
+    supported_input_formats = {'csv', 'tsv'}
+    supported_output_formats = {'md', 'docx', 'odt', 'epub', 'rst', 'tex'}
+
+    def _write_document(self, source: str, reader: str, output_file: str) -> None:
+        if self.output_type in {'odt', 'tex'}:
+            self._write_paged_table(source, reader, output_file)
+            return
+
+        super()._write_document(source, reader, output_file)
+        if self.output_type == 'docx':
+            from ._docx_table import fit_docx_table
+
+            fit_docx_table(output_file)
+
+    def _write_paged_table(self, source: str, reader: str, output_file: str) -> None:
+        from ._table_layout import TableLayout
+
+        delimiter = '\t' if reader == 'tsv' else ','
+        with (
+            open(source, encoding='utf-8-sig', newline='') as stream,
+            _table_rows(stream, delimiter) as rows,
+        ):
+            layout = TableLayout.measure(rows)
+
+        table_filter = Path(__file__).resolve().parents[1] / 'assets' / 'table-layout.lua'
+        args = [
+            f'--lua-filter={table_filter}',
+            '--metadata=widths:' + ','.join(map(str, layout.widths)),
+        ]
+        if not layout.has_header:
+            args.append('--metadata=headerless:true')
+        if self.output_type == 'tex':
+            args.extend([
+                '--standalone', '--wrap=none',
+                '--variable=geometry:letterpaper,margin=0.5in',
+                r'--variable=header-includes:\setlength{\tabcolsep}{3pt}\renewcommand{\arraystretch}{1.15}',
+            ])
+            if layout.landscape:
+                args.append('--variable=geometry:landscape')
+
+        self._run_writer(source, reader, output_file, *args)
+        if self.output_type == 'odt':
+            from ._odt_table import fit_odt_table
+
+            fit_odt_table(output_file, landscape=layout.landscape)
+
+    @classmethod
+    def can_register(cls) -> bool:
+        try:
+            readers, _ = pypandoc.get_pandoc_formats()
+        except (OSError, RuntimeError):
+            return False
+        return cls.supported_input_formats.issubset(readers)
+
+    @contextmanager
+    def _pandoc_input(self) -> Iterator[tuple[str, str]]:
+        with open(self.input_file, encoding='utf-8-sig', newline='') as source:
+            if not any(line.strip() for line in source):
+                raise RuntimeError("The table is empty.")
+            source.seek(0)
+            if self.input_type == 'csv' or not any('"' in line for line in source):
+                yield self.input_file, self.input_type
+                return
+
+            # Pandoc's TSV reader splits even quoted tabs and newlines.
+            # Stream quoted TSV records through its quote-aware CSV reader.
+            source.seek(0)
+            with tempfile.TemporaryDirectory(dir=self._get_temp_dir()) as tmp:
+                path = Path(tmp) / 'table.csv'
+                with (
+                    path.open('w', encoding='utf-8', newline='') as target,
+                    _table_rows(source, '\t', strict=True) as rows,
+                ):
+                    csv.writer(target).writerows(rows)
+                yield str(path), 'csv'
