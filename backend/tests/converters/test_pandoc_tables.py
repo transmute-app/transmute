@@ -1,3 +1,4 @@
+import csv
 import re
 from pathlib import Path
 from zipfile import ZipFile
@@ -76,6 +77,38 @@ def test_quoted_table_contents(tmp_path, fmt, target):
         [city, "first second", "", "17"],
         ["Montréal", "In stock", "A42", "8"],
     ]
+
+
+@requires_readers
+@pytest.mark.parametrize("fmt,target,label", [
+    ("tsv", "md", '"quoted"'),
+    ("tsv", "odt", "plain"),
+    ("csv", "tex", "plain"),
+])
+def test_large_table_field(tmp_path, fmt, target, label):
+    source = tmp_path / f"large.{fmt}"
+    delimiter = "\t" if fmt == "tsv" else ","
+    value = "x" * 131_073
+    source.write_text(f"Label{delimiter}Text\n{label}{delimiter}{value}\n", encoding="utf-8")
+
+    previous_limit = csv.field_size_limit()
+    [result] = PandocTableConverter(str(source), str(tmp_path), fmt, target).convert()
+    assert csv.field_size_limit() == previous_limit
+    if target == "odt":
+        with ZipFile(result) as package:
+            text = package.read("content.xml").decode("utf-8")
+    else:
+        text = Path(result).read_text(encoding="utf-8")
+    assert value in text
+
+
+def test_malformed_large_tsv_restores_field_limit(tmp_path):
+    source = tmp_path / "broken.tsv"
+    source.write_text('Label\tText\nitem\t"' + "x" * 131_073, encoding="utf-8")
+    previous_limit = csv.field_size_limit()
+    with pytest.raises(RuntimeError, match="unexpected end of data"):
+        PandocTableConverter(str(source), str(tmp_path), "tsv", "md").convert()
+    assert csv.field_size_limit() == previous_limit
 
 
 @pytest.fixture

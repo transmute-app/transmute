@@ -10,7 +10,7 @@ from contextlib import contextmanager
 from defusedxml import ElementTree as DefusedET
 import pypandoc
 from pathlib import Path
-from typing import Optional
+from typing import Optional, TextIO
 
 from core.settings import get_settings
 from .converter_interface import ConverterInterface
@@ -513,6 +513,20 @@ class PyPandocConverter(ConverterInterface):
             raise RuntimeError(f"Document conversion failed: {str(e)}")
 
 
+@contextmanager
+def _table_rows(
+    stream: TextIO, delimiter: str, *, strict: bool = False,
+) -> Iterator[Iterator[list[str]]]:
+    # A UTF-8 field cannot contain more characters than the file has bytes.
+    # csv's limit is process-wide, so restore it as soon as parsing ends.
+    previous = csv.field_size_limit()
+    csv.field_size_limit(max(previous, os.fstat(stream.fileno()).st_size))
+    try:
+        yield csv.reader(stream, delimiter=delimiter, strict=strict)
+    finally:
+        csv.field_size_limit(previous)
+
+
 class PandocTableConverter(PyPandocConverter):
     """Keep table readers separate from Pandoc's wider document target list."""
 
@@ -533,8 +547,12 @@ class PandocTableConverter(PyPandocConverter):
     def _write_paged_table(self, source: str, reader: str, output_file: str) -> None:
         from ._table_layout import TableLayout
 
-        with open(source, encoding='utf-8-sig', newline='') as stream:
-            layout = TableLayout.measure(csv.reader(stream, delimiter='\t' if reader == 'tsv' else ','))
+        delimiter = '\t' if reader == 'tsv' else ','
+        with (
+            open(source, encoding='utf-8-sig', newline='') as stream,
+            _table_rows(stream, delimiter) as rows,
+        ):
+            layout = TableLayout.measure(rows)
 
         table_filter = Path(__file__).resolve().parents[1] / 'assets' / 'table-layout.lua'
         args = [
@@ -581,6 +599,9 @@ class PandocTableConverter(PyPandocConverter):
             source.seek(0)
             with tempfile.TemporaryDirectory(dir=self._get_temp_dir()) as tmp:
                 path = Path(tmp) / 'table.csv'
-                with path.open('w', encoding='utf-8', newline='') as target:
-                    csv.writer(target).writerows(csv.reader(source, delimiter='\t', strict=True))
+                with (
+                    path.open('w', encoding='utf-8', newline='') as target,
+                    _table_rows(source, '\t', strict=True) as rows,
+                ):
+                    csv.writer(target).writerows(rows)
                 yield str(path), 'csv'
