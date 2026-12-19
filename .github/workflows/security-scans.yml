@@ -36,12 +36,12 @@ jobs:
         with:
           persist-credentials: false
 
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069  # v4.4.1
+
       - name: Preload ZAP while building Transmute
         # Redirect both streams so the runner can start the next step immediately.
         # Compose retries at scan time if the pinned image is still missing.
         run: docker compose pull --quiet zap >"$RUNNER_TEMP/zap-pull.log" 2>&1 &
-
-      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069  # v4.4.1
 
       - name: Build this revision using the Docker publish cache
         uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc  # v7.4.0
