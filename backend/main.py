@@ -4,16 +4,19 @@ import os
 os.environ.setdefault("ORT_DISABLE_TELEMETRY", "1")
 
 from contextlib import asynccontextmanager
+from html import escape
 from threading import Event
+import json
 import logging
 import re
 from fastapi import FastAPI, HTTPException, Request
 from fastapi.staticfiles import StaticFiles
-from fastapi.responses import FileResponse, HTMLResponse
+from fastapi.responses import FileResponse
 from fastapi.openapi.utils import get_openapi
 from textwrap import dedent
 from api import router
 from api.routes.oidc import attach_session_middleware
+from api.security_headers import NoSniffMiddleware, html_page
 from core import build_logging_config, configure_logging, get_settings
 from services.job_process import cleanup_abandoned_jobs
 from background import (
@@ -31,16 +34,18 @@ logger = logging.getLogger(__name__)
 def render_index_html(raw_html: str, root_path: str) -> str:
     """Inject the runtime sub-path into the SPA shell's <base> tag and
     window.__BASE_PATH__ placeholder (both no-ops when root_path is empty)."""
-    base_href = f"{root_path}/" if root_path else "/"
+    base_href = escape(f"{root_path}/")
+    # Keep the configured path inside the authorized script's string literal.
+    js_path = json.dumps(root_path).replace("<", "\\u003c")
     html = re.sub(
         r'<base\s+href="[^"]*"\s*/?>',
-        f'<base href="{base_href}" />',
+        lambda _: f'<base href="{base_href}" />',
         raw_html,
         count=1,
     )
     html = re.sub(
         r'window\.__BASE_PATH__\s*=\s*"[^"]*"',
-        f'window.__BASE_PATH__ = "{root_path}"',
+        lambda _: f'window.__BASE_PATH__ = {js_path}',
         html,
         count=1,
     )
@@ -144,15 +149,16 @@ def create_app(*, start_cleanup: bool = False) -> FastAPI:
 
     # Session middleware is needed for the OIDC authorization round-trip
     attach_session_middleware(app)
+    app.add_middleware(NoSniffMiddleware)
 
     app.include_router(router, prefix="/api")
-    web_dir = settings.web_dir
+    web_dir = settings.web_dir.resolve()
     if web_dir.exists():
         app.mount("/assets", StaticFiles(directory=web_dir / "assets"), name="assets")
         app.mount("/icons", StaticFiles(directory=web_dir / "icons"), name="icons")
 
         # Template the SPA shell once with the runtime sub-path.
-        index_file = web_dir / "index.html"
+        index_file = (web_dir / "index.html").resolve()
         index_html = (
             render_index_html(index_file.read_text(encoding="utf-8"), settings.root_path)
             if index_file.exists()
@@ -163,11 +169,12 @@ def create_app(*, start_cleanup: bool = False) -> FastAPI:
         @app.get("/{path:path}", include_in_schema=False)
         async def spa_fallback(request: Request, path: str):
             requested_file = (web_dir / path).resolve()
-            if requested_file.is_file() and requested_file.is_relative_to(web_dir.resolve()):
+            # Direct /index.html requests need the same template and headers.
+            if requested_file != index_file and requested_file.is_relative_to(web_dir) and requested_file.is_file():
                 return FileResponse(requested_file)
 
             if index_html is not None:
-                return HTMLResponse(index_html)
+                return html_page(index_html)
             raise HTTPException(status_code=404, detail="SPA index not found")
 
     return app

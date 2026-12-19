@@ -307,10 +307,8 @@ and API key ownership and revocation. Only run these tests in the disposable
 Compose project below.
 
 ZAP then checks the anonymous GET requests in `.github/zap.yml` and inspects
-their responses. Unexpected HTTP statuses, high alerts and unexpected medium
-alerts fail the check. The job summary lists existing medium alerts by rule,
-path and count. Remove entries from `KNOWN_MEDIUM` in
-`.github/scripts/zap_summary.py` as you fix them.
+their responses. Unexpected HTTP statuses and all medium or high alerts fail
+the check. The job summary lists findings by rule, path and count.
 
 Run the same check locally from the repository root with Docker Compose and Python 3.10+.
 

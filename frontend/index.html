@@ -4,7 +4,7 @@
     <meta charset="UTF-8" />
     <!-- Sub-path support: both rewritten at runtime by the backend (no-op at root). -->
     <base href="/" />
-    <script>window.__BASE_PATH__ = "";</script>
+    <script nonce="__CSP_NONCE__">window.__BASE_PATH__ = "";</script>
     <link rel="icon" id="favicon" type="image/png" sizes="32x32" href="icons/favicon-32x32.png" />
     <link rel="icon" type="image/png" sizes="16x16" href="icons/favicon-16x16.png" />
     <link rel="apple-touch-icon" sizes="180x180" href="icons/apple-touch-icon.png" />
@@ -23,7 +23,7 @@
       rules before React mounts (otherwise a custom theme would flash the
       default colors until ThemeContext loads).
     -->
-    <script>
+    <script nonce="__CSP_NONCE__">
       (function () {
         var BUILTINS = ['rubedo','citrinitas','viriditas','nigredo','albedo','aurora','caelum','argentum'];
         var TOKENS = ['primary','primary_light','primary_dark','accent','success','success_light','success_dark','surface_dark','surface_light','text','text_muted'];
@@ -35,6 +35,11 @@
           return parseInt(v.slice(0, 2), 16) + ' ' + parseInt(v.slice(2, 4), 16) + ' ' + parseInt(v.slice(4, 6), 16);
         }
         function injectCachedThemes() {
+          // ThemeContext reuses this authorized style element after sign-in.
+          var style = document.createElement('style');
+          style.id = 'transmute-custom-themes';
+          style.nonce = document.currentScript.nonce;
+          document.head.appendChild(style);
           try {
             var raw = localStorage.getItem('transmute-theme-registry');
             if (!raw) return [];
@@ -50,10 +55,7 @@
               }).join('\n');
               return ':root[data-theme="' + safeKey + '"] {\n' + decls + '\n}';
             }).join('\n\n');
-            var style = document.createElement('style');
-            style.id = 'transmute-custom-themes';
             style.textContent = css;
-            document.head.appendChild(style);
             return themes.map(function (t) { return t.key; });
           } catch (e) { return []; }
         }
