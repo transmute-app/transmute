@@ -14,6 +14,7 @@ from converters import (
     CalibreComicConverter, CalibreConverter, CalibreDocumentConverter, CBZConverter,
     KindleDocumentConverter, PyPandocConverter, RenameConverter,
 )
+from converters._kindle_document import tidy_docx, tidy_text
 from registry import registry
 
 
@@ -188,10 +189,47 @@ def test_kindle_language_chapters(safe_path_test_settings, fmt, target):
     [result] = converter(str(source), str(dirs.output_dir), fmt, target).convert()
     assert Path(result) == dirs.output_dir / f'{source.stem}.{target}'
     if target == 'docx':
-        text = ' '.join(p.text for p in Document(result).paragraphs)
+        doc = Document(result)
+        paragraphs = doc.paragraphs
+        assert paragraphs[-1].text.strip()
+        entry = next(p for p in paragraphs[:5] if p.text == 'Around the World in 28 Languages')
+        assert entry.paragraph_format.space_before == 0
+        title = next(p for p in paragraphs if p.text.startswith('Around the\n'))
+        assert not title.style.element.xpath('./w:rPr/w:color[@w:val="FFFFFF"]')
+        assert doc._element.body.xpath('.//w:drawing')
+        assert doc._element.body.xpath('.//w:hyperlink[@w:anchor]')
+        text = ' '.join(p.text for p in paragraphs)
     else:
         text = Path(result).read_text(encoding='utf-8')
+        assert '\n\n\n' not in text
     # Match body text rather than chapter titles repeated in the contents.
     text = ' '.join(text.split())
     assert text.index('Все люди') < text.index('Alle Menschen') < text.index('Tous les êtres humains')
     assert '\ufffd' not in text
+
+
+def test_kindle_text_preserves_indentation_and_line_breaks(tmp_path):
+    path = tmp_path / 'book.txt'
+    path.write_bytes(b'\r\n  First\r\n\tSecond\r\n \r\n\r\n\r\nThird\r\n\r\n')
+    tidy_text(path)
+    assert path.read_text() == '  First\n\tSecond\n\nThird\n'
+
+
+def test_kindle_spacers_preserve_cover_and_chapter_breaks(tmp_path):
+    path = tmp_path / 'book.docx'
+    doc = Document()
+    page = BytesIO()
+    Image.new('RGB', (20, 30), 'red').save(page, format='PNG')
+    doc.add_picture(page)
+    doc.add_paragraph('\u00a0')
+    doc.add_paragraph('Chapter one').paragraph_format.page_break_before = True
+    doc.add_paragraph('')
+    doc.add_paragraph('Last line')
+    doc.add_paragraph('  ').paragraph_format.page_break_before = True
+    doc.save(path)
+
+    tidy_docx(path)
+    book = Document(path)
+    assert len(book.inline_shapes) == 1
+    assert [p.text for p in book.paragraphs] == ['', 'Chapter one', '', 'Last line']
+    assert book.paragraphs[1].paragraph_format.page_break_before

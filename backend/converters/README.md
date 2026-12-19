@@ -145,8 +145,10 @@ tables and images for the reader.
 
 `KindleDocumentConverter` uses Calibre to export unprotected MOBI and AZW3
 books to DOCX or UTF-8 TXT. Choose DOCX for formatting and embedded images.
-Plain text retains the reading order and drops the layout. DRM-protected
-books are unsupported.
+The DOCX export trims empty paragraphs at chapter boundaries and repairs
+contents links where line breaks joined words. Plain text keeps indentation
+and limits paragraph gaps to one blank line. Readers need fonts for the
+scripts in the book. DRM-protected books are unsupported.
 
 ## Legacy Word documents
 
