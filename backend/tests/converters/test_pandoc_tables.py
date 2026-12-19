@@ -1,10 +1,12 @@
+import re
 from pathlib import Path
+from zipfile import ZipFile
 
 import pypandoc
 import pytest
 from docx import Document
 from docx.shared import Inches
-from lxml import html
+from lxml import etree, html
 
 from converters import PandasConverter, PandocTableConverter, PyPandocConverter, SpreadsheetPDFConverter
 from registry import registry
@@ -55,10 +57,11 @@ def test_quoted_table_contents(tmp_path, fmt, target):
         # The LaTeX reader drops the writer's multiline cell boxes on reimport.
         tex = Path(result).read_text(encoding="utf-8")
         assert r"\begin{longtable}" in tex
-        assert "City & Notes & Code & Units" in tex
-        row = next(line for line in tex.splitlines() if city in line)
-        assert "first" in row and "second" in row and "& & 17" in row
-        assert "Montréal & In stock & A42 & 8" in tex
+        header, body = tex.split(r"\endhead")
+        # Pandoc wraps each label and multiline cell in a LaTeX minipage.
+        assert re.findall(r"^(City|Notes|Code|Units)$", header, re.MULTILINE) == ["City", "Notes", "Code", "Units"]
+        assert re.search(re.escape(city) + r" & .*?first\\\\\s*second.*? & & 17", body, re.DOTALL)
+        assert "Montréal & In stock & A42 & 8" in body
         return
 
     reader = "gfm" if target == "md" else target
@@ -75,12 +78,17 @@ def test_quoted_table_contents(tmp_path, fmt, target):
     ]
 
 
-@requires_readers
-def test_wide_docx_fits_names_and_keeps_first_record_as_data(tmp_path):
+@pytest.fixture
+def passengers(tmp_path):
     source = tmp_path / "passengers.tsv"
     with (SAMPLES / "tsv.tsv").open(encoding="utf-8") as sample:
         source.write_text("".join(next(sample) for _ in range(12)), encoding="utf-8")
-    [result] = PandocTableConverter(str(source), str(tmp_path), "tsv", "docx").convert()
+    return source
+
+
+@requires_readers
+def test_wide_docx_fits_names_and_keeps_first_record_as_data(tmp_path, passengers):
+    [result] = PandocTableConverter(str(passengers), str(tmp_path), "tsv", "docx").convert()
     doc = Document(result)
     page = doc.sections[0]
     table = doc.tables[0]
@@ -105,6 +113,46 @@ def test_narrow_docx_keeps_portrait_and_repeating_labels(tmp_path):
     page = doc.sections[0]
     assert page.page_width < page.page_height
     assert doc.tables[0].rows[0]._tr.xpath("./w:trPr/w:tblHeader")
+
+
+@requires_readers
+@pytest.mark.parametrize("wide", [False, True])
+def test_odt_table_layout(tmp_path, passengers, wide):
+    source = passengers if wide else SAMPLES / "table-quoted.csv"
+    [result] = PandocTableConverter(str(source), str(tmp_path), source.suffix[1:], "odt").convert()
+    with ZipFile(result) as package:
+        styles = etree.fromstring(package.read("styles.xml"))
+        content = etree.fromstring(package.read("content.xml"))
+    ns = styles.nsmap
+    page = styles.find(".//style:page-layout-properties", ns)
+    orientation = page.get(f"{{{ns['style']}}}print-orientation")
+    assert orientation == ("landscape" if wide else "portrait")
+    row = styles.find(".//style:table-row-properties", ns)
+    assert row.get(f"{{{ns['fo']}}}keep-together") == "always"
+    headers = content.findall(".//table:table-header-rows/table:table-row", content.nsmap)
+    assert len(headers) == (0 if wide else 1)
+    if wide:
+        widths = content.xpath("//style:table-column-properties/@style:rel-column-width", namespaces=content.nsmap)
+        assert len(widths) == 12
+        assert int(widths[3].rstrip("*")) > 4 * int(widths[0].rstrip("*"))
+        assert len(content.findall(".//table:table-row", content.nsmap)) == 12
+
+
+@requires_readers
+@pytest.mark.parametrize("wide", [False, True])
+def test_tex_uses_wrapping_columns_and_page_geometry(tmp_path, passengers, wide):
+    source = passengers if wide else SAMPLES / "table-quoted.csv"
+    [result] = PandocTableConverter(str(source), str(tmp_path), source.suffix[1:], "tex").convert()
+    tex = Path(result).read_text(encoding="utf-8")
+    assert r"\begin{document}" in tex and r"\end{document}" in tex
+    assert ("landscape" in tex) == wide
+    header, body = tex.split(r"\endhead")
+    if wide:
+        widths = [float(w) for w in re.findall(r"\\real\{([0-9.]+)\}", header)]
+        assert len(widths) == 12
+        assert sum(widths) == pytest.approx(1, abs=0.001)
+        assert widths[3] > 4 * widths[0]
+        assert "Braund" not in header and "Braund, Mr. Owen Harris" in body
 
 
 @requires_readers

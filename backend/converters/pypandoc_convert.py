@@ -446,12 +446,17 @@ class PyPandocConverter(ConverterInterface):
                     os.unlink(cleanup_path)
 
     def _write_document(self, source: str, reader: str, output_file: str) -> None:
+        self._run_writer(source, reader, output_file)
+
+    def _run_writer(
+        self, source: str, reader: str, output_file: str, *writer_args: str,
+    ) -> None:
         pypandoc.convert_file(
             source,
             self._get_pandoc_output_format(self.output_type),
             format=reader,
             outputfile=output_file,
-            extra_args=self._build_extra_args(source),
+            extra_args=[*self._build_extra_args(source), *writer_args],
         )
 
     def convert(self, overwrite: bool = True, quality: Optional[str] = None) -> list[str]:
@@ -515,11 +520,43 @@ class PandocTableConverter(PyPandocConverter):
     supported_output_formats = {'md', 'docx', 'odt', 'epub', 'rst', 'tex'}
 
     def _write_document(self, source: str, reader: str, output_file: str) -> None:
+        if self.output_type in {'odt', 'tex'}:
+            self._write_paged_table(source, reader, output_file)
+            return
+
         super()._write_document(source, reader, output_file)
         if self.output_type == 'docx':
             from ._docx_table import fit_docx_table
 
             fit_docx_table(output_file)
+
+    def _write_paged_table(self, source: str, reader: str, output_file: str) -> None:
+        from ._table_layout import TableLayout
+
+        with open(source, encoding='utf-8-sig', newline='') as stream:
+            layout = TableLayout.measure(csv.reader(stream, delimiter='\t' if reader == 'tsv' else ','))
+
+        table_filter = Path(__file__).resolve().parents[1] / 'assets' / 'table-layout.lua'
+        args = [
+            f'--lua-filter={table_filter}',
+            '--metadata=widths:' + ','.join(map(str, layout.widths)),
+        ]
+        if not layout.has_header:
+            args.append('--metadata=headerless:true')
+        if self.output_type == 'tex':
+            args.extend([
+                '--standalone', '--wrap=none',
+                '--variable=geometry:letterpaper,margin=0.5in',
+                r'--variable=header-includes:\setlength{\tabcolsep}{3pt}\renewcommand{\arraystretch}{1.15}',
+            ])
+            if layout.landscape:
+                args.append('--variable=geometry:landscape')
+
+        self._run_writer(source, reader, output_file, *args)
+        if self.output_type == 'odt':
+            from ._odt_table import fit_odt_table
+
+            fit_odt_table(output_file, landscape=layout.landscape)
 
     @classmethod
     def can_register(cls) -> bool:
