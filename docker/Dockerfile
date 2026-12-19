@@ -15,7 +15,7 @@ RUN tar -xzf /tmp/svg2lottie.crate && cd svg2lottie-0.1.2 && \
     cargo build --release --locked && cp target/release/svg2lottie /usr/local/bin/
 
 # Stage 3: Shared by the runtime and extended backend tests
-FROM python:3.13-slim AS backend-deps
+FROM python:3.15-slim AS backend-deps
 
 # https://github.com/kovidgoyal/calibre/releases
 ARG CALIBRE_VERSION="9.21.0"
