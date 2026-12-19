@@ -281,6 +281,18 @@ PRs should explain:
 
 Small PRs are preferred over large ones.
 
+The **Review new duplication** check compares Python, TypeScript and TSX source
+against the PR base. Its job summary links both sides of each new match, including
+code outside the diff. Findings are advisory. Consider reusing existing helpers
+or explain why keeping the implementations separate makes sense.
+
+To run the same scan locally from the repository root with an up-to-date `origin/main`:
+
+```bash
+npm ci --prefix .github/scripts --ignore-scripts
+npm run --prefix .github/scripts duplicates -- --baseline-from-ref "$(git merge-base HEAD origin/main)"
+```
+
 Your PR may receive automated review comments from tools such as GitHub Copilot or Codex. Use your judgment when considering their suggestions. Maintainers make the final decision on what needs to change before a merge.
 
 ---

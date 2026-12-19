@@ -1,0 +1,10 @@
+{
+  "name": "transmute-ci",
+  "private": true,
+  "scripts": {
+    "duplicates": "cd ../.. && jscpd backend frontend/src --format python,typescript,tsx --ignore \"**/tests/**,**/test/**,**/*.test.*,**/*.spec.*,**/conftest.py\" --similarity 0.9 --new-only --fail-on-empty"
+  },
+  "devDependencies": {
+    "jscpd": "5.4.4"
+  }
+}

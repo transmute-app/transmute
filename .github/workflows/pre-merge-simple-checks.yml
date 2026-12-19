@@ -7,6 +7,38 @@ on:
   workflow_dispatch:
 
 jobs:
+  duplication:
+    name: Review new duplication
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout PR merge and its parents
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          fetch-depth: 2
+          persist-credentials: false
+
+      - name: Set up Node.js
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce  # v7.2.0
+        with:
+          node-version: '26'
+
+      - name: Install review tools
+        run: npm ci --prefix .github/scripts --ignore-scripts
+
+      - name: Compare source code with the PR base
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        run: |
+          npm run --prefix .github/scripts duplicates -- \
+            --baseline-from-ref "$BASE_SHA" \
+            --reporters console,json --output "$RUNNER_TEMP/duplication"
+
+      - name: Summarize matches for review
+        run: python3 .github/scripts/duplication_summary.py
+
   simple-checks:
     runs-on: ubuntu-latest
     permissions:
