@@ -81,12 +81,6 @@ API clients can submit jobs to `POST /api/jobs` or `POST /api/compression-jobs` 
 
 Transmute supports conversion across a wide range of file types, including images, video, audio, documents, structured data and spreadsheets, subtitles, fonts, and diagrams. The full list of supported formats and conversion pairs is maintained at [transmute.sh/conversions](https://transmute.sh/conversions)
 
-Choose **SVG** to trace a PNG, JPEG, WebP, BMP, TIFF or GIF into editable vector paths. Logos and flat illustrations work best. Photos lose fine detail, and animated images or multipage files use only the first frame or page.
-
-Choose **PDF** to print an XLSX, XLS, ODS, CSV or TSV file. LibreOffice Calc prints visible sheets in workbook order and fits wide tables across the page. Long tables continue on subsequent pages.
-
-To turn a CSV or TSV file into a document table, choose **Markdown, DOCX, ODT, EPUB, RST or TeX**. The first row becomes the table header.
-
 ## Themes
 
 In **Settings → Appearance**, turn on **Follow system appearance**, choose a theme for each mode, and select **Save Changes**. Both lists include built-in and custom themes. Transmute switches as soon as your device changes modes. Turning the switch off restores your manual theme.
