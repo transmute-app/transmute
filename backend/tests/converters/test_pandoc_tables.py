@@ -2,6 +2,8 @@ from pathlib import Path
 
 import pypandoc
 import pytest
+from docx import Document
+from docx.shared import Inches
 from lxml import html
 
 from converters import PandasConverter, PandocTableConverter, PyPandocConverter, SpreadsheetPDFConverter
@@ -71,6 +73,38 @@ def test_quoted_table_contents(tmp_path, fmt, target):
         [city, "first second", "", "17"],
         ["Montréal", "In stock", "A42", "8"],
     ]
+
+
+@requires_readers
+def test_wide_docx_fits_names_and_keeps_first_record_as_data(tmp_path):
+    source = tmp_path / "passengers.tsv"
+    with (SAMPLES / "tsv.tsv").open(encoding="utf-8") as sample:
+        source.write_text("".join(next(sample) for _ in range(12)), encoding="utf-8")
+    [result] = PandocTableConverter(str(source), str(tmp_path), "tsv", "docx").convert()
+    doc = Document(result)
+    page = doc.sections[0]
+    table = doc.tables[0]
+    assert page.page_width > page.page_height
+    assert not table.autofit
+    widths = [column.width for column in table.columns]
+    available = page.page_width - page.left_margin - page.right_margin
+    assert sum(widths) == pytest.approx(available, abs=Inches(0.01))
+    assert widths[3] > Inches(2.5)
+    assert widths[8] > widths[0]
+    assert len(table.rows) == 12
+    assert table.cell(0, 3).text == "Braund, Mr. Owen Harris"
+    assert not table.rows[0]._tr.xpath("./w:trPr/w:tblHeader")
+    assert [cell.width for cell in table.rows[1].cells] == widths
+
+
+@requires_readers
+def test_narrow_docx_keeps_portrait_and_repeating_labels(tmp_path):
+    source = SAMPLES / "table-quoted.csv"
+    [result] = PandocTableConverter(str(source), str(tmp_path), "csv", "docx").convert()
+    doc = Document(result)
+    page = doc.sections[0]
+    assert page.page_width < page.page_height
+    assert doc.tables[0].rows[0]._tr.xpath("./w:trPr/w:tblHeader")
 
 
 @requires_readers

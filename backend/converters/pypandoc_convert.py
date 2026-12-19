@@ -445,6 +445,15 @@ class PyPandocConverter(ConverterInterface):
                 elif os.path.exists(cleanup_path):
                     os.unlink(cleanup_path)
 
+    def _write_document(self, source: str, reader: str, output_file: str) -> None:
+        pypandoc.convert_file(
+            source,
+            self._get_pandoc_output_format(self.output_type),
+            format=reader,
+            outputfile=output_file,
+            extra_args=self._build_extra_args(source),
+        )
+
     def convert(self, overwrite: bool = True, quality: Optional[str] = None) -> list[str]:
         """
         Convert the input document to the output format using pypandoc.
@@ -480,18 +489,11 @@ class PyPandocConverter(ConverterInterface):
             return [output_file]
 
         try:
-            output_pandoc_fmt = self._get_pandoc_output_format(self.output_type)
             with self._pandoc_input() as (source, reader):
                 if self.output_type == 'pdf':
                     self._render_pdf(source, reader, output_file)
                 else:
-                    pypandoc.convert_file(
-                        source,
-                        output_pandoc_fmt,
-                        format=reader,
-                        outputfile=output_file,
-                        extra_args=self._build_extra_args(source),
-                    )
+                    self._write_document(source, reader, output_file)
 
             if not os.path.exists(output_file):
                 raise RuntimeError(
@@ -511,6 +513,13 @@ class PandocTableConverter(PyPandocConverter):
 
     supported_input_formats = {'csv', 'tsv'}
     supported_output_formats = {'md', 'docx', 'odt', 'epub', 'rst', 'tex'}
+
+    def _write_document(self, source: str, reader: str, output_file: str) -> None:
+        super()._write_document(source, reader, output_file)
+        if self.output_type == 'docx':
+            from ._docx_table import fit_docx_table
+
+            fit_docx_table(output_file)
 
     @classmethod
     def can_register(cls) -> bool:
