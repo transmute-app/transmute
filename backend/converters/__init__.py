@@ -16,6 +16,7 @@ _MODULES = {
     "RasterToSVGConverter": ".raster_to_svg_convert",
     "PillowConverter": ".pillow_convert",
     "PandasConverter": ".pandas_convert",
+    "SpreadsheetPDFConverter": ".spreadsheet_pdf_convert",
     "DrawioConverter": ".drawio_convert",
     "PyPandocConverter": ".pypandoc_convert",
     "PyMuPDFConverter": ".pymupdf_convert",

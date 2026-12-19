@@ -30,11 +30,23 @@ def soffice_available() -> bool:
         return False
 
 
+def calc_available() -> bool:
+    """Linux distributions can install Writer or Impress without Calc."""
+    if not soffice_available():
+        return False
+    if sys.platform == 'linux':
+        installation = Path(soffice_path).resolve().parent.parent
+        return (installation / 'share' / 'registry' / 'calc.xcd').is_file()
+    return True
+
+
 def run_soffice(
     input_file: str,
     output_dir: str,
     lo_format: str,
     timeout: int = 120,
+    *,
+    input_filter: str | None = None,
 ) -> str:
     """
     Convert ``input_file`` with ``soffice --convert-to`` and return the output path.
@@ -50,6 +62,7 @@ def run_soffice(
             '--headless',
             '--norestore',
             f'-env:UserInstallation=file://{user_install_dir}',
+            *([f'--infilter={input_filter}'] if input_filter else []),
             '--convert-to', lo_format,
             '--outdir', output_dir,
             input_file,
