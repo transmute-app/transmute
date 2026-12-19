@@ -54,6 +54,9 @@ RUN apt-get update && \
     apt-get install -y --no-install-recommends \
     assimp-utils \
     ffmpeg \
+    fonts-noto-core \
+    fonts-noto-cjk \
+    fonts-noto-color-emoji \
     ghostscript \
     inkscape \
     tesseract-ocr \
