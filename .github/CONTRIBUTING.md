@@ -1,6 +1,6 @@
 # Contributing
 
-![Python](https://img.shields.io/badge/Python-3.13-3776AB?logo=python&logoColor=white)
+![Python](https://img.shields.io/badge/Python-3.14-3776AB?logo=python&logoColor=white)
 ![FastAPI](https://img.shields.io/badge/FastAPI-0.129-009688?logo=fastapi&logoColor=white)
 ![React](https://img.shields.io/badge/React-19-61DAFB?logo=react&logoColor=black)
 ![TypeScript](https://img.shields.io/badge/TypeScript-6.x-3178C6?logo=typescript&logoColor=white)
@@ -92,6 +92,13 @@ Examples:
 ### 4. Alternatively, Run Directly (Not Recommended)
 
 #### 4.1. Install Python dependencies
+
+On macOS or Linux, create a virtual environment with Python 3.14 to match Docker and CI.
+
+```bash
+python3.14 -m venv .venv
+source .venv/bin/activate
+```
 
 If you're upgrading an environment that has the original `pdf2docx` installed,
 run `python3 -m pip uninstall pdf2docx` first. It shares the `pdf2docx` module
