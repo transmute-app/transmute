@@ -140,3 +140,10 @@ reads TXT as plain text and treats HTML as a single document. Embed images
 in the file because neighboring uploads and linked HTML pages are excluded.
 Calibre uses the document's metadata when available and can reflow text,
 tables and images for the reader.
+
+## Kindle books to editable documents
+
+`KindleDocumentConverter` uses Calibre to export unprotected MOBI and AZW3
+books to DOCX or UTF-8 TXT. Choose DOCX for formatting and embedded images.
+Plain text retains the reading order and drops the layout. DRM-protected
+books are unsupported.

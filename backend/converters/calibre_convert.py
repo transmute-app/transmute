@@ -163,3 +163,10 @@ class CalibreDocumentConverter(CalibreConverter):
         elif self.input_type == 'txt':
             options.append('--formatting-type=plain')
         return source, options
+
+
+class KindleDocumentConverter(CalibreConverter):
+    """Export unprotected Kindle books without widening other Calibre routes."""
+
+    supported_input_formats = {'mobi', 'azw3'}
+    supported_output_formats = {'docx', 'txt'}
