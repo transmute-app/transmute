@@ -48,6 +48,7 @@ jobs:
           # Calibre's PDF renderer refuses to run as root. Match the runner's
           # user so pytest can write reports, with writable storage under /tmp.
           docker run --rm --shm-size=1g \
+            -e TRANSMUTE_REQUIRE_ALL_TOOLS=1 \
             --user "$(id -u):$(id -g)" -e HOME=/tmp/home -e DATA_DIR=/tmp/data \
             -v "$RUNNER_TEMP/extended-tests:/reports" \
             -v "$GITHUB_WORKSPACE/backend:/app/backend:ro" \

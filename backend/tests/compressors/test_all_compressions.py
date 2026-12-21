@@ -13,6 +13,7 @@ run it explicitly with::
     python3 -m pytest backend/tests/compressors/test_all_compressions.py
 """
 
+import os
 import shutil
 import uuid
 from pathlib import Path
@@ -21,7 +22,7 @@ import pytest
 from PIL import Image
 
 from core import get_file_extension, detect_media_type
-from registry import compressor_registry
+from registry import CompressorRegistry, compressor_registry
 from tests.extended_outputs import assert_valid_output
 
 SAMPLES_DIR = Path(__file__).resolve().parents[3] / "assets" / "samples"
@@ -32,6 +33,12 @@ def _collect_compression_cases() -> list[tuple[str, str, str]]:
     Walk assets/samples/ and yield (sample_filename, media_format,
     compressor_name) tuples for every format the compressor registry supports.
     """
+    if os.environ.get("TRANSMUTE_REQUIRE_ALL_TOOLS") == "1":
+        expected = CompressorRegistry(skip_unregisterable=False).compressors
+        missing = expected.keys() - compressor_registry.compressors.keys()
+        if missing:
+            pytest.fail(f"Docker failed to register compressors: {', '.join(sorted(missing))}")
+
     cases: list[tuple[str, str, str]] = []
     if not SAMPLES_DIR.is_dir():
         return cases

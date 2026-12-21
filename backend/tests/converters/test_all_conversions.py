@@ -8,6 +8,7 @@ The test copies the sample into a temporary directory, instantiates
 the appropriate converter, runs the conversion, and checks the output files.
 """
 
+import os
 import shutil
 import uuid
 import wave
@@ -17,7 +18,7 @@ import pytest
 from PIL import Image
 
 from core import get_file_extension, detect_media_type
-from registry import registry
+from registry import ConverterRegistry, registry
 from registry.registry import WEB_ALIAS_BASE_FORMATS
 from tests.extended_outputs import assert_valid_output
 
@@ -29,6 +30,14 @@ def _collect_conversion_cases() -> list[tuple[str, str, str, str]]:
     Walk assets/samples/ and yield (sample_filename, input_format, output_format,
     converter_name) tuples for every conversion the registry supports.
     """
+    # Check every Docker shard before parametrization. A missing dependency
+    # would otherwise change both the cases and their shard assignments.
+    if os.environ.get("TRANSMUTE_REQUIRE_ALL_TOOLS") == "1":
+        expected = ConverterRegistry(skip_unregisterable=False).converters
+        missing = expected.keys() - registry.converters.keys()
+        if missing:
+            pytest.fail(f"Docker failed to register converters: {', '.join(sorted(missing))}")
+
     cases: list[tuple[str, str, str, str]] = []
     extra_cases: list[tuple[str, str, str, str]] = []
     if not SAMPLES_DIR.is_dir():

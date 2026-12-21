@@ -24,6 +24,9 @@ This package contains backend tests and test fixtures.
 `make test-backend` skips the two suites that process real files from `assets/samples/`.
 Run them locally with `make test-conversions` or `make test-compressions`.
 The available cases depend on the tools installed when pytest collects the tests.
+The Docker workflow sets `TRANSMUTE_REQUIRE_ALL_TOOLS=1` to fail collection
+if any exported converter or compressor cannot register. Local runs leave
+this unset so developers can work with a subset of the tools.
 For a full run without loading your machine, use **Run workflow** on the
 [extended tests page](https://github.com/transmute-app/transmute/actions/workflows/extended-tests.yml)
 and select your branch.
