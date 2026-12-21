@@ -87,7 +87,7 @@ jobs:
 
       - name: Collect affected tests in Docker
         if: steps.changes.outputs.mode == 'targeted'
-        uses: ./.github/actions/extended-tests
+        uses: $/.github/actions/extended-tests
         env:
           TIMINGS: ${{ steps.previous.outputs.timings }}
 
@@ -123,7 +123,7 @@ jobs:
           persist-credentials: false
 
       - name: Run test shard
-        uses: ./.github/actions/extended-tests
+        uses: $/.github/actions/extended-tests
         env:
           SHARD: ${{ matrix.shard }}
           TOTAL: ${{ strategy.job-total }}
