@@ -8,7 +8,7 @@ from tests.sharding import plan_shards
 
 def test_relevance_before_docker_setup():
     for path in ("frontend/src/app.ts", "docs/index.md", "backend/tests/README.md",
-                 "backend/tests/converters/test_ffmpeg_convert.py"):
+                 "backend/tests/converters/test_ffmpeg_convert.py", "backend/tests/flows/client.py"):
         assert not relevant(path)
     for path in ("assets/samples/md.md", "backend/tests/converters/test_all_conversions.py",
                  "backend/converters/ffmpeg_convert.py", "backend/future.py", "docker/Dockerfile"):

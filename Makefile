@@ -94,6 +94,7 @@ test: test-backend test-frontend
 
 test-backend: ## Run Python backend tests with pytest
 	$(PYTHON) -m pytest backend \
+		--ignore=backend/tests/flows \
 		--ignore=backend/tests/converters/test_all_conversions.py \
 		--ignore=backend/tests/compressors/test_all_compressions.py
 

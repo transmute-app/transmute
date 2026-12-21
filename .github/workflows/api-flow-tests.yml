@@ -1,0 +1,82 @@
+name: API flow tests
+
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - 'backend/**'
+      - '!backend/**/*.md'
+      - '!backend/tests/**'
+      - 'backend/tests/flows/**'
+      - 'backend/tests/extended_outputs.py'
+      - 'assets/samples/**'
+      - 'docker/**'
+      - 'requirements.txt'
+      - '.dockerignore'
+      - '.github/scripts/extended_test_summary.py'
+      - '.github/workflows/api-flow-tests.yml'
+  schedule:
+    - cron: '17 8 * * 0'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  flows:
+    name: API upload, worker and download flows
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069  # v4.4.1
+
+      - name: Build the runtime image
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc  # v7.4.0
+        env:
+          DOCKER_BUILD_RECORD_UPLOAD: false
+        with:
+          context: .
+          file: docker/Dockerfile
+          cache-from: type=gha,scope=linux/amd64
+          tags: transmute-flows:local
+          load: true
+
+      - name: Start a disposable app with loopback access only
+        run: |
+          docker run -d --rm --name transmute-flows --network none \
+            -e ALLOW_UNAUTHENTICATED=true \
+            -v "$GITHUB_WORKSPACE/backend/tests:/app/backend/tests:ro" \
+            -v "$GITHUB_WORKSPACE/assets/samples:/app/assets/samples:ro" \
+            transmute-flows:local
+
+      - name: Exercise the live API
+        timeout-minutes: 8
+        run: |
+          docker exec -e TRANSMUTE_API_FLOW_TESTS=1 transmute-flows \
+            python -m pytest backend/tests/flows -v --tb=short -p no:cacheprovider \
+              --confcutdir=backend/tests/flows --durations=5 --junitxml=/tmp/flows.xml
+
+      - name: Summarize results
+        if: ${{ !cancelled() }}
+        run: |
+          docker cp transmute-flows:/tmp/flows.xml "$RUNNER_TEMP/flows.xml" || true
+          PYTHONPATH=.github/scripts python3 - <<'PY'
+          import os
+          from pathlib import Path
+          from extended_test_summary import summarize
+
+          summary, details = summarize(Path(os.environ["RUNNER_TEMP"]) / "flows.xml", "API flows")
+          with open(os.environ["GITHUB_STEP_SUMMARY"], "a", encoding="utf-8") as output:
+              output.write(summary + details)
+          PY
+
+      - name: Stop the disposable app
+        if: always()
+        run: |
+          if docker container inspect transmute-flows >/dev/null 2>&1; then
+            docker stop transmute-flows
+          fi
