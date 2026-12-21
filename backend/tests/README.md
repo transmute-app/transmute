@@ -24,17 +24,26 @@ This package contains backend tests and test fixtures.
 `make test-backend` skips the two suites that process real files from `assets/samples/`.
 Run them locally with `make test-conversions` or `make test-compressions`.
 The available cases depend on the tools installed when pytest collects the tests.
+For a full run without loading your machine, use **Run workflow** on the
+[extended tests page](https://github.com/transmute-app/transmute/actions/workflows/extended-tests.yml)
+and select your branch.
+
+The suites check registered inputs against the samples, reopen supported
+outputs, and exercise extra presets on representative files. They also check
+invalid inputs, compression effectiveness and lossless image and audio round
+trips. Add a sample when registering a new input format.
 
 The [extended workflow](../../.github/workflows/extended-tests.yml) uses the Docker
 image's backend dependencies and runs both suites in parallel. Each shard
-lists its failed test IDs and short error messages in the run summary.
+lists failures, skip reasons and its ten slowest tests in the run summary.
 Open the job logs for full pytest output. Scheduled failures also open or
 update a GitHub issue with links to the failed jobs and the same failure
 details. Manual runs leave results in Actions.
 
 To reproduce a single job, use its shard number and total. For example,
-`PYTEST_ADDOPTS="--shard 3 8" make test-conversions` runs the third of eight
-shards, taking every eighth case starting with the third.
+`PYTEST_ADDOPTS="--shard 3 14" make test-conversions` runs the third of 14
+conversion shards, taking every 14th case starting with the third.
+Compression tests use two shards.
 
 ## How To Work In This Folder
 

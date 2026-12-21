@@ -26,16 +26,39 @@ def failure_reason(message: str) -> str:
     return "FFmpeg failed. Check the job logs."
 
 
-def summarize(report: Path, shard: str) -> str:
+def job_details(suite: ElementTree.Element) -> str:
+    skipped = []
+    timings = []
+    for case in suite.iter("testcase"):
+        name = escape(case.get("name", "Unknown test"))
+        skip = case.find("skipped")
+        if skip is not None:
+            reason = skip.get("message") or skip.text or "No reason provided"
+            skipped.append(f"- <code>{name}</code> — <code>{escape(reason)}</code>")
+        elif "time" in case.attrib:
+            timings.append((float(case.attrib["time"]), name))
+
+    lines = []
+    if skipped:
+        lines.extend(["", "#### Skipped tests", "", *skipped])
+    if timings:
+        lines.extend(["", "#### Slowest tests", ""])
+        for seconds, name in sorted(timings, reverse=True)[:10]:
+            lines.append(f"- {seconds:.2f}s — <code>{name}</code>")
+    return "\n".join(lines) + "\n"
+
+
+def summarize(report: Path, shard: str) -> tuple[str, str]:
+    """Return the weekly issue text and extra details for the Actions job."""
     heading = f"### {shard}\n\n"
     try:
         root = ElementTree.parse(report)
     except (FileNotFoundError, ElementTree.ParseError):
-        return heading + "No complete pytest report. Check the job logs.\n"
+        return heading + "No complete pytest report. Check the job logs.\n", ""
 
     suite = root.find("testsuite")
     if suite is None or not int(suite.attrib["tests"]):
-        return heading + "Pytest reported no tests. Check the job logs.\n"
+        return heading + "Pytest reported no tests. Check the job logs.\n", ""
 
     failed = int(suite.attrib["failures"])
     errors = int(suite.attrib["errors"])
@@ -59,14 +82,14 @@ def summarize(report: Path, shard: str) -> str:
             annotation = f"{name} — {reason}".replace("%", "%25").replace("\r", "%0D").replace("\n", "%0A")
             print(f"::error::{annotation}")
 
-    return "\n".join(lines) + "\n"
+    return "\n".join(lines) + "\n", job_details(suite)
 
 
 if __name__ == "__main__":
     directory = Path(os.environ["RUNNER_TEMP"]) / "extended-tests"
     directory.mkdir(exist_ok=True)
     shard = f"{os.environ['GITHUB_JOB'].capitalize()} ({os.environ['SHARD']}/{os.environ['TOTAL']})"
-    summary = summarize(directory / "results.xml", shard)
+    summary, details = summarize(directory / "results.xml", shard)
     (directory / "summary.md").write_text(summary, encoding="utf-8")
     with Path(os.environ["GITHUB_STEP_SUMMARY"]).open("a", encoding="utf-8") as output:
-        output.write(summary)
+        output.write(summary + details)

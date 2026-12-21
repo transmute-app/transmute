@@ -10,12 +10,16 @@ the appropriate converter, runs the conversion, and checks the output files.
 
 import shutil
 import uuid
+import wave
 from pathlib import Path
 
 import pytest
+from PIL import Image
 
 from core import get_file_extension, detect_media_type
 from registry import registry
+from registry.registry import WEB_ALIAS_BASE_FORMATS
+from tests.extended_outputs import assert_valid_output
 
 SAMPLES_DIR = Path(__file__).resolve().parents[3] / "assets" / "samples"
 
@@ -37,12 +41,9 @@ def _collect_conversion_cases() -> list[tuple[str, str, str, str]]:
         if not ext:
             continue
 
-        # Use detect_media_type for formats that need content inspection
-        # (e.g. p7m containers), otherwise use extension-based lookup.
-        if ext == 'p7m':
-            input_fmt = detect_media_type(sample)
-        else:
-            input_fmt = registry.get_normalized_format(ext)
+        # Use the same content and compound-extension detection as uploads.
+        detected = detect_media_type(sample)
+        input_fmt = detected if ext == "p7m" else registry.get_normalized_format(detected)
         compatible = registry.get_compatible_formats_and_qualities(input_fmt).keys()
 
         for output_fmt in sorted(compatible):
@@ -56,12 +57,25 @@ def _collect_conversion_cases() -> list[tuple[str, str, str, str]]:
 CONVERSION_CASES = _collect_conversion_cases()
 
 
-@pytest.mark.parametrize(
-    "sample_name, input_fmt, output_fmt, converter_name",
-    CONVERSION_CASES,
-    ids=[f"{cname}:{name}:{ifmt}->{ofmt}" for name, ifmt, ofmt, cname in CONVERSION_CASES],
-)
-def test_conversion(sample_name, input_fmt, output_fmt, converter_name, safe_path_test_settings):
+def _conversion_cases_with_quality():
+    for name, ifmt, ofmt, cname in CONVERSION_CASES:
+        yield pytest.param(name, ifmt, ofmt, "low", id=f"{cname}:{name}:{ifmt}->{ofmt}")
+
+    # Run the additional presets on small examples, once per implementation.
+    representatives = {
+        ("amr.amr", "mp3"), ("drawio.drawio", "jpeg"), ("dxf.dxf", "png"),
+        ("3g2.3g2", "mp4"), ("odp.odp", "jpeg"), ("glb.glb", "jpeg"),
+        ("ogg.ogg", "mp3"), ("mp3.mp3", "ogg"), ("png.png", "jpeg"), ("pdf.pdf", "jpeg"),
+    }
+    for name, ifmt, ofmt, cname in CONVERSION_CASES:
+        if (name, ofmt) in representatives:
+            qualities = registry.get_compatible_formats_and_qualities(ifmt)[ofmt]
+            for quality in sorted(qualities - {"low"}):
+                yield pytest.param(name, ifmt, ofmt, quality, id=f"{cname}:{name}:{ifmt}->{ofmt}:{quality}")
+
+
+@pytest.mark.parametrize("sample_name, input_fmt, output_fmt, quality", list(_conversion_cases_with_quality()))
+def test_conversion(sample_name, input_fmt, output_fmt, quality, safe_path_test_settings):
     """Convert a sample file to every compatible output format."""
     if output_fmt == "cbz" and sample_name in {
         "pdf.pdf", "pdfa.pdf", "pdfe.pdf", "pdfua.pdf", "pdfvt.pdf", "pdfx.pdf",
@@ -103,8 +117,7 @@ def test_conversion(sample_name, input_fmt, output_fmt, converter_name, safe_pat
         assert not list(output_dir.iterdir())
         return
 
-    # Run at low quality to speed up the suite.
-    output_files = converter.convert(quality="low")
+    output_files = converter.convert(quality=quality)
 
     assert output_files, "convert() returned an empty list"
     for fpath in output_files:
@@ -115,4 +128,57 @@ def test_conversion(sample_name, input_fmt, output_fmt, converter_name, safe_pat
             assert p.suffix == f".{output_fmt}"
             assert p.read_bytes() == b""
         else:
-            assert p.stat().st_size > 0, f"Output file is empty: {fpath}"
+            assert_valid_output(p, output_fmt)
+
+
+def test_registered_conversion_inputs_have_samples():
+    # Downloader-only web aliases use their base MP4/M4A fixtures. Compound
+    # signed inputs (p7m/pdf etc.) count towards their registered container.
+    covered = {registry.get_normalized_format(fmt) for _, fmt, _, _ in CONVERSION_CASES}
+    registered = {
+        registry.get_normalized_format(WEB_ALIAS_BASE_FORMATS.get(fmt, fmt))
+        for fmt in registry.input_format_map
+    }
+    assert not (registered - covered), f"Missing conversion samples: {sorted(registered - covered)}"
+
+
+@pytest.mark.parametrize("payload", [b"", b"\x89PNG\r\n\x1a\n"], ids=["empty", "truncated"])
+def test_invalid_image_conversion(payload, safe_path_test_settings):
+    settings = safe_path_test_settings
+    src = settings.upload_dir / f"{uuid.uuid4().hex}.png"
+    src.write_bytes(payload)
+    converter = registry.get_converter_for_conversion("png", "jpeg")
+    with pytest.raises(RuntimeError, match="Image conversion failed"):
+        converter(str(src), str(settings.output_dir), "png", "jpeg").convert()
+    assert not list(settings.output_dir.iterdir())
+
+
+def _round_trip(src, intermediate, settings):
+    original = src.suffix[1:]
+    for before, after in [(original, intermediate), (intermediate, original)]:
+        converter = registry.get_converter_for_conversion(before, after)
+        [output] = converter(str(src), str(settings.output_dir), before, after).convert()
+        assert_valid_output(Path(output), after)
+        src = Path(output)
+    return src
+
+
+def test_png_bmp_round_trip(safe_path_test_settings):
+    src = safe_path_test_settings.upload_dir / f"{uuid.uuid4().hex}.png"
+    image = Image.frombytes("RGB", (17, 10), bytes(range(255)) * 2)
+    image.save(src)
+    with Image.open(_round_trip(src, "bmp", safe_path_test_settings)) as result:
+        assert result.size == image.size
+        assert result.convert("RGB").tobytes() == image.tobytes()
+
+
+@pytest.mark.skipif(registry.get_converter_for_conversion("wav", "flac") is None, reason="FFmpeg unavailable")
+def test_wav_flac_round_trip(safe_path_test_settings):
+    src = safe_path_test_settings.upload_dir / f"{uuid.uuid4().hex}.wav"
+    samples = bytes(range(256)) * 64
+    with wave.open(str(src), "wb") as audio:
+        audio.setparams((1, 2, 16000, 0, "NONE", "not compressed"))
+        audio.writeframes(samples)
+    with wave.open(str(_round_trip(src, "flac", safe_path_test_settings)), "rb") as result:
+        assert (result.getnchannels(), result.getsampwidth(), result.getframerate()) == (1, 2, 16000)
+        assert result.readframes(result.getnframes()) == samples
