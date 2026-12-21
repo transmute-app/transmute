@@ -3,12 +3,39 @@ services:
     image: ghcr.io/transmute-app/transmute:latest
     container_name: transmute
     restart: unless-stopped
-    # Optional NVIDIA acceleration. With NVIDIA Container Toolkit configured,
-    # uncomment both blocks and enable the desired conversion settings.
+
+    ports:
+      - "3313:3313"
+
+    volumes:
+      - transmute_data:/app/data
+      # Optional stylesheet for Markdown and document exports to PDF
+      # - ./pdf-custom.css:/app/data/pdf/custom.css:ro
+
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "--tries=1", "http://localhost:3313/api/health/ready"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 40s
+
+    # Uncomment environment and the settings you need.
     # environment:
-    #   TRANSMUTE_FFMPEG_ACCEL: nvidia  # H.264 encoding and compatible input decoding
-    #   TRANSMUTE_MESH_ACCEL: nvidia    # 3D model previews via EGL
-    #   NVIDIA_DRIVER_CAPABILITIES: compute,video,graphics,utility
+      # Direct HTTP(S) downloads are public-only by default. Private CIDRs
+      # let all users, including guests, request any port on the listed hosts.
+      # ALLOWED_PRIVATE_DOWNLOAD_CIDRS: "192.168.1.113/32,fd12:3456::1/128"
+
+      # H.264 acceleration. Choose nvidia, qsv or vaapi and enable the matching GPU block below.
+      # TRANSMUTE_FFMPEG_ACCEL: nvidia
+
+      # NVIDIA only. Enable mesh acceleration for 3D previews via EGL.
+      # NVIDIA_DRIVER_CAPABILITIES: compute,video,graphics,utility
+      # TRANSMUTE_MESH_ACCEL: nvidia
+
+      # VA-API only. Change this if your GPU uses a different render node.
+      # TRANSMUTE_FFMPEG_VAAPI_DEVICE: /dev/dri/renderD128
+
+    # NVIDIA GPU (requires NVIDIA Container Toolkit)
     # deploy:
     #   resources:
     #     reservations:
@@ -16,37 +43,13 @@ services:
     #         - driver: nvidia
     #           count: 1
     #           capabilities: [gpu]
-    # Optional Intel GPU acceleration (integrated or Arc) for H.264 encoding.
-    # The bundled QSV runtime supports Tiger Lake and newer.
-    # For older Intel GPUs, try VA-API instead.
-    # Use qsv (Quick Sync) or vaapi. The container needs the host's render node
-    # and the group that owns it; check with `stat -c %g /dev/dri/renderD128`.
-    # environment:
-    #   TRANSMUTE_FFMPEG_ACCEL: qsv       # or: vaapi
-    #   TRANSMUTE_FFMPEG_VAAPI_DEVICE: /dev/dri/renderD128  # vaapi only; default shown
+
+    # Intel GPU (QSV for Tiger Lake and newer, VA-API for older GPUs)
+    # Replace 993 with the output of `stat -c %g /dev/dri/renderD128` on the host.
     # devices:
     #   - /dev/dri:/dev/dri
     # group_add:
-    #   - "993"  # GID of the render group on the host (varies by distro)
-    ports:
-        - 3313:3313
-    volumes:
-      - transmute_data:/app/data
-      # Optional: mount a custom stylesheet for Markdown/document -> PDF output.
-      # - ./pdf-custom.css:/app/data/pdf/custom.css:ro
-    healthcheck:
-      test:
-        - "CMD"
-        - "wget"
-        - "-q"
-        - "-O"
-        - "/dev/null"
-        - "--tries=1"
-        - "http://localhost:3313/api/health/ready"
-      interval: 30s
-      timeout: 10s
-      retries: 3
-      start_period: 40s
+    #   - "993"
 
 volumes:
   transmute_data:

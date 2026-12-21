@@ -4,6 +4,7 @@ import hashlib
 import httpx
 import pytest
 
+from core.settings import Settings
 from downloaders import DownloadError
 from downloaders.http_downloader import HttpDownloader
 
@@ -52,42 +53,73 @@ class _FakeAsyncClient:
         return _FakeStreamContext(self._responses.pop(0))
 
 
-def test_validate_public_url_rejects_loopback_literal():
-    downloader = HttpDownloader()
+@pytest.fixture
+def private_downloads(monkeypatch, tmp_path):
+    settings = Settings(data_dir=tmp_path, allowed_private_download_cidrs="192.168.1.113/32,10.0.0.0/8,fc00::/7")
+    monkeypatch.setattr("downloaders.http_downloader.get_settings", lambda: settings)
+    return settings.allowed_private_download_cidrs
+
+
+@pytest.mark.parametrize("host", ["127.0.0.1", "192.168.1.113", "[fd12::1]"])
+def test_validate_url_rejects_non_public_by_default(host):
+    with pytest.raises(DownloadError, match="non-public address"):
+        asyncio.run(HttpDownloader().validate_url(f"http://{host}/internal.txt"))
+
+
+@pytest.mark.parametrize("host", [
+    "192.168.1.114", "127.0.0.1", "169.254.169.254", "[::1]", "[fd00:ec2::254]",
+    "[::ffff:127.0.0.1]", "[2002:0a00:0001::1]", "[fe80::1]", "224.0.0.1",
+])
+def test_private_downloads_still_reject_other_addresses(private_downloads, host):
+    with pytest.raises(DownloadError, match="non-public address"):
+        asyncio.run(HttpDownloader().validate_url(f"http://{host}/file", private_cidrs=private_downloads))
+
+
+@pytest.mark.parametrize("host", ["192.168.1.113", "10.1.2.3", "[fd12::1]", "[::ffff:10.1.2.3]", "93.184.216.34"])
+def test_download_allowed_literals(monkeypatch, tmp_path, private_downloads, host):
+    url = f"http://{host}:8080/file.txt"
+    client = _FakeAsyncClient([_FakeResponse(url, 200, body=b"contents")])
+    monkeypatch.setattr(httpx, "AsyncClient", lambda **kwargs: client)
+
+    result, = asyncio.run(HttpDownloader().download(url, tmp_path, "abc123"))
+    assert result.file_path.read_bytes() == b"contents"
+    assert client.requests == [url]
+
+
+def test_download_rejects_mixed_dns_answers(monkeypatch, tmp_path, private_downloads):
+    async def resolve(self, hostname, port):
+        return {"192.168.1.113", "192.168.1.114", "93.184.216.34"}
+
+    monkeypatch.setattr(HttpDownloader, "_resolve_hostname_ips", resolve)
+    monkeypatch.setattr(httpx, "AsyncClient", lambda **kwargs: _FakeAsyncClient([]))
+    with pytest.raises(DownloadError, match="non-public address"):
+        asyncio.run(HttpDownloader().download("https://nas.test/file.txt", tmp_path, "abc123"))
+
+
+@pytest.mark.parametrize("target", ["127.0.0.1", "192.168.1.114"])
+def test_public_redirect_cannot_reach_blocked_host(monkeypatch, tmp_path, private_downloads, target):
+    url = "https://93.184.216.34/start.txt"
+    client = _FakeAsyncClient([_FakeResponse(url, 302, headers={"location": f"http://{target}/secret.txt"})])
+    monkeypatch.setattr(httpx, "AsyncClient", lambda **kwargs: client)
 
     with pytest.raises(DownloadError, match="non-public address"):
-        asyncio.run(downloader.validate_public_url("http://127.0.0.1/internal.txt"))
+        asyncio.run(HttpDownloader().download(url, tmp_path, "abc123"))
+    assert client.requests == [url]
 
 
-def test_download_revalidates_redirect_targets(monkeypatch, tmp_path):
-    downloader = HttpDownloader()
-    validated_urls: list[str] = []
-
-    async def fake_validate(self, url: str) -> str:
-        del self
-        validated_urls.append(url)
-        if url == "http://127.0.0.1/secret.txt":
-            raise DownloadError("Refusing to download from non-public address: 127.0.0.1")
-        return "93.184.216.34"
-
-    responses = [
-        _FakeResponse(
-            "https://example.com/start.txt",
-            302,
-            headers={"location": "http://127.0.0.1/secret.txt"},
-        )
-    ]
-
-    monkeypatch.setattr(HttpDownloader, "validate_public_url", fake_validate)
-    monkeypatch.setattr(httpx, "AsyncClient", lambda **kwargs: _FakeAsyncClient(responses, **kwargs))
+def test_download_revalidates_redirect_targets(monkeypatch, tmp_path, private_downloads):
+    url = "https://nas.test/start.txt"
+    calls = _stub_resolver(monkeypatch, ["192.168.1.113", "127.0.0.1"])
+    client = _FakeAsyncClient([_FakeResponse(url, 302, headers={"location": "/secret.txt"})])
+    monkeypatch.setattr(httpx, "AsyncClient", lambda **kwargs: client)
 
     with pytest.raises(DownloadError, match="non-public address"):
-        asyncio.run(downloader.download("https://example.com/start.txt", tmp_path, "abc123"))
+        asyncio.run(HttpDownloader().download(url, tmp_path, "abc123"))
 
-    assert validated_urls == [
-        "https://example.com/start.txt",
-        "http://127.0.0.1/secret.txt",
-    ]
+    assert calls["n"] == 2
+    assert client.requests == ["https://192.168.1.113/start.txt"]
+    assert client.request_kwargs[0]["headers"]["Host"] == "nas.test"
+    assert client.request_kwargs[0]["extensions"]["sni_hostname"] == "nas.test"
 
 
 def test_download_streams_public_response(monkeypatch, tmp_path):
@@ -97,12 +129,7 @@ def test_download_streams_public_response(monkeypatch, tmp_path):
         _FakeResponse("https://example.com/file.txt", 200, body=body),
     ]
 
-    async def fake_validate(self, url: str) -> str:
-        del self
-        assert url == "https://example.com/file.txt"
-        return "93.184.216.34"
-
-    monkeypatch.setattr(HttpDownloader, "validate_public_url", fake_validate)
+    _stub_resolver(monkeypatch, ["93.184.216.34"])
     monkeypatch.setattr(httpx, "AsyncClient", lambda **kwargs: _FakeAsyncClient(responses, **kwargs))
 
     results = asyncio.run(downloader.download("https://example.com/file.txt", tmp_path, "abc123"))
@@ -186,7 +213,7 @@ def test_redirect_target_is_resolved_against_the_logical_url(monkeypatch, tmp_pa
     validated: list[str] = []
     body = b"redirected body"
 
-    async def fake_validate(self, url: str) -> str:
+    async def fake_validate(self, url: str, *, private_cidrs) -> str:
         del self
         validated.append(url)
         return "93.184.216.34"
@@ -196,7 +223,7 @@ def test_redirect_target_is_resolved_against_the_logical_url(monkeypatch, tmp_pa
         _FakeResponse("https://93.184.216.34/b/final.txt", 200, body=body),
     ]
 
-    monkeypatch.setattr(HttpDownloader, "validate_public_url", fake_validate)
+    monkeypatch.setattr(HttpDownloader, "validate_url", fake_validate)
     monkeypatch.setattr(httpx, "AsyncClient", lambda **kwargs: _FakeAsyncClient(responses, **kwargs))
 
     asyncio.run(downloader.download("https://example.com/a/start.txt", tmp_path, "abc123"))

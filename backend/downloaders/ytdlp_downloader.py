@@ -41,7 +41,7 @@ class YtDlpDownloader(DownloaderInterface):
         return any(extractor.suitable(url) for extractor in _site_specific_extractors())
 
     async def download(self, url: str, dest_dir: Path, filename_stem: str) -> list[DownloadResult]:
-        await HttpDownloader().validate_public_url(url)
+        await HttpDownloader().validate_url(url)
         os.makedirs(dest_dir, exist_ok=True)
 
         # Only treat the URL as a playlist when the user actually pasted a

@@ -1,10 +1,22 @@
 import json
 from functools import lru_cache
+from ipaddress import IPv4Network, IPv6Network, ip_network
 from pathlib import Path
-from typing import Literal
+from typing import Annotated, Literal
 from urllib.parse import urlparse
+
 from pydantic import Field, field_validator
-from pydantic_settings import BaseSettings, SettingsConfigDict
+from pydantic_settings import BaseSettings, NoDecode, SettingsConfigDict
+
+
+PrivateDownloadCIDRs = tuple[IPv4Network | IPv6Network, ...]
+# ipaddress.is_private also includes loopback, link-local and other special ranges.
+_PRIVATE_NETWORKS = (
+    IPv4Network("10.0.0.0/8"),
+    IPv4Network("172.16.0.0/12"),
+    IPv4Network("192.168.0.0/16"),
+    IPv6Network("fc00::/7"),
+)
 
 
 class Settings(BaseSettings):
@@ -118,7 +130,11 @@ class Settings(BaseSettings):
     # imposed by reverse proxies. 0 = unlimited (no chunking).
     max_chunk_size: int = 0
 
-    # ===== Media URL imports =====
+    # ===== URL imports =====
+    # Direct HTTP(S) imports only. Empty keeps the public-only default.
+    # ALLOWED_PRIVATE_DOWNLOAD_CIDRS=192.168.1.113/32,fd12:3456::1/128
+    # All users, including guests, can request any reachable port on allowed hosts.
+    allowed_private_download_cidrs: Annotated[PrivateDownloadCIDRs, NoDecode] = ()
     allow_media_import_without_seccomp: bool = False
 
     # ===== Guest Access =====
@@ -143,6 +159,28 @@ class Settings(BaseSettings):
 
     # Reverse-proxy sub-path, derived from app_url's path (see model_post_init).
     root_path: str = ""
+
+    @field_validator("allowed_private_download_cidrs", mode="before")
+    @classmethod
+    def _parse_private_download_cidrs(cls, value) -> PrivateDownloadCIDRs:
+        if isinstance(value, str):
+            if not value.strip():
+                return ()
+            value = [entry.strip() for entry in value.split(",")]
+
+        networks = []
+        for entry in value:
+            cidr = str(entry)
+            if not cidr.partition("/")[2].isdecimal() or "%" in cidr:
+                raise ValueError(f"Expected an IP address with a CIDR prefix length, got {cidr!r}")
+            network = ip_network(cidr, strict=True)
+            if not any(
+                network.version == block.version and network.subnet_of(block)
+                for block in _PRIVATE_NETWORKS
+            ):
+                raise ValueError(f"{cidr} must be within an RFC 1918 IPv4 or unique local IPv6 network")
+            networks.append(network)
+        return tuple(networks)
 
     @field_validator("oidc_issuer_url", "oidc_internal_url", "app_url", "oidc_username_claim", mode="before")
     @classmethod

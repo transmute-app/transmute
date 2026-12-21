@@ -1,4 +1,30 @@
+from ipaddress import ip_network
+
+import pytest
+from pydantic import ValidationError
+
 from core.settings import Settings, get_settings
+
+
+def test_private_download_cidrs_from_env(tmp_path, monkeypatch):
+    monkeypatch.delenv("ALLOWED_PRIVATE_DOWNLOAD_CIDRS", raising=False)
+    assert Settings(data_dir=tmp_path, _env_file=None).allowed_private_download_cidrs == ()
+    monkeypatch.setenv("ALLOWED_PRIVATE_DOWNLOAD_CIDRS", " ")
+    assert Settings(data_dir=tmp_path).allowed_private_download_cidrs == ()
+
+    cidrs = ["192.168.1.113/32", "10.0.0.0/8", "172.16.0.0/12", "fd12:3456::/48"]
+    monkeypatch.setenv("ALLOWED_PRIVATE_DOWNLOAD_CIDRS", ", ".join(cidrs))
+    assert Settings(data_dir=tmp_path).allowed_private_download_cidrs == tuple(map(ip_network, cidrs))
+
+
+@pytest.mark.parametrize("entry", [
+    "bad", "192.168.1.113", "192.168.1.113/24", "10.0.0.0/7", "0.0.0.0/0", "::/0",
+    "8.8.8.8/32", "127.0.0.0/8", "::1/128", "169.254.0.0/16", "fe80::/10", "224.0.0.0/4",
+])
+def test_invalid_private_download_cidr_rejects_entire_setting(tmp_path, monkeypatch, entry):
+    monkeypatch.setenv("ALLOWED_PRIVATE_DOWNLOAD_CIDRS", f"10.0.0.1/32,{entry}")
+    with pytest.raises(ValidationError, match="allowed_private_download_cidrs"):
+        Settings(data_dir=tmp_path)
 
 
 def test_settings_defaults(tmp_path, monkeypatch):
