@@ -30,6 +30,7 @@ def _collect_conversion_cases() -> list[tuple[str, str, str, str]]:
     converter_name) tuples for every conversion the registry supports.
     """
     cases: list[tuple[str, str, str, str]] = []
+    extra_cases: list[tuple[str, str, str, str]] = []
     if not SAMPLES_DIR.is_dir():
         return cases
 
@@ -41,17 +42,21 @@ def _collect_conversion_cases() -> list[tuple[str, str, str, str]]:
         if not ext:
             continue
 
-        # Use the same content and compound-extension detection as uploads.
+        # Keep generic PDF routes (including vector exports) and append only
+        # additional targets exposed by subtype or compound-suffix detection.
         detected = detect_media_type(sample)
-        input_fmt = detected if ext == "p7m" else registry.get_normalized_format(detected)
-        compatible = registry.get_compatible_formats_and_qualities(input_fmt).keys()
+        base = detected if ext == "p7m" else registry.get_normalized_format(ext)
+        covered = set()
+        for input_fmt in dict.fromkeys((base, detected)):
+            target = cases if input_fmt == base else extra_cases
+            compatible = registry.get_compatible_formats_and_qualities(input_fmt)
+            for output_fmt in sorted(compatible.keys() - covered):
+                converter_cls = registry.get_converter_for_conversion(input_fmt, output_fmt)
+                converter_name = converter_cls.__name__ if converter_cls else "Unknown"
+                target.append((sample.name, input_fmt, output_fmt, converter_name))
+            covered.update(compatible)
 
-        for output_fmt in sorted(compatible):
-            converter_cls = registry.get_converter_for_conversion(input_fmt, output_fmt)
-            converter_name = converter_cls.__name__ if converter_cls else "Unknown"
-            cases.append((sample.name, input_fmt, output_fmt, converter_name))
-
-    return cases
+    return cases + extra_cases
 
 
 CONVERSION_CASES = _collect_conversion_cases()
