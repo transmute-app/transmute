@@ -3,21 +3,25 @@ import errno
 import json
 import subprocess
 import sys
+from ipaddress import ip_network
 
 import pytest
 
+from core.settings import get_settings
 from downloaders import DownloadError, HttpDownloader, YtDlpDownloader
 from downloaders import media_worker
 from downloaders.media_egress import sandbox_command
 
 
-def test_private_submission_rejected_before_worker_start(monkeypatch, tmp_path):
+@pytest.mark.parametrize("host", ["[::1]", "192.168.1.113"])
+def test_private_submission_rejected_before_worker_start(monkeypatch, tmp_path, host):
     async def unexpected_worker(*args):
         pytest.fail("A blocked submission started the worker")
 
+    monkeypatch.setattr(get_settings(), "allowed_private_download_cidrs", (ip_network("192.168.1.113/32"),))
     monkeypatch.setattr("downloaders.ytdlp_downloader.extract_media", unexpected_worker)
     with pytest.raises(DownloadError, match="non-public address"):
-        asyncio.run(YtDlpDownloader().download("http://[::1]/clip.mp4", tmp_path, "clip"))
+        asyncio.run(YtDlpDownloader().download(f"http://{host}/clip.mp4", tmp_path, "clip"))
     assert not list(tmp_path.iterdir())
 
 
@@ -26,6 +30,7 @@ def test_confined_worker_download(monkeypatch, tmp_path, case):
     # Only a fixture transport is reachable. Each dial must use a numeric
     # public address even when DNS changes between requests.
     public_ip = "93.184.216.34"
+    monkeypatch.setattr(get_settings(), "allowed_private_download_cidrs", (ip_network("192.168.1.113/32"),))
     host = "media.example"
     dns = []
     dials = []
@@ -33,7 +38,9 @@ def test_confined_worker_download(monkeypatch, tmp_path, case):
 
     async def resolve(self, hostname, port):
         dns.append(hostname)
-        if hostname == "blocked.example" or (case == "rebind" and len(dns) > 1):
+        if hostname == "blocked.example":
+            return {"192.168.1.113"}
+        if case == "rebind" and len(dns) > 1:
             return {"127.0.0.1"}
         if case == "mixed":
             return {public_ip, "::1"}

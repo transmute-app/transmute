@@ -24,7 +24,7 @@ async def _serve_connections(channel: socket.socket) -> None:
             host, port = json.loads(message)
             if not isinstance(host, str) or type(port) is not int or not 0 < port <= 65535:
                 raise ValueError("Invalid destination")
-            addresses = await guard.resolve_public_addresses(host, port)
+            addresses = await guard.resolve_addresses(host, port)
             for address in addresses:
                 family = socket.AF_INET6 if ":" in address else socket.AF_INET
                 with socket.socket(family, socket.SOCK_STREAM) as connection:

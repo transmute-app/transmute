@@ -9,13 +9,16 @@ from urllib.parse import urlparse, unquote
 
 import httpx
 
-from core import sanitize_filename, get_file_extension, get_domain_auth_for_url
+from core import sanitize_filename, get_file_extension, get_domain_auth_for_url, get_settings
+from core.settings import PrivateDownloadCIDRs
 from .downloader_interface import DownloaderInterface, DownloadResult, DownloadError
 
 logger = logging.getLogger(__name__)
 
 TIMEOUT_SECONDS = 300
 MAX_REDIRECTS = 5
+_EC2_METADATA_IPV6 = ipaddress.IPv6Address("fd00:ec2::254")
+
 
 class HttpDownloader(DownloaderInterface):
     """Downloads files over plain HTTP/HTTPS."""
@@ -33,7 +36,7 @@ class HttpDownloader(DownloaderInterface):
             normalized = normalized.replace("github.com", "raw.githubusercontent.com", count=1).replace("/blob/", "/", count=1)
         return normalized
 
-    async def validate_public_url(self, url: str) -> str:
+    async def validate_url(self, url: str, *, private_cidrs: PrivateDownloadCIDRs = ()) -> str:
         """Resolve a URL's host once and return the address the caller must connect to.
 
         The returned address is what makes this safe: re-resolving the hostname
@@ -48,13 +51,15 @@ class HttpDownloader(DownloaderInterface):
         if not hostname:
             raise DownloadError("URL must include a hostname")
 
-        addresses = await self.resolve_public_addresses(hostname, parsed.port)
+        addresses = await self.resolve_addresses(hostname, parsed.port, private_cidrs=private_cidrs)
         return addresses[0]
 
-    async def resolve_public_addresses(self, hostname: str, port: int | None) -> list[str]:
+    async def resolve_addresses(
+        self, hostname: str, port: int | None, *, private_cidrs: PrivateDownloadCIDRs = ()
+    ) -> list[str]:
         addresses = await self._resolve_hostname_ips(hostname, port)
         for address in addresses:
-            if not _is_public_ip(address):
+            if not _is_allowed_ip(address, private_cidrs):
                 raise DownloadError(
                     f"Refusing to download from non-public address: {hostname}"
                 )
@@ -135,12 +140,14 @@ class HttpDownloader(DownloaderInterface):
         size_bytes = 0
 
         client_kwargs: dict = {"follow_redirects": False, "timeout": TIMEOUT_SECONDS}
+        # Only direct HTTP imports opt in. The yt-dlp worker and its broker stay public-only.
+        private_cidrs = get_settings().allowed_private_download_cidrs
 
         try:
             async with httpx.AsyncClient(**client_kwargs) as client:
                 current_url = url
                 for _redirect_count in range(MAX_REDIRECTS + 1):
-                    pinned_address = await self.validate_public_url(current_url)
+                    pinned_address = await self.validate_url(current_url, private_cidrs=private_cidrs)
                     # Domain auth keys off the real hostname, not the pinned IP.
                     request_kwargs = self._request_kwargs(current_url)
                     connect_url, pin_kwargs = self._pin_to_address(current_url, pinned_address)
@@ -201,13 +208,20 @@ def _extract_filename_from_url(url: str) -> str:
     return "download"
 
 
-def _is_public_ip(address: str) -> bool:
+def _is_allowed_ip(address: str, private_cidrs: PrivateDownloadCIDRs) -> bool:
     ip_obj = ipaddress.ip_address(address)
 
     if isinstance(ip_obj, ipaddress.IPv6Address):
+        # EC2's IPv6 metadata endpoint falls inside unique local address space.
+        if ip_obj.scope_id is not None or ip_obj == _EC2_METADATA_IPV6:
+            return False
         if ip_obj.ipv4_mapped is not None:
             ip_obj = ip_obj.ipv4_mapped
         elif ip_obj.sixtofour is not None:
+            # A private IPv4 grant does not authorize a 6to4 tunnel.
             ip_obj = ip_obj.sixtofour
+            private_cidrs = ()
 
-    return ip_obj.is_global and not ip_obj.is_multicast and not ip_obj.is_reserved
+    if ip_obj.is_global and not ip_obj.is_multicast and not ip_obj.is_reserved:
+        return True
+    return any(ip_obj in network for network in private_cidrs)
