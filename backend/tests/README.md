@@ -43,11 +43,41 @@ Open the job logs for full pytest output. Scheduled failures also open or
 update a GitHub issue with links to the failed jobs and the same failure
 details. Manual runs leave results in Actions.
 
-The 14 conversion and two compression shards use the previous successful
-run on the same branch. Each suite assigns the longest tests first to the
-shard with the least estimated work. New cases use the suite mean. Without
-matching history, pytest falls back to round-robin. Timing artifacts expire
-after 21 days.
+### Pull request selection
+
+On PRs into `main`, the workflow compares the tested merge with its base.
+Frontend, documentation and ordinary unit-test changes alone skip Docker.
+For a manual preview, enter one repository-relative path in the workflow's
+optional `target` field. Leave it blank for a full run.
+
+| Changed path | Real-file cases |
+| --- | --- |
+| Converter or compressor module | Every registered implementation defined there and its transitive consumers |
+| Shared helper or worker | Implementations that import it or reference the worker filename |
+| New or modified sample | All routes and presets using the sample in either suite |
+| Interface, package initializer, deleted module or unrecognized helper | Entire corresponding suite |
+| Shared backend logic, dependencies, Docker inputs, workflow or deleted sample | Both suites |
+
+The selector collects both suites in Docker, unions the affected cases and
+includes registry checks, round trips and negative tests in each selected suite.
+An affected registered implementation or changed sample without any cases fails
+planning. Keep dependencies explicit. The selector follows Python imports and
+literal worker filenames, so dynamically constructed references need a selector
+test or a broader fallback.
+
+Targeted runs use full-run timings from `main` and aim for four minutes of
+test work per shard, capped at 14 conversion and two compression shards.
+Without matching history, the planner assigns about 50 cases per shard up to
+those caps. The planner sends the same test-to-shard mapping to every worker.
+Targeted runs never publish timings for future runs.
+
+### Full runs
+
+Weekly and untargeted manual runs use all 14 conversion and two compression
+shards, with timing history from the same branch. In either mode, each suite
+assigns the longest tests first to the shard with the least estimated work.
+New cases use the suite mean. Without matching history, pytest falls back to
+round-robin. Timing artifacts expire after 21 days.
 
 To reproduce a shard, use the same commit, dependencies and timing snapshot.
 Find the previous run ID in **Load previous test durations** and run:

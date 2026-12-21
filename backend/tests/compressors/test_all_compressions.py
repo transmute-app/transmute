@@ -73,18 +73,18 @@ COMPRESSION_CASES = _collect_compression_cases()
 
 def _compression_cases_with_levels():
     for name, fmt, cname in COMPRESSION_CASES:
-        yield pytest.param(name, fmt, "max", id=f"{cname}:{name}:{fmt}")
+        yield pytest.param(name, fmt, "max", cname, id=f"{cname}:{name}:{fmt}")
 
     # The matrix already covers max. Exercise the remaining presets on one
     # representative sample per compressor without shifting the base shards.
     for name, fmt, cname in COMPRESSION_CASES:
         if name in {"jpeg.jpeg", "pdf-imgheavy.pdf", "mp3.mp3"}:
             for level in sorted(compressor_registry.get_compression_levels_for_format(fmt) - {"max"}):
-                yield pytest.param(name, fmt, level, id=f"{cname}:{name}:{fmt}:{level}")
+                yield pytest.param(name, fmt, level, cname, id=f"{cname}:{name}:{fmt}:{level}")
 
 
-@pytest.mark.parametrize("sample_name, media_fmt, level", list(_compression_cases_with_levels()))
-def test_compression(sample_name, media_fmt, level, safe_path_test_settings):
+@pytest.mark.parametrize("sample_name, media_fmt, level, implementation", list(_compression_cases_with_levels()))
+def test_compression(sample_name, media_fmt, level, implementation, safe_path_test_settings):
     """Compress a sample file using its registered compressor."""
     src = SAMPLES_DIR / sample_name
 
@@ -102,6 +102,7 @@ def test_compression(sample_name, media_fmt, level, safe_path_test_settings):
 
     output_dir = safe_path_test_settings.output_dir
 
+    assert compressor_cls.__name__ == implementation
     compressor = compressor_cls(
         input_file=str(dest),
         output_dir=str(output_dir),

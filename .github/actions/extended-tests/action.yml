@@ -1,0 +1,53 @@
+name: Run extended pytest in Docker
+description: Collect targeted cases or run one shard with the same backend tools.
+runs:
+  using: composite
+  steps:
+    - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069  # v4.4.1
+
+    - name: Load backend dependencies using the Docker publish cache
+      uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc  # v7.4.0
+      env:
+        DOCKER_BUILD_RECORD_UPLOAD: false
+      with:
+        context: .
+        file: docker/Dockerfile
+        target: backend-deps
+        cache-from: type=gha,scope=linux/amd64
+        tags: transmute-tests:local
+        load: true
+
+    - name: Collect or execute extended tests
+      shell: bash
+      run: |
+        reports="$RUNNER_TEMP/extended-tests"
+        mkdir -p "$reports"
+        if [[ -n "${TIMINGS:-}" ]]; then
+          echo "$TIMINGS" | base64 -d | gzip -d > "$reports/history.json"
+        fi
+        if [[ "$GITHUB_JOB" == prepare ]]; then
+          args=(backend/tests/converters/test_all_conversions.py
+                backend/tests/compressors/test_all_compressions.py
+                --collect-only -qq --extended-changes /reports/changes)
+        else
+          args=("$TEST_FILE" --shard "$SHARD" "$TOTAL" -v --junitxml=/reports/results.xml)
+          if [[ "$MODE" == targeted ]]; then
+            echo "$PLAN" | base64 -d | gzip -d > "$reports/plan.json"
+            args+=(--shard-plan /reports/plan.json)
+          fi
+        fi
+        # Draw.io needs a display during collection and extra shared memory.
+        # Run as the runner user for Calibre and writable pytest reports.
+        docker run --rm --shm-size=1g \
+          -e TRANSMUTE_REQUIRE_ALL_TOOLS=1 \
+          --user "$(id -u):$(id -g)" -e HOME=/tmp/home -e DATA_DIR=/tmp/data \
+          -v "$reports:/reports" \
+          -v "$GITHUB_WORKSPACE/backend:/app/backend:ro" \
+          -v "$GITHUB_WORKSPACE/assets/samples:/app/assets/samples:ro" \
+          transmute-tests:local bash -ec '
+            mkdir -m 700 "$HOME"
+            read -r -t 15 display < <(exec Xvfb -displayfd 1 -nolisten tcp -screen 0 1024x768x24)
+            export DISPLAY=":$display"
+            exec python -m pytest --tb=short -p no:cacheprovider --shard-timings /reports/history.json \
+              -o tmp_path_retention_policy=failed -o empty_parameter_set_mark=fail_at_collect "$@"
+          ' bash "${args[@]}"

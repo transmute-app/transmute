@@ -1,99 +1,134 @@
 name: Extended Conversion and Compression Tests
 
 on:
+  pull_request:
+    branches: [main]
   schedule:
     - cron: '37 8 * * 0'  # Sundays at 08:37 UTC
   workflow_dispatch:
+    inputs:
+      target:
+        description: Optional changed file path to exercise PR selection, e.g. backend/converters/ffmpeg_convert.py
+        type: string
+        required: false
 
 permissions:
   contents: read
 
 jobs:
-  history:
-    name: Load previous test durations
-    runs-on: ubuntu-latest
+  prepare:
+    name: Select extended tests
+    runs-on: ubuntu-24.04
     permissions:
       actions: read
+      contents: read
     outputs:
+      mode: ${{ steps.changes.outputs.mode }}
       timings: ${{ steps.previous.outputs.timings }}
+      conversions: ${{ steps.plan.outputs.conversions }}
+      compressions: ${{ steps.plan.outputs.compressions }}
+      conversions_plan: ${{ steps.plan.outputs.conversions_plan }}
+      compressions_plan: ${{ steps.plan.outputs.compressions_plan }}
     steps:
-      # Resolve once so every shard uses the same snapshot or all fall back
-      # to round-robin, even if a concurrent workflow finishes during startup.
-      - id: previous
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        if: github.event_name == 'pull_request' || inputs.target
+        with:
+          fetch-depth: 2
+          persist-credentials: false
+
+      - name: Find affected paths
+        id: changes
+        shell: bash
+        env:
+          BASE: ${{ github.event.pull_request.base.sha }}
+          TARGET: ${{ inputs.target }}
+        run: |
+          mkdir -p "$RUNNER_TEMP/extended-tests"
+          changes="$RUNNER_TEMP/extended-tests/changes"
+          mode=full
+          if [[ "$GITHUB_EVENT_NAME" == pull_request || -n "$TARGET" ]]; then
+            # Compare the tested merge with its base. A rename also affects the old path.
+            if [[ "$GITHUB_EVENT_NAME" == pull_request ]]; then
+              git diff --no-renames --name-only -z "$BASE" HEAD
+            else
+              printf '%s\0' "$TARGET"
+            fi | python3 backend/tests/extended_selection.py > "$changes"
+            if [[ -s "$changes" ]]; then
+              mode=targeted
+            else
+              mode=skip
+              echo "No extended test inputs changed." >> "$GITHUB_STEP_SUMMARY"
+            fi
+          fi
+          echo "mode=$mode" >> "$GITHUB_OUTPUT"
+
+      - name: Load previous test durations
+        id: previous
+        if: steps.changes.outputs.mode != 'skip'
         continue-on-error: true
         timeout-minutes: 2
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
+          BRANCH: ${{ steps.changes.outputs.mode == 'targeted' && 'main' || github.ref_name }}
         shell: bash
         run: |
-          previous=$(gh run list --workflow extended-tests.yml --branch "$GITHUB_REF_NAME" \
-            --status success --limit 1 --json databaseId --jq '.[0].databaseId // empty')
-          if [[ -z "$previous" ]] || ! gh run download "$previous" -p 'extended-timings-*' -D history; then
-            echo "No previous durations available. Using round-robin."
-            exit 0
-          fi
-          # Compress the shared JSON to stay within job output and environment limits.
-          timings=$(jq -sc 'add' history/*/timings.json | gzip -n | base64 -w0)
-          echo "Using durations from run $previous"
-          echo "timings=$timings" >> "$GITHUB_OUTPUT"
+          runs=$(gh run list --workflow extended-tests.yml --branch "$BRANCH" \
+            --status success --limit 5 --json databaseId,event --jq '.[] | select(.event != "pull_request") | .databaseId')
+          for previous in $runs; do
+            if gh run download "$previous" -p 'extended-timings-*' -D "$RUNNER_TEMP/$previous"; then
+              timings=$(jq -sc 'add' "$RUNNER_TEMP/$previous"/*/timings.json | gzip -n | base64 -w0)
+              echo "Using durations from run $previous"
+              echo "timings=$timings" >> "$GITHUB_OUTPUT"
+              exit 0
+            fi
+          done
+          echo "No previous durations available. Using round-robin."
+
+      - name: Collect affected tests in Docker
+        if: steps.changes.outputs.mode == 'targeted'
+        uses: ./.github/actions/extended-tests
+        env:
+          TIMINGS: ${{ steps.previous.outputs.timings }}
+
+      - name: Distribute selected tests
+        id: plan
+        if: steps.changes.outputs.mode == 'targeted'
+        shell: bash
+        run: |
+          plan="$RUNNER_TEMP/extended-tests/plan.json"
+          for suite in conversions compressions; do
+            cases=$(jq -c --arg suite "$suite" '.[$suite] // {}' "$plan")
+            shards=$(jq -c '[.[]] | unique' <<< "$cases")
+            echo "$suite=$shards" >> "$GITHUB_OUTPUT"
+            echo "${suite}_plan=$(gzip -n <<< "$cases" | base64 -w0)" >> "$GITHUB_OUTPUT"
+            echo "- $suite — $(jq length <<< "$cases") cases across $(jq length <<< "$shards") shards" >> "$GITHUB_STEP_SUMMARY"
+          done
 
   conversions:
-    needs: history
+    needs: prepare
+    if: needs.prepare.outputs.mode != 'skip' && needs.prepare.outputs.conversions != '[]'
     name: Conversions (${{ matrix.shard }}/${{ strategy.job-total }})
     runs-on: ubuntu-24.04
     strategy:
       fail-fast: false
       matrix:
-        shard: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14]
+        shard: ${{ fromJSON(needs.prepare.outputs.conversions || '[1,2,3,4,5,6,7,8,9,10,11,12,13,14]') }}
     env:
       TEST_FILE: backend/tests/converters/test_all_conversions.py
+      PLAN: ${{ needs.prepare.outputs.conversions_plan }}
     steps: &run-suite
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
         with:
           persist-credentials: false
 
-      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069  # v4.4.1
-
-      - name: Load backend dependencies using the Docker publish cache
-        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc  # v7.4.0
-        env:
-          DOCKER_BUILD_RECORD_UPLOAD: false
-        with:
-          context: .
-          file: docker/Dockerfile
-          target: backend-deps
-          cache-from: type=gha,scope=linux/amd64
-          tags: transmute-tests:local
-          load: true
-
-      # Draw.io needs a display at collection time and more than Docker's
-      # default 64 MB of shared memory to render PNG and JPEG exports.
       - name: Run test shard
+        uses: ./.github/actions/extended-tests
         env:
           SHARD: ${{ matrix.shard }}
           TOTAL: ${{ strategy.job-total }}
-          TIMINGS: ${{ needs.history.outputs.timings }}
-        run: |
-          mkdir -p "$RUNNER_TEMP/extended-tests"
-          if [[ -n "$TIMINGS" ]]; then
-            echo "$TIMINGS" | base64 -d | gzip -d > "$RUNNER_TEMP/extended-tests/history.json"
-          fi
-          # Calibre's PDF renderer refuses to run as root. Match the runner's
-          # user so pytest can write reports, with writable storage under /tmp.
-          docker run --rm --shm-size=1g \
-            -e TRANSMUTE_REQUIRE_ALL_TOOLS=1 \
-            --user "$(id -u):$(id -g)" -e HOME=/tmp/home -e DATA_DIR=/tmp/data \
-            -v "$RUNNER_TEMP/extended-tests:/reports" \
-            -v "$GITHUB_WORKSPACE/backend:/app/backend:ro" \
-            -v "$GITHUB_WORKSPACE/assets/samples:/app/assets/samples:ro" \
-            transmute-tests:local bash -ec '
-              mkdir -m 700 "$HOME"
-              read -r -t 15 display < <(exec Xvfb -displayfd 1 -nolisten tcp -screen 0 1024x768x24)
-              export DISPLAY=":$display"
-              exec python -m pytest -v --tb=short -p no:cacheprovider --junitxml=/reports/results.xml \
-                -o tmp_path_retention_policy=failed -o empty_parameter_set_mark=fail_at_collect "$@"
-            ' bash "$TEST_FILE" --shard "$SHARD" "$TOTAL" --shard-timings /reports/history.json
+          MODE: ${{ needs.prepare.outputs.mode }}
+          TIMINGS: ${{ needs.prepare.outputs.timings }}
 
       - name: Summarize test results
         if: ${{ !cancelled() }}
@@ -103,6 +138,7 @@ jobs:
         run: python3 .github/scripts/extended_test_summary.py
 
       - name: Save durations for the next run
+        if: needs.prepare.outputs.mode == 'full'
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
         continue-on-error: true
         with:
@@ -119,15 +155,17 @@ jobs:
           retention-days: 1
 
   compressions:
-    needs: history
+    needs: prepare
+    if: needs.prepare.outputs.mode != 'skip' && needs.prepare.outputs.compressions != '[]'
     name: Compressions (${{ matrix.shard }}/${{ strategy.job-total }})
     runs-on: ubuntu-24.04
     strategy:
       fail-fast: false
       matrix:
-        shard: [1, 2]
+        shard: ${{ fromJSON(needs.prepare.outputs.compressions || '[1,2]') }}
     env:
       TEST_FILE: backend/tests/compressors/test_all_compressions.py
+      PLAN: ${{ needs.prepare.outputs.compressions_plan }}
     steps: *run-suite
 
   report-failure:
