@@ -73,7 +73,7 @@ CONVERSION_CASES = _collect_conversion_cases()
 
 def _conversion_cases_with_quality():
     for name, ifmt, ofmt, cname in CONVERSION_CASES:
-        yield pytest.param(name, ifmt, ofmt, "low", id=f"{cname}:{name}:{ifmt}->{ofmt}")
+        yield pytest.param(name, ifmt, ofmt, "low", cname, id=f"{cname}:{name}:{ifmt}->{ofmt}")
 
     # Run the additional presets on small examples, once per implementation.
     representatives = {
@@ -85,11 +85,11 @@ def _conversion_cases_with_quality():
         if (name, ofmt) in representatives:
             qualities = registry.get_compatible_formats_and_qualities(ifmt)[ofmt]
             for quality in sorted(qualities - {"low"}):
-                yield pytest.param(name, ifmt, ofmt, quality, id=f"{cname}:{name}:{ifmt}->{ofmt}:{quality}")
+                yield pytest.param(name, ifmt, ofmt, quality, cname, id=f"{cname}:{name}:{ifmt}->{ofmt}:{quality}")
 
 
-@pytest.mark.parametrize("sample_name, input_fmt, output_fmt, quality", list(_conversion_cases_with_quality()))
-def test_conversion(sample_name, input_fmt, output_fmt, quality, safe_path_test_settings):
+@pytest.mark.parametrize("sample_name, input_fmt, output_fmt, quality, implementation", list(_conversion_cases_with_quality()))
+def test_conversion(sample_name, input_fmt, output_fmt, quality, implementation, safe_path_test_settings):
     """Convert a sample file to every compatible output format."""
     if output_fmt == "cbz" and sample_name in {
         "pdf.pdf", "pdfa.pdf", "pdfe.pdf", "pdfua.pdf", "pdfvt.pdf", "pdfx.pdf",
@@ -112,6 +112,7 @@ def test_conversion(sample_name, input_fmt, output_fmt, quality, safe_path_test_
 
     output_dir = safe_path_test_settings.output_dir
 
+    assert converter_cls.__name__ == implementation
     converter = converter_cls(
         input_file=str(dest),
         output_dir=str(output_dir),
