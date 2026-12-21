@@ -24,17 +24,41 @@ This package contains backend tests and test fixtures.
 `make test-backend` skips the two suites that process real files from `assets/samples/`.
 Run them locally with `make test-conversions` or `make test-compressions`.
 The available cases depend on the tools installed when pytest collects the tests.
+The Docker workflow sets `TRANSMUTE_REQUIRE_ALL_TOOLS=1` to fail collection
+if any exported converter or compressor cannot register. Local runs leave
+this unset so developers can work with a subset of the tools.
+For a full run without loading your machine, use **Run workflow** on the
+[extended tests page](https://github.com/transmute-app/transmute/actions/workflows/extended-tests.yml)
+and select your branch.
+
+The suites check registered inputs against the samples, reopen supported
+outputs, and exercise extra presets on representative files. They also check
+invalid inputs, compression effectiveness and lossless image and audio round
+trips. Add a sample when registering a new input format.
 
 The [extended workflow](../../.github/workflows/extended-tests.yml) uses the Docker
 image's backend dependencies and runs both suites in parallel. Each shard
-lists its failed test IDs and short error messages in the run summary.
+lists failures, skip reasons and its ten slowest tests in the run summary.
 Open the job logs for full pytest output. Scheduled failures also open or
 update a GitHub issue with links to the failed jobs and the same failure
 details. Manual runs leave results in Actions.
 
-To reproduce a single job, use its shard number and total. For example,
-`PYTEST_ADDOPTS="--shard 3 8" make test-conversions` runs the third of eight
-shards, taking every eighth case starting with the third.
+The 14 conversion and two compression shards use the previous successful
+run on the same branch. Each suite assigns the longest tests first to the
+shard with the least estimated work. New cases use the suite mean. Without
+matching history, pytest falls back to round-robin. Timing artifacts expire
+after 21 days.
+
+To reproduce a shard, use the same commit, dependencies and timing snapshot.
+Find the previous run ID in **Load previous test durations** and run:
+
+```bash
+gh run download "$PREVIOUS_RUN_ID" -p 'extended-timings-*' -D history
+jq -s 'add' history/*/timings.json > history.json
+PYTEST_ADDOPTS="--shard 3 14 --shard-timings history.json" make test-conversions
+```
+
+Omit `--shard-timings history.json` for a round-robin run.
 
 ## How To Work In This Folder
 

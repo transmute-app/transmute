@@ -6,7 +6,11 @@ from db import FileDB
 def pytest_addoption(parser):
     parser.addoption(
         "--shard", nargs=2, type=int, metavar=("INDEX", "TOTAL"),
-        help="Run one of TOTAL round-robin test shards (INDEX starts at 1)",
+        help="Run one of TOTAL test shards (INDEX starts at 1)",
+    )
+    parser.addoption(
+        "--shard-timings", type=Path,
+        help="JSON mapping pytest case names to seconds, shared by all shards",
     )
 
 
@@ -20,9 +24,13 @@ def pytest_collection_modifyitems(config, items):
     if not 1 <= index <= total:
         raise pytest.UsageError("--shard requires 1 <= INDEX <= TOTAL")
 
-    # Neighbouring cases often share an expensive input or converter.
-    deselected = [item for i, item in enumerate(items) if i % total != index - 1]
-    items[:] = items[index - 1::total]
+    from tests.sharding import shard_assignments
+
+    assignments = shard_assignments([item.name for item in items], total, config.getoption("--shard-timings"))
+    selected, deselected = [], []
+    for item, assigned in zip(items, assignments, strict=True):
+        (selected if assigned == index else deselected).append(item)
+    items[:] = selected
     config.hook.pytest_deselected(items=deselected)
 
 
