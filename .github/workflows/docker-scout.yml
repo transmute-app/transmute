@@ -20,21 +20,29 @@ jobs:
       - name: Check out VEX statements
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
         with:
-          sparse-checkout: docs/other
+          sparse-checkout: |
+            docs/other
+            .github/scripts
           persist-credentials: false
 
-      - name: Report fixable high and critical vulnerabilities
-        uses: docker/scout-action@b265cd48f8a1451d2680815b3e8dc4ed65ee16e7  # v1.30.0
+      - name: Install Docker Scout
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: bash .github/scripts/install-docker-scout.sh
+
+      - name: Log in to Docker Hub
+        uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550  # v4.8.0
         with:
-          command: cves
-          image: registry://ghcr.io/${{ github.repository }}:latest
-          platform: ${{ matrix.platform }}
-          dockerhub-user: ${{ secrets.DOCKER_USERNAME }}
-          dockerhub-password: ${{ secrets.DOCKER_PUBLIC_RW_TOKEN }}
-          only-severities: critical,high
-          only-fixed: true
-          vex-location: docs/other/vex.json
-          vex-author: transmute-app
-          only-vex-affected: true
-          summary: true
-          write-comment: false
+          username: ${{ secrets.DOCKER_USERNAME }}
+          password: ${{ secrets.DOCKER_PUBLIC_RW_TOKEN }}
+
+      - name: Report fixable high and critical vulnerabilities
+        env:
+          PLATFORM: ${{ matrix.platform }}
+        run: |
+          docker scout cves \
+            --platform "$PLATFORM" \
+            --only-severity critical,high --only-fixed \
+            --vex-location docs/other/vex.json --vex-author transmute-app --only-vex-affected \
+            --format markdown "registry://ghcr.io/${GITHUB_REPOSITORY}:latest" \
+            >> "$GITHUB_STEP_SUMMARY"

@@ -19,6 +19,7 @@ on:
       - 'v*.*.*'
     paths:
       - '.github/workflows/docker-publish.yml'
+      - '.github/scripts/install-docker-scout.sh'
       - 'docker/**'
       - 'frontend/**'
       - 'backend/**'
@@ -301,11 +302,16 @@ jobs:
           subject-name: ghcr.io/${{ github.repository }}
           subject-digest: ${{ steps.manifest.outputs.digest }}
 
+      - name: Install Docker Scout
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: bash .github/scripts/install-docker-scout.sh
+
       - name: Attach VEX attestation
-        id: scout-vex-attach
-        uses: docker/scout-action@b265cd48f8a1451d2680815b3e8dc4ed65ee16e7  # v1.30.0
-        with:
-          command: attestation-add
-          image: ghcr.io/${{ github.repository }}:${{ inputs.version_tag != '' && steps.meta_release.outputs.version || steps.meta_push.outputs.version }}
-          file: docs/other/vex.json
-          predicate-type: https://openvex.dev/ns/v0.2.0
+        env:
+          TAG: ${{ inputs.version_tag != '' && steps.meta_release.outputs.version || steps.meta_push.outputs.version }}
+        run: |
+          docker scout attestation add \
+            --file docs/other/vex.json \
+            --predicate-type https://openvex.dev/ns/v0.2.0 \
+            "ghcr.io/${GITHUB_REPOSITORY}:${TAG}"
