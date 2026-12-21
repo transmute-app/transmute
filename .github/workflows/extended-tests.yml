@@ -9,7 +9,37 @@ permissions:
   contents: read
 
 jobs:
+  history:
+    name: Load previous test durations
+    runs-on: ubuntu-latest
+    permissions:
+      actions: read
+    outputs:
+      timings: ${{ steps.previous.outputs.timings }}
+    steps:
+      # Resolve once so every shard uses the same snapshot or all fall back
+      # to round-robin, even if a concurrent workflow finishes during startup.
+      - id: previous
+        continue-on-error: true
+        timeout-minutes: 2
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        shell: bash
+        run: |
+          previous=$(gh run list --workflow extended-tests.yml --branch "$GITHUB_REF_NAME" \
+            --status success --limit 1 --json databaseId --jq '.[0].databaseId // empty')
+          if [[ -z "$previous" ]] || ! gh run download "$previous" -p 'extended-timings-*' -D history; then
+            echo "No previous durations available. Using round-robin."
+            exit 0
+          fi
+          # Compress the shared JSON to stay within job output and environment limits.
+          timings=$(jq -sc 'add' history/*/timings.json | gzip -n | base64 -w0)
+          echo "Using durations from run $previous"
+          echo "timings=$timings" >> "$GITHUB_OUTPUT"
+
   conversions:
+    needs: history
     name: Conversions (${{ matrix.shard }}/${{ strategy.job-total }})
     runs-on: ubuntu-24.04
     strategy:
@@ -43,8 +73,12 @@ jobs:
         env:
           SHARD: ${{ matrix.shard }}
           TOTAL: ${{ strategy.job-total }}
+          TIMINGS: ${{ needs.history.outputs.timings }}
         run: |
           mkdir -p "$RUNNER_TEMP/extended-tests"
+          if [[ -n "$TIMINGS" ]]; then
+            echo "$TIMINGS" | base64 -d | gzip -d > "$RUNNER_TEMP/extended-tests/history.json"
+          fi
           # Calibre's PDF renderer refuses to run as root. Match the runner's
           # user so pytest can write reports, with writable storage under /tmp.
           docker run --rm --shm-size=1g \
@@ -59,7 +93,7 @@ jobs:
               export DISPLAY=":$display"
               exec python -m pytest -v --tb=short -p no:cacheprovider --junitxml=/reports/results.xml \
                 -o tmp_path_retention_policy=failed -o empty_parameter_set_mark=fail_at_collect "$@"
-            ' bash "$TEST_FILE" --shard "$SHARD" "$TOTAL"
+            ' bash "$TEST_FILE" --shard "$SHARD" "$TOTAL" --shard-timings /reports/history.json
 
       - name: Summarize test results
         if: ${{ !cancelled() }}
@@ -67,6 +101,14 @@ jobs:
           SHARD: ${{ matrix.shard }}
           TOTAL: ${{ strategy.job-total }}
         run: python3 .github/scripts/extended_test_summary.py
+
+      - name: Save durations for the next run
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
+        continue-on-error: true
+        with:
+          name: extended-timings-${{ github.run_attempt }}-${{ github.job }}-${{ matrix.shard }}
+          path: ${{ runner.temp }}/extended-tests/timings.json
+          retention-days: 21
 
       - name: Save failures for the weekly issue
         if: github.event_name == 'schedule' && failure() && !cancelled()
@@ -77,6 +119,7 @@ jobs:
           retention-days: 1
 
   compressions:
+    needs: history
     name: Compressions (${{ matrix.shard }}/${{ strategy.job-total }})
     runs-on: ubuntu-24.04
     strategy:

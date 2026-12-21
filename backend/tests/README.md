@@ -43,10 +43,22 @@ Open the job logs for full pytest output. Scheduled failures also open or
 update a GitHub issue with links to the failed jobs and the same failure
 details. Manual runs leave results in Actions.
 
-To reproduce a single job, use its shard number and total. For example,
-`PYTEST_ADDOPTS="--shard 3 14" make test-conversions` runs the third of 14
-conversion shards, taking every 14th case starting with the third.
-Compression tests use two shards.
+The 14 conversion and two compression shards use the previous successful
+run on the same branch. Each suite assigns the longest tests first to the
+shard with the least estimated work. New cases use the suite mean. Without
+matching history, pytest falls back to round-robin. Timing artifacts expire
+after 21 days.
+
+To reproduce a shard, use the same commit, dependencies and timing snapshot.
+Find the previous run ID in **Load previous test durations** and run:
+
+```bash
+gh run download "$PREVIOUS_RUN_ID" -p 'extended-timings-*' -D history
+jq -s 'add' history/*/timings.json > history.json
+PYTEST_ADDOPTS="--shard 3 14 --shard-timings history.json" make test-conversions
+```
+
+Omit `--shard-timings history.json` for a round-robin run.
 
 ## How To Work In This Folder
 

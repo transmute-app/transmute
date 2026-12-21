@@ -1,5 +1,6 @@
 """Render a shard's pytest results for the Actions summary and weekly issue."""
 
+import json
 import os
 import re
 from html import escape
@@ -48,7 +49,7 @@ def job_details(suite: ElementTree.Element) -> str:
     return "\n".join(lines) + "\n"
 
 
-def summarize(report: Path, shard: str) -> tuple[str, str]:
+def summarize(report: Path, shard: str, *, timings_path: Path | None = None) -> tuple[str, str]:
     """Return the weekly issue text and extra details for the Actions job."""
     heading = f"### {shard}\n\n"
     try:
@@ -63,6 +64,13 @@ def summarize(report: Path, shard: str) -> tuple[str, str]:
     failed = int(suite.attrib["failures"])
     errors = int(suite.attrib["errors"])
     skipped = int(suite.attrib["skipped"])
+    if timings_path is not None and not (failed or errors):
+        durations = {
+            case.attrib["name"]: float(case.attrib["time"])
+            for case in suite.iter("testcase")
+            if "time" in case.attrib and case.find("skipped") is None
+        }
+        timings_path.write_text(json.dumps(durations), encoding="utf-8")
     passed = int(suite.attrib["tests"]) - failed - errors - skipped
     error_label = "error" if errors == 1 else "errors"
     counts = f"**{passed} passed · {failed} failed · {errors} {error_label} · {skipped} skipped**"
@@ -89,7 +97,7 @@ if __name__ == "__main__":
     directory = Path(os.environ["RUNNER_TEMP"]) / "extended-tests"
     directory.mkdir(exist_ok=True)
     shard = f"{os.environ['GITHUB_JOB'].capitalize()} ({os.environ['SHARD']}/{os.environ['TOTAL']})"
-    summary, details = summarize(directory / "results.xml", shard)
+    summary, details = summarize(directory / "results.xml", shard, timings_path=directory / "timings.json")
     (directory / "summary.md").write_text(summary, encoding="utf-8")
     with Path(os.environ["GITHUB_STEP_SUMMARY"]).open("a", encoding="utf-8") as output:
         output.write(summary + details)

@@ -1,5 +1,6 @@
 """Check how pytest failures appear in the weekly issue and job annotations."""
 
+import json
 import runpy
 from html import escape
 from pathlib import Path
@@ -52,7 +53,9 @@ def test_job_details_include_reasons_and_ten_slowest_executed_tests(tmp_path, ca
     report = tmp_path / "report.xml"
     ElementTree.ElementTree(root).write(report)
 
-    issue, details = summarize(report, "Conversions (1/14)")
+    history = tmp_path / "timings.json"
+    issue, details = summarize(report, "Conversions (1/14)", timings_path=history)
+    assert json.loads(history.read_text()) == {f"case<{n}>": n for n in range(1, 12)}
     assert "pdf-&gt;cbz" in details and "No images &amp; no pages" in details
     timings = details.split("#### Slowest tests")[1].strip().splitlines()
     assert timings == [
