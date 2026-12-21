@@ -13,11 +13,14 @@ def test_balance_slow_tests_and_assign_each_case_once(tmp_path):
     assert shard_assignments(names + ["new"], 2, timings) == [1, 1, 2, 1, 2]
 
 
-def test_round_robin_without_usable_history(tmp_path):
+def test_round_robin_without_usable_history(tmp_path, capsys):
     names = list("abcde")
     path = tmp_path / "missing.json"
     assert shard_assignments(names, 3, None) == [1, 2, 3, 1, 2]
+    assert not capsys.readouterr().out
     assert shard_assignments(names, 3, path) == [1, 2, 3, 1, 2]
+    assert f"Cannot load shard timings from {path}" in capsys.readouterr().out
     for data in ("{", "[]", '{"old":3}', '{"a":-1,"b":null,"c":"slow"}'):
         path.write_text(data)
         assert shard_assignments(names, 3, path) == [1, 2, 3, 1, 2]
+    assert "Using round-robin" in capsys.readouterr().out

@@ -10,8 +10,8 @@ def shard_assignments(names: list[str], total: int, timings: Path | None) -> lis
     if timings is not None:
         try:
             history = json.loads(timings.read_text(encoding="utf-8"))
-        except (OSError, ValueError):
-            pass
+        except (OSError, ValueError) as exc:
+            print(f"Cannot load shard timings from {timings}: {exc}. Using round-robin.")
 
     known = {}
     if isinstance(history, dict):
