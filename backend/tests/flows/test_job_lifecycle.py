@@ -1,7 +1,12 @@
+import os
+import tomllib
 from io import BytesIO
+from uuid import UUID
 from zipfile import ZipFile
 
 import pytest
+
+from core import get_settings
 
 
 def test_concurrent_batch_download(api, png_bytes):
@@ -20,15 +25,25 @@ def test_concurrent_batch_download(api, png_bytes):
 
 
 def test_cancel_then_retry(api):
-    # Use a substantial image encode so even a worker that claims the job
-    # immediately is still cancellable before it starts publishing.
-    source = api.upload("png.png")
-    path = api.convert(source, "qoi")
-    api.request("POST", f"{path}/cancel")
-    api.wait(path, "cancelled")
+    source = api.upload("retry.json", b'{"answer": 42}')
+    # The worker and test share only this disposable container's storage.
+    # A FIFO with no writer blocks the JSON reader until cancellation kills
+    # the attempt. No encoder speed or timing assumption is needed.
+    upload = get_settings().upload_dir / f"{UUID(source['id'])}.json"
+    saved = upload.rename(upload.with_suffix(".saved"))
+    try:
+        os.mkfifo(upload, mode=0o600)
+        path = api.convert(source, "toml")
+        api.wait(path, "running")
+        api.request("POST", f"{path}/cancel")
+        api.wait(path, "cancelled")
+    finally:
+        saved.replace(upload)
+
     retried = api.request("POST", f"{path}/retry").json()
     assert retried["id"] == path.split("/")[-1]
-    api.download(api.wait(path), "qoi")
+    output = api.download(api.wait(path), "toml")
+    assert tomllib.loads(output.read_text()) == {"answer": 42}
     api.request("POST", f"{path}/retry", expected=409)
 
 
