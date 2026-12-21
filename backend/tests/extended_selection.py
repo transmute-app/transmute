@@ -13,6 +13,9 @@ def relevant(filename: str) -> bool:
     """Filter the merge diff before paying for the Docker image."""
     if filename.startswith("assets/samples/"):
         return True
+    if filename.startswith("backend/tests/flows/"):
+        # The API workflow runs these against its own disposable app.
+        return False
     if filename.startswith(("backend/", "docker/")):
         if filename.endswith(".md"):
             return False

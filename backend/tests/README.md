@@ -19,6 +19,26 @@ This package contains backend tests and test fixtures.
 - `backend/conftest.py` defines shared fixtures such as temporary directories and in-memory DB state.
 - `backend/pytest.ini` sets `pythonpath = .` so backend modules can be imported directly during test runs.
 
+## Live API flows
+
+The [API flow workflow](../../.github/workflows/api-flow-tests.yml) runs on
+relevant PRs, weekly and on manual dispatch. It builds the runtime image
+and uses HTTP over container loopback with the actual SQLite database and
+background workers. The container has no external network or persistent
+storage. Each test gets its own guest session.
+
+Use **Run workflow** on [API flow tests](https://github.com/transmute-app/transmute/actions/workflows/api-flow-tests.yml)
+to exercise the full suite. The workflow sets `TRANSMUTE_API_FLOW_TESTS=1`
+only in the test process. The suite requires a fresh installation and is
+excluded from `make test-backend`. Leave the flag unset on your workstation.
+
+Add a case under `backend/tests/flows/` for new API behavior. For another
+single-output conversion, add a sample and output format to the table in
+`test_conversions.py`. Reuse the client's bounded job polling and the
+existing file validators. Leave exhaustive format coverage to the extended
+tests. On failure, check the job summary for the request path or job status
+and the pytest log for the failing step.
+
 ## Extended conversion and compression tests
 
 `make test-backend` skips the two suites that process real files from `assets/samples/`.
