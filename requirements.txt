@@ -13,7 +13,7 @@ cbz==4.0.0
 defusedxml==0.7.1
 extract-msg==0.58.3
 ezdxf==1.4.5
-fastapi==0.168.0
+fastapi==0.168.1
 fonttools==4.69.1
 # The downloader and Starlette TestClient use httpx. Authlib prefers httpx2.
 httpx==0.29.0
@@ -45,13 +45,13 @@ python-docx==1.2.0
 python-magic==0.4.27
 python-multipart==0.0.34
 python-pptx==1.0.2
-pyyaml==6.0.4
+pyyaml==6.0.5
 rarfile==4.5
 tomli_w==1.2.0
 toons==0.9.0   # See https://github.com/alesanfra/toons/issues/10
 transmute-pdf2docx==0.6.0
 trimesh==5.2.5
-uvicorn==0.56.0
+uvicorn==0.57.0
 vobject==0.9.12
 vtracer==1.0.0
 weasyprint==70.0
