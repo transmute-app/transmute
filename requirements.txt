@@ -5,7 +5,7 @@ PyMuPDF==2.2
 # OSMesa OSMesaCreateContextAttribs symbol (see docker/Dockerfile).
 PyOpenGL==3.1.0
 asn1crypto==1.5.1
-authlib==1.9.11
+authlib==1.9.12
 bcrypt==5.1.0
 brotli==1.2.1
 cairosvg==2.9.1
@@ -51,7 +51,7 @@ tomli_w==1.2.0
 toons==0.9.0   # See https://github.com/alesanfra/toons/issues/10
 transmute-pdf2docx==0.6.0
 trimesh==5.2.5
-uvicorn==0.57.0
+uvicorn==0.58.0
 vobject==0.9.12
 vtracer==1.0.0
 weasyprint==70.0
