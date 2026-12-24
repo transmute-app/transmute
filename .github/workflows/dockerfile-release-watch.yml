@@ -29,6 +29,7 @@ jobs:
           python-version: '3.14'
 
       - name: Update pinned upstream releases
+        id: pins
         env:
           GITHUB_TOKEN: ${{ github.token }}
         run: python3 scripts/update_docker_release_pins.py --dockerfile docker/Dockerfile
@@ -40,7 +41,10 @@ jobs:
           base: ${{ github.event.repository.default_branch }}
           branch: automation/docker-release-pins
           add-paths: docker/Dockerfile
-          commit-message: 'chore(deps): update Dockerfile release pins'
-          title: 'chore(deps): update Dockerfile release pins'
-          body: Refresh the upstream release versions and SHA-256 checksums for the amd64 and arm64 Docker builds.
+          commit-message: 'chore(deps): update Dockerfile release pins (${{ steps.pins.outputs.changed_tools }})'
+          title: 'chore(deps): update Dockerfile release pins (${{ steps.pins.outputs.changed_tools }})'
+          body: |
+            Updated dependencies: ${{ steps.pins.outputs.changed_tools }}
+
+            Refresh the upstream release versions and SHA-256 checksums for the amd64 and arm64 Docker builds.
           delete-branch: true

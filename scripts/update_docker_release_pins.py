@@ -27,6 +27,7 @@ def status(message: str) -> None:
 
 @dataclass(frozen=True)
 class ToolRelease:
+    name: str
     arg_prefix: str
     release_url: str
     version: str
@@ -106,6 +107,7 @@ def build_pandoc_release(download_dir: Path) -> ToolRelease:
     )
 
     return ToolRelease(
+        name="Pandoc",
         arg_prefix="PANDOC",
         release_url="https://github.com/jgm/pandoc/releases",
         version=version,
@@ -131,6 +133,7 @@ def build_drawio_release(download_dir: Path) -> ToolRelease:
     )
 
     return ToolRelease(
+        name="Draw.io",
         arg_prefix="DRAWIO",
         release_url="https://github.com/jgraph/drawio-desktop/releases",
         version=version,
@@ -156,6 +159,7 @@ def build_calibre_release(download_dir: Path) -> ToolRelease:
     arm_sha = download_and_hash(arm_url, download_dir / arm_name)
 
     return ToolRelease(
+        name="Calibre",
         arg_prefix="CALIBRE",
         release_url="https://github.com/kovidgoyal/calibre/releases",
         version=version,
@@ -172,21 +176,25 @@ def format_output(releases: list[ToolRelease]) -> str:
     return "\n".join(lines)
 
 
-def update_dockerfile(path: Path, releases: list[ToolRelease]) -> None:
-    original = path.read_bytes().decode("utf-8")
-    updated = original
+def update_dockerfile(path: Path, releases: list[ToolRelease]) -> list[str]:
+    updated = path.read_bytes().decode("utf-8")
+    changed_tools = []
     for release in releases:
+        before = updated
         for name, value in release.dockerfile_args().items():
             pattern = rf'^([ \t]*ARG[ \t]+{name}=)(?:"[^"\r\n]*"|[^ \t\r\n"]+)(?=[ \t]*\r?$)'
             updated, count = re.subn(pattern, rf'\g<1>"{value}"', updated, flags=re.MULTILINE)
             if count != 1:
                 raise RuntimeError(f"Expected one ARG {name} in {path}, found {count}")
+        if updated != before:
+            changed_tools.append(release.name)
 
-    if updated != original:
+    if changed_tools:
         path.write_bytes(updated.encode("utf-8"))
         status(f"Updated release pins in {path}")
     else:
         status(f"Release pins in {path} are current")
+    return changed_tools
 
 
 def parse_args() -> argparse.Namespace:
@@ -234,7 +242,10 @@ def main() -> int:
             if args.dockerfile is None:
                 print(format_output(releases))
             else:
-                update_dockerfile(args.dockerfile, releases)
+                changed_tools = update_dockerfile(args.dockerfile, releases)
+                if output := os.environ.get("GITHUB_OUTPUT"):
+                    with Path(output).open("a", encoding="utf-8") as stream:
+                        print(f"changed_tools={', '.join(changed_tools)}", file=stream)
         return 0
     except (HTTPError, URLError, OSError, RuntimeError, KeyError, json.JSONDecodeError) as exc:
         print(f"error: {exc}", file=sys.stderr)
