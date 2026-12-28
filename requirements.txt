@@ -52,7 +52,7 @@ toons==0.9.0   # See https://github.com/alesanfra/toons/issues/10
 transmute-pdf2docx==0.6.0
 trimesh==5.2.5
 uvicorn==0.58.0
-vobject==0.9.12
+vobject==0.9.13
 vtracer==1.0.0
 weasyprint==70.0
 xlrd==2.0.2
