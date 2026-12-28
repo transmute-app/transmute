@@ -140,6 +140,10 @@ class UserIdentityDB:
         )
         return [self._row_to_dict(row) for row in cursor.fetchall()]
 
+    def delete_identities_for_user(self, conn: sqlite3.Connection, user_uuid: str) -> None:
+        """Delete using the same transaction as the associated user update."""
+        conn.execute(f"DELETE FROM {self.TABLE_NAME} WHERE user_uuid = ?", (user_uuid,))  # nosec B608
+
     def delete_identity(self, identity_id: int) -> bool:
         """Remove an identity link by its row ID.
 
