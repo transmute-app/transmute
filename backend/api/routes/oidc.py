@@ -209,6 +209,15 @@ async def start_link(request: Request, user: dict = Depends(get_current_active_u
     return {"url": redirect.headers["location"]}
 
 
+def _get_identity(user_db: UserDB, identity_db: UserIdentityDB, issuer: str, subject: str) -> dict | None:
+    """Look up an SSO link in the caller's transaction, dropping one whose user was deleted."""
+    identity = identity_db.get_by_issuer_subject(issuer, subject)
+    if identity and not user_db.get_user(identity["user_uuid"]):
+        identity_db.delete_identities_for_user(user_db.conn, identity["user_uuid"])
+        return None
+    return identity
+
+
 class _LinkConfirmation(BaseModel):
     current_password: SecretStr
     confirmation: str
@@ -235,7 +244,7 @@ def confirm_link(
         current = user_db.get_user(user["uuid"])
         if not current or not _linkable_user(current) or current["hashed_password"] != user["hashed_password"]:
             raise HTTPException(status_code=403, detail="A local password account is required")
-        identity = identity_db.get_by_issuer_subject(link["issuer"], link["subject"])
+        identity = _get_identity(user_db, identity_db, link["issuer"], link["subject"])
         if identity and identity["user_uuid"] != current["uuid"]:
             raise HTTPException(status_code=409, detail="This SSO identity already belongs to another account")
         if not identity:
@@ -300,11 +309,9 @@ async def oidc_callback(
     # Profile emails are user-editable. Only the issuer and subject identify a login.
     with user_db.conn:
         user_db.conn.execute("BEGIN IMMEDIATE")
-        identity = identity_db.get_by_issuer_subject(issuer, subject)
+        identity = _get_identity(user_db, identity_db, issuer, subject)
         if identity:
             user = user_db.get_user(identity["user_uuid"])
-            if user is None:
-                raise HTTPException(status_code=500, detail="Linked user no longer exists")
             if user["disabled"]:
                 raise HTTPException(status_code=403, detail="User account is disabled")
             if user["is_guest"]:

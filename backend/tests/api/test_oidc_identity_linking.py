@@ -15,7 +15,7 @@ from fastapi import FastAPI, HTTPException
 from fastapi.testclient import TestClient
 
 from api.deps import get_api_key_db, get_user_db, get_user_identity_db
-from api.routes import oidc
+from api.routes import oidc, users as users_routes
 from core.auth import create_access_token, decode_access_token, get_password_hash_str
 from db import UserDB, UserIdentityDB
 
@@ -123,6 +123,55 @@ def test_explicit_link_with_provisioning_disabled(env):
     assert env.client.get("/api/oidc/link").json()["linked"]
     assert session_subject(env, env.login()) == env.user["uuid"]
     assert env.users.count_users() == 1
+
+
+@pytest.fixture(params=["deleted now", "deleted by an older version"])
+def deleted_sso_user(request, env):
+    """An SSO user that an admin deleted. Older versions left the SSO link behind."""
+    env.client.app.include_router(users_routes.router, prefix="/api")
+    for name in ("api_key", "file", "conversion", "conversion_relations", "settings", "default_formats"):
+        env.client.app.dependency_overrides[getattr(users_routes, f"get_{name}_db")] = lambda: MagicMock()
+    user_id = session_subject(env, env.login())
+    if request.param == "deleted now":
+        assert env.client.delete(f"/api/users/{user_id}").status_code == 200
+    else:
+        env.users.delete_user(user_id)
+    return user_id
+
+
+def test_deleted_user_gets_a_new_account_at_the_next_sign_in(env, deleted_sso_user):
+    response = env.login()
+    assert response.status_code == 307, response.text
+    new_id = session_subject(env, response)
+    assert new_id != deleted_sso_user
+    assert env.users.get_user(new_id)["role"] == "member"
+    assert env.identities.get_identities_for_user(deleted_sso_user) == []
+
+
+def test_deleted_user_is_refused_when_provisioning_is_disabled(env, deleted_sso_user):
+    env.settings.oidc_auto_create_users = False
+    assert env.login().status_code == 403
+    assert env.users.count_users() == 1
+
+
+def test_identity_of_a_deleted_user_can_be_linked_to_another_account(env, deleted_sso_user):
+    env.callback(env.start())
+    payload = {"confirmation": env.confirmation(), "current_password": PASSWORD}
+    response = env.client.post("/api/oidc/link/confirm", json=payload)
+    assert response.status_code == 200, response.text
+    assert session_subject(env, env.login()) == env.user["uuid"]
+
+
+def test_failed_user_deletion_keeps_the_sso_link(env, monkeypatch):
+    user_id = session_subject(env, env.login())
+    monkeypatch.setattr(env.users, "delete_user", MagicMock(side_effect=RuntimeError("injected database failure")))
+    with pytest.raises(RuntimeError, match="injected database failure"):
+        users_routes.delete_user(
+            user_id, db=env.users, current_user=env.user, api_key_db=MagicMock(), file_db=MagicMock(),
+            conversion_db=MagicMock(), conversion_relations_db=MagicMock(), settings_db=MagicMock(),
+            default_formats_db=MagicMock(), identity_db=env.identities,
+        )
+    assert session_subject(env, env.login()) == user_id
 
 
 def test_matching_subject_from_a_different_issuer_is_a_separate_account(env):
