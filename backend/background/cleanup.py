@@ -9,7 +9,7 @@ from contextlib import closing
 from pathlib import Path
 from db import (
     FileDB, ConversionDB, ConversionRelationsDB, SettingsDB, DefaultFormatsDB, UserDB, ApiKeyDB,
-    ConversionJobDB, CompressionJobDB,
+    ConversionJobDB, CompressionDB, CompressionRelationsDB, CompressionJobDB,
 )
 # Conversion and compression jobs share the same status vocabulary.
 from db.conversion_job_db import TERMINAL_STATUSES
@@ -18,7 +18,11 @@ from core import delete_file_and_metadata, get_settings
 
 logger = logging.getLogger(__name__)
 
-def file_cleanup_logic(file_db: FileDB, conversion_relations_db: ConversionRelationsDB = None) -> None:
+def file_cleanup_logic(
+    file_db: FileDB,
+    conversion_relations_db: ConversionRelationsDB = None,
+    compression_relations_db: CompressionRelationsDB = None,
+) -> None:
     """Delete files that have exceeded the configured cleanup TTL.
 
     Reads cleanup settings from the first admin user's configuration.
@@ -45,6 +49,8 @@ def file_cleanup_logic(file_db: FileDB, conversion_relations_db: ConversionRelat
                 if conversion_relations_db:
                     # Additional cleanup logic for conversion relations
                     conversion_relations_db.delete_relation_by_converted(file['id'])
+                if compression_relations_db:
+                    compression_relations_db.delete_relation_by_compressed(file['id'])
 
 
 def job_cleanup_logic(job_db) -> None:
@@ -92,6 +98,8 @@ def guest_cleanup_logic() -> None:
             closing(FileDB()) as file_db,
             closing(ConversionDB()) as conversion_db,
             closing(ConversionRelationsDB()) as conversion_relations_db,
+            closing(CompressionDB()) as compression_db,
+            closing(CompressionRelationsDB()) as compression_relations_db,
             closing(SettingsDB()) as settings_db,
             closing(DefaultFormatsDB()) as default_formats_db,
             closing(ApiKeyDB()) as api_key_db,
@@ -104,6 +112,9 @@ def guest_cleanup_logic() -> None:
                 for c in conversion_db.list_files(user_id=guest_uuid):
                     delete_file_and_metadata(c["id"], conversion_db, raise_if_not_found=False)
                     conversion_relations_db.delete_relation_by_converted(c["id"])
+                for c in compression_db.list_files(user_id=guest_uuid):
+                    delete_file_and_metadata(c["id"], compression_db, raise_if_not_found=False)
+                    compression_relations_db.delete_relation_by_compressed(c["id"])
                 settings_db.delete_settings(guest_uuid)
                 default_formats_db.delete_all(guest_uuid)
                 user_db.delete_user(guest_uuid)
@@ -138,6 +149,8 @@ def file_cleanup_task(stop_event: threading.Event | None = None) -> None:
                 file_cleanup_logic(files)
             with closing(ConversionDB()) as outputs, closing(ConversionRelationsDB()) as relations:
                 file_cleanup_logic(outputs, relations)
+            with closing(CompressionDB()) as outputs, closing(CompressionRelationsDB()) as relations:
+                file_cleanup_logic(outputs, compression_relations_db=relations)
             with closing(ConversionJobDB()) as jobs:
                 job_cleanup_logic(jobs)
             with closing(CompressionJobDB()) as jobs:
