@@ -3,7 +3,7 @@ import time
 import uuid
 
 import httpx
-from authlib.integrations.base_client.errors import MismatchingStateError
+from authlib.integrations.base_client.errors import InvalidIDTokenError, MismatchingStateError
 from authlib.integrations.starlette_client import OAuth
 from fastapi import APIRouter, Depends, HTTPException, Request
 from fastapi.responses import RedirectResponse
@@ -281,7 +281,7 @@ async def oidc_callback(
 
     try:
         token = await oauth.oidc.authorize_access_token(request)
-    except (MismatchingStateError, JoseError) as exc:
+    except (MismatchingStateError, InvalidIDTokenError, JoseError) as exc:
         raise HTTPException(status_code=400, detail="Invalid OIDC authentication response") from exc
     userinfo = token.get("userinfo")
     if "id_token" not in token or userinfo is None:
