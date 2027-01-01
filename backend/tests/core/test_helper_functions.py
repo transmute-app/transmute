@@ -237,6 +237,20 @@ def test_delete_file_and_meta_file_deleted(safe_path_test_settings, tmp_db):
     delete_file_and_metadata("abc123", tmp_db)
     assert file.exists() == False
 
+def test_delete_file_and_metadata_when_the_file_is_already_gone(safe_path_test_settings, tmp_db):
+    tmp_db.insert_file_metadata({
+        "id": "abc123",
+        "storage_path": str(safe_path_test_settings.upload_dir / "abc123.txt"),
+        "original_filename": "abc123.txt",
+        "media_type": "txt",
+        "extension": ".txt",
+        "size_bytes": 1024,
+        "sha256_checksum": "dummy_checksum",
+        "user_id": "dummy_user_1",
+    })
+    delete_file_and_metadata("abc123", tmp_db)
+    assert tmp_db.get_file_metadata("abc123") is None
+
 def test_delete_file_and_meta_file_must_follow_uuid(safe_path_test_settings, tmp_db):
     file: Path = safe_path_test_settings.upload_dir / "hello.txt"
     file.touch()

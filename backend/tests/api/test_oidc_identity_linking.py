@@ -168,8 +168,9 @@ def test_failed_user_deletion_keeps_the_sso_link(env, monkeypatch):
     with pytest.raises(RuntimeError, match="injected database failure"):
         users_routes.delete_user(
             user_id, db=env.users, current_user=env.user, api_key_db=MagicMock(), file_db=MagicMock(),
-            conversion_db=MagicMock(), conversion_relations_db=MagicMock(), settings_db=MagicMock(),
-            default_formats_db=MagicMock(), identity_db=env.identities,
+            conversion_db=MagicMock(), conversion_relations_db=MagicMock(), compression_db=MagicMock(),
+            compression_relations_db=MagicMock(), settings_db=MagicMock(), default_formats_db=MagicMock(),
+            identity_db=env.identities,
         )
     assert session_subject(env, env.login()) == user_id
 

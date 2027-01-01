@@ -252,6 +252,8 @@ class TestGuestCleanupLogic:
         mock_file_cls.assert_not_called()
         mock_delete.assert_not_called()
 
+    @patch("background.cleanup.CompressionRelationsDB")
+    @patch("background.cleanup.CompressionDB")
     @patch("background.cleanup.ApiKeyDB")
     @patch("background.cleanup.DefaultFormatsDB")
     @patch("background.cleanup.SettingsDB")
@@ -263,6 +265,7 @@ class TestGuestCleanupLogic:
     def test_deletes_all_guest_data(
         self, mock_delete, mock_user_cls, mock_file_cls, mock_conv_cls,
         mock_conv_rel_cls, mock_settings_cls, mock_default_cls, mock_apikey_cls,
+        mock_comp_cls, mock_comp_rel_cls,
     ):
         guest = {"uuid": "guest-1"}
         mock_user_cls.return_value.list_expired_guests.return_value = [guest]
@@ -276,6 +279,8 @@ class TestGuestCleanupLogic:
 
         mock_file_db.list_files.return_value = [{"id": "f1"}]
         mock_conv_db.list_files.return_value = [{"id": "c1"}]
+        mock_comp_db = mock_comp_cls.return_value
+        mock_comp_db.list_files.return_value = [{"id": "z1"}]
 
         guest_cleanup_logic()
 
@@ -284,6 +289,9 @@ class TestGuestCleanupLogic:
         # Conversions cleaned
         mock_delete.assert_any_call("c1", mock_conv_db, raise_if_not_found=False)
         mock_conv_rel_db.delete_relation_by_converted.assert_called_once_with("c1")
+        # Compressions cleaned
+        mock_delete.assert_any_call("z1", mock_comp_db, raise_if_not_found=False)
+        mock_comp_rel_cls.return_value.delete_relation_by_compressed.assert_called_once_with("z1")
         # Per-user records cleaned
         mock_apikey_db.delete_all_keys_for_user.assert_called_once_with("guest-1")
         mock_settings_db.delete_settings.assert_called_once_with("guest-1")
@@ -300,11 +308,13 @@ class TestGuestCleanupLogic:
 @patch("background.cleanup.file_cleanup_logic")
 @patch("background.cleanup.CompressionJobDB")
 @patch("background.cleanup.ConversionJobDB")
+@patch("background.cleanup.CompressionRelationsDB")
+@patch("background.cleanup.CompressionDB")
 @patch("background.cleanup.ConversionRelationsDB")
 @patch("background.cleanup.ConversionDB")
 @patch("background.cleanup.FileDB")
 def test_cleanup_task_runs_one_iteration(
-    mock_file_cls, mock_conv_cls, mock_conv_rel_cls,
+    mock_file_cls, mock_conv_cls, mock_conv_rel_cls, mock_comp_cls, mock_comp_rel_cls,
     mock_conv_job_cls, mock_comp_job_cls,
     mock_file_cleanup, mock_job_cleanup, mock_guest_cleanup, mock_chunk_cleanup, guest_error,
 ):
@@ -314,7 +324,8 @@ def test_cleanup_task_runs_one_iteration(
     shutdown.wait.return_value = True
     file_cleanup_task(shutdown)
 
-    assert mock_file_cleanup.call_count == 2  # FileDB + ConversionDB
+    # FileDB + ConversionDB + CompressionDB
+    assert mock_file_cleanup.call_count == 3
     # ConversionJobDB + CompressionJobDB
     assert mock_job_cleanup.call_count == 2
     mock_guest_cleanup.assert_called_once()

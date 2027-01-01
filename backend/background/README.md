@@ -10,7 +10,7 @@ This package contains background maintenance tasks that run outside the request-
 
 ## Contents
 
-- `cleanup.py`: periodic cleanup loop for uploaded and converted file records, including conversion relation cleanup.
+- `cleanup.py`: periodic cleanup loop for uploaded, converted and compressed file records, including conversion and compression relation cleanup.
 - `__init__.py`: exports the background thread factory used by the app startup path.
 
 ## How To Work In This Folder

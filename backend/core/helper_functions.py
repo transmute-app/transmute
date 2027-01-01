@@ -487,7 +487,7 @@ def delete_file_and_metadata(file_id: str, file_db: "FileDB", raise_if_not_found
 
     Looks up the file's metadata by ID, validates that the storage path is
     within an allowed directory, unlinks the file, and then deletes the
-    metadata record.
+    metadata record. A file that is already gone from disk is not an error.
 
     Args:
         file_id: Unique identifier of the file to delete
@@ -510,5 +510,5 @@ def delete_file_and_metadata(file_id: str, file_db: "FileDB", raise_if_not_found
     storage_path = metadata['storage_path']
     validate_safe_path(storage_path, raise_exception=True)
     
-    os.unlink(storage_path)
+    Path(storage_path).unlink(missing_ok=True)
     file_db.delete_file_metadata(file_id)
